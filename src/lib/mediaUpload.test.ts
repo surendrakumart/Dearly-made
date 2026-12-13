@@ -1,0 +1,155 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  MIC_BLOCKED_NOTICE,
+  audioExtensionForMimeType,
+  buildCloudinaryUploadUrl,
+  classifyMicrophoneError,
+  selectSupportedAudioMimeType,
+  uploadAudioMedia,
+  uploadImageMedia,
+} from './mediaUpload';
+
+test('buildCloudinaryUploadUrl uses /image/upload for images and /video/upload for audio', () => {
+  assert.equal(
+    buildCloudinaryUploadUrl('my-cloud', 'image'),
+    'https://api.cloudinary.com/v1_1/my-cloud/image/upload'
+  );
+  assert.equal(
+    buildCloudinaryUploadUrl('my-cloud', 'video'),
+    'https://api.cloudinary.com/v1_1/my-cloud/video/upload'
+  );
+});
+
+test('uploadImageMedia uses /image/upload and returns secure_url when Cloudinary succeeds', async () => {
+  let calledUrl = '';
+  let presetSent = '';
+  let fileSent: unknown = null;
+
+  const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    calledUrl = String(input);
+    const body = init?.body as FormData;
+    presetSent = String(body.get('upload_preset') ?? '');
+    fileSent = body.get('file');
+    return new Response(
+      JSON.stringify({
+        secure_url: 'https://res.cloudinary.com/demo/image/upload/v1/photo.webp',
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  }) as typeof fetch;
+
+  const sampleImg = new Blob([new Uint8Array([137, 80, 78, 71])], {
+    type: 'image/png',
+  });
+  const res = await uploadImageMedia(sampleImg, {
+    cloudinaryConfig: { cloudName: 'demo-cloud', uploadPreset: 'unsigned_gifts' },
+    fetchImpl: mockFetch,
+  });
+
+  assert.equal(
+    calledUrl,
+    'https://api.cloudinary.com/v1_1/demo-cloud/image/upload'
+  );
+  assert.equal(presetSent, 'unsigned_gifts');
+  assert.ok(fileSent instanceof Blob);
+  assert.equal(
+    res.url,
+    'https://res.cloudinary.com/demo/image/upload/v1/photo.webp'
+  );
+  assert.equal(res.mode, 'cloudinary');
+  assert.equal(res.isLocalFallback, false);
+  assert.equal(res.errorMessage, undefined);
+});
+
+test('uploadImageMedia falls back safely to local data URL with errorMessage when Cloudinary returns an error', async () => {
+  const originalConsoleError = console.error;
+  const logged: unknown[] = [];
+  console.error = (...args: unknown[]) => {
+    logged.push(args.join(' '));
+  };
+
+  try {
+    const mockFetch = (async () =>
+      new Response(
+        JSON.stringify({ error: { message: 'Upload preset not found' } }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } }
+      )) as typeof fetch;
+
+    const sampleImg = new Blob([new Uint8Array([137, 80, 78, 71])], {
+      type: 'image/png',
+    });
+    const res = await uploadImageMedia(sampleImg, {
+      cloudinaryConfig: { cloudName: 'demo-cloud', uploadPreset: 'bad_preset' },
+      fetchImpl: mockFetch,
+    });
+
+    assert.equal(res.mode, 'local');
+    assert.equal(res.isLocalFallback, true);
+    assert.equal(res.errorMessage, 'Upload preset not found');
+    assert.ok(res.url.startsWith('data:image/png;base64,'));
+    assert.ok(
+      logged.some((msg) => String(msg).includes('Upload preset not found'))
+    );
+  } finally {
+    console.error = originalConsoleError;
+  }
+});
+
+test('uploadAudioMedia uses /video/upload and falls back safely to local data URL on network error', async () => {
+  const originalConsoleError = console.error;
+  console.error = () => {};
+
+  try {
+    let calledUrl = '';
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      calledUrl = String(input);
+      throw new Error('Failed to fetch');
+    }) as typeof fetch;
+
+    const audioBlob = new Blob([new Uint8Array([82, 73, 70, 70])], {
+      type: 'audio/wav',
+    });
+    const res = await uploadAudioMedia(audioBlob, 'voice.wav', {
+      cloudinaryConfig: { cloudName: 'demo-cloud', uploadPreset: 'unsigned_gifts' },
+      fetchImpl: mockFetch,
+    });
+
+    assert.equal(
+      calledUrl,
+      'https://api.cloudinary.com/v1_1/demo-cloud/video/upload'
+    );
+    assert.equal(res.mode, 'local');
+    assert.equal(res.isLocalFallback, true);
+    assert.equal(res.errorMessage, 'Failed to fetch');
+    assert.ok(res.url.startsWith('data:audio/wav;base64,'));
+  } finally {
+    console.error = originalConsoleError;
+  }
+});
+
+test('selectSupportedAudioMimeType picks the first supported cross-browser MIME type or undefined', () => {
+  assert.equal(
+    selectSupportedAudioMimeType((m) => m === 'audio/mp4'),
+    'audio/mp4'
+  );
+  assert.equal(
+    selectSupportedAudioMimeType(
+      (m) => m === 'audio/webm' || m === 'audio/ogg;codecs=opus'
+    ),
+    'audio/webm'
+  );
+  assert.equal(selectSupportedAudioMimeType(() => false), undefined);
+  assert.equal(audioExtensionForMimeType('audio/mp4'), 'm4a');
+  assert.equal(audioExtensionForMimeType('audio/ogg;codecs=opus'), 'ogg');
+  assert.equal(audioExtensionForMimeType('audio/webm;codecs=opus'), 'webm');
+});
+
+test('classifyMicrophoneError returns the explicit iframe/mic-blocked notice for permission errors', () => {
+  const errNames = ['NotAllowedError', 'NotFoundError', 'SecurityError'];
+  for (const name of errNames) {
+    const err = new Error('blocked');
+    err.name = name;
+    assert.equal(classifyMicrophoneError(err), MIC_BLOCKED_NOTICE);
+  }
+});

@@ -1,0 +1,6 @@
+{
+  "name": "Dearly Made",
+  "description": "Made with love. Made for you. A warm vintage stationery boutique for creating personalised interactive digital gifts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

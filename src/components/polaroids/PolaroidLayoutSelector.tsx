@@ -1,0 +1,106 @@
+import {
+  POLAROID_LAYOUT_OPTIONS,
+  normalizePolaroidLayoutStyle,
+  type PolaroidLayoutStyle,
+} from '../../utils/chaptersMedia';
+
+interface PolaroidLayoutSelectorProps {
+  value?: PolaroidLayoutStyle;
+  onChange: (next: PolaroidLayoutStyle) => void;
+  variant?: 'compact' | 'popover';
+  testIdPrefix?: string;
+}
+
+function LayoutMiniIcon({ id }: { id: PolaroidLayoutStyle }) {
+  if (id === 'clothesline') {
+    return (
+      <svg viewBox="0 0 28 20" fill="none" className="h-4 w-5 shrink-0" aria-hidden="true">
+        <path
+          d="M1 4 Q14 9 27 4"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinecap="round"
+        />
+        <circle cx="6" cy="5.5" r="1.4" fill="#E6B85C" />
+        <circle cx="22" cy="5.5" r="1.4" fill="#E6B85C" />
+        <rect x="9.5" y="4.5" width="9" height="11" rx="1.2" stroke="currentColor" strokeWidth="1.2" fill="none" />
+        <line x1="14" y1="3" x2="14" y2="6.2" stroke="#C99B53" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (id === 'gallery_wall') {
+    return (
+      <svg viewBox="0 0 28 20" fill="none" className="h-4 w-5 shrink-0" aria-hidden="true">
+        <ellipse cx="8" cy="10" rx="5" ry="6.5" stroke="#C99B53" strokeWidth="1.4" />
+        <path d="M16 16 V8.5 A4.5 4.5 0 0 1 25 8.5 V16 Z" stroke="currentColor" strokeWidth="1.3" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 28 20" fill="none" className="h-4 w-5 shrink-0" aria-hidden="true">
+      <rect
+        x="7"
+        y="3.5"
+        width="13"
+        height="14"
+        rx="1.5"
+        transform="rotate(-6 13.5 10.5)"
+        stroke="currentColor"
+        strokeWidth="1.3"
+      />
+      <rect x="10.5" y="1.5" width="7" height="2.4" rx="0.6" fill="#E68FA3" />
+    </svg>
+  );
+}
+
+export function PolaroidLayoutSelector({
+  value,
+  onChange,
+  variant = 'compact',
+  testIdPrefix = 'polaroid-layout',
+}: PolaroidLayoutSelectorProps) {
+  const activeStyle = normalizePolaroidLayoutStyle(value);
+
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Photo display layout"
+      className={
+        variant === 'popover'
+          ? 'grid grid-cols-3 gap-1.5'
+          : 'inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory/92 p-1 shadow-xs'
+      }
+    >
+      {POLAROID_LAYOUT_OPTIONS.map((option) => {
+        const active = activeStyle === option.id;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            data-testid={`${testIdPrefix}-${option.id}`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => onChange(option.id)}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-full transition-colors whitespace-nowrap shrink-0 ${
+              variant === 'popover'
+                ? `min-h-[36px] border px-2.5 py-1.5 text-[11px] font-semibold ${
+                    active
+                      ? 'border-teal bg-teal text-ivory shadow-2xs'
+                      : 'border-hairline bg-parchment/55 text-ink-muted hover:border-gold/80 hover:text-ink'
+                  }`
+                : `min-h-[34px] px-3 py-1 text-xs font-semibold ${
+                    active
+                      ? 'bg-teal text-ivory shadow-2xs'
+                      : 'text-ink-muted hover:bg-parchment/80 hover:text-ink'
+                  }`
+            }`}
+          >
+            <LayoutMiniIcon id={option.id} />
+            <span>{option.shortLabel}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

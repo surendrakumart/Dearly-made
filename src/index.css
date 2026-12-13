@@ -1,0 +1,310 @@
+@import "tailwindcss";
+
+@theme {
+  /* Dearly Made — Muted Sage & Botanical Linen palette */
+  --color-parchment: #C5D1C6;
+  --color-parchment-deep: #BCC9BD;
+  --color-linen: #F5F0E6;
+  --color-ivory: #FAF7F0;
+  --color-ivory-bright: #FCF9F2;
+  --color-teal: #233529;
+  --color-teal-dark: #19271E;
+  --color-teal-soft: #E5EDE6;
+  --color-rose: #C87D89;
+  --color-rose-deep: #7B3B48;
+  --color-rose-soft: #F4E9EB;
+  --color-gold: #C4A468;
+  --color-gold-hairline: #D8C39E;
+  --color-gold-deep: #7A5F2E;
+  --color-gold-soft: #F3ECDC;
+  --color-ink: #233329;
+  --color-ink-muted: #536358;
+  --color-ink-subtle: #5D6D62;
+  --color-hairline: #CFD7CE;
+
+  /* Category palettes: Letters (crimson, linen, gold) & Flowers (sage, blush, spruce) */
+  --color-crimson: #8F3448;
+  --color-crimson-deep: #702637;
+  --color-crimson-soft: #F5E8EB;
+  --color-sage: #E6EEE7;
+  --color-sage-border: #C4D2C5;
+  --color-blush: #E4B5BE;
+  --color-botanical-teal: #2B4B3B;
+  --color-botanical-teal-dark: #1F392C;
+
+  /* Typography */
+  --font-serif: "Cormorant Garamond", Georgia, Cambria, "Times New Roman", serif;
+  --font-hand: "Caveat", cursive;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Soft botanical stationery shadows */
+  --shadow-card: 0 14px 32px -14px rgba(25, 39, 30, 0.16), 0 3px 8px -2px rgba(25, 39, 30, 0.06);
+  --shadow-envelope: 0 24px 48px -18px rgba(25, 39, 30, 0.22), 0 8px 18px -6px rgba(196, 164, 104, 0.18);
+  --shadow-seal: 0 4px 12px rgba(25, 39, 30, 0.24), inset 0 1px 2px rgba(252, 249, 242, 0.55);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-parchment);
+    color: var(--color-ink);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-serif);
+    text-wrap: balance;
+  }
+
+  a:focus-visible,
+  button:focus-visible {
+    outline: 2px solid var(--color-teal);
+    outline-offset: 3px;
+  }
+}
+
+/* Soft Muted Sage matte linen paper canvas with gentle radial center warmth */
+.paper-texture {
+  background-color: #C5D1C6;
+  background-image:
+    radial-gradient(ellipse at 50% 34%, rgba(205, 216, 206, 0.92) 0%, rgba(197, 209, 198, 0.4) 56%, rgba(182, 196, 184, 0.45) 100%),
+    radial-gradient(ellipse at 18% 12%, rgba(250, 247, 240, 0.22) 0%, transparent 48%),
+    radial-gradient(ellipse at 85% 84%, rgba(196, 164, 104, 0.08) 0%, transparent 46%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(35, 51, 41, 0.014) 0px,
+      rgba(35, 51, 41, 0.014) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(250, 247, 240, 0.03) 0px,
+      rgba(250, 247, 240, 0.03) 1px,
+      transparent 1px,
+      transparent 6px
+    );
+}
+
+/* Elevated Warm Botanical Linen card surface with subtle antique-gold rim warmth */
+.card-paper {
+  background-color: #FAF7F0;
+  background-image: linear-gradient(
+    180deg,
+    #FCF9F2 0%,
+    #FAF7F0 65%,
+    #F5F0E6 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgba(216, 195, 158, 0.36),
+    var(--shadow-card);
+}
+
+/* Cozy Botanical Craft Desk dot-grid canvas on Muted Sage linen */
+.craft-desk-dots {
+  background-color: #C5D1C6;
+  background-image:
+    radial-gradient(rgba(35, 51, 41, 0.12) 1.1px, transparent 1.1px),
+    radial-gradient(ellipse at 50% 32%, rgba(205, 216, 206, 0.9) 0%, transparent 62%),
+    radial-gradient(ellipse at 14% 12%, rgba(250, 247, 240, 0.24) 0%, transparent 46%),
+    radial-gradient(ellipse at 86% 18%, rgba(196, 164, 104, 0.1) 0%, transparent 44%);
+  background-size: 22px 22px, 100% 100%, 100% 100%, 100% 100%;
+  background-position: 0 0, center, center, center;
+}
+
+/* Translucent pastel washi-tape strip accents */
+.washi-strip {
+  clip-path: polygon(
+    2% 0%, 98% 0%,
+    100% 18%, 97.5% 36%, 100% 54%, 97.5% 74%, 100% 100%,
+    2% 100%,
+    0% 80%, 2.5% 60%, 0% 40%, 2.5% 20%
+  );
+  box-shadow: 0 2px 6px -2px rgba(25, 39, 30, 0.18);
+}
+
+.washi-rose {
+  background-color: rgba(200, 125, 137, 0.34);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(252, 249, 242, 0.36) 0px,
+    rgba(252, 249, 242, 0.36) 4px,
+    transparent 4px,
+    transparent 10px
+  );
+}
+
+.washi-sage {
+  background-color: rgba(143, 168, 148, 0.46);
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(252, 249, 242, 0.34) 0px,
+    rgba(252, 249, 242, 0.34) 5px,
+    transparent 5px,
+    transparent 11px
+  );
+}
+
+.washi-gold {
+  background-color: rgba(196, 164, 104, 0.36);
+  background-image: radial-gradient(
+    rgba(252, 249, 242, 0.55) 1px,
+    transparent 1px
+  );
+  background-size: 8px 8px;
+}
+
+.washi-teal {
+  background-color: rgba(35, 53, 41, 0.2);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(252, 249, 242, 0.32) 0px,
+    rgba(252, 249, 242, 0.32) 4px,
+    transparent 4px,
+    transparent 10px
+  );
+}
+
+/* Tactile taped scrapbook paper card shadow */
+.scrapbook-card-shadow {
+  box-shadow:
+    0 14px 28px -14px rgba(25, 39, 30, 0.22),
+    0 3px 8px -2px rgba(122, 95, 46, 0.12);
+}
+
+/* === 7 CSS-Only Letter Paper Styles === */
+.paper-classic-cream {
+  background-color: #FFFDF8;
+  background-image:
+    linear-gradient(180deg, #FFFDF8 0%, #FAF3E6 100%),
+    repeating-linear-gradient(
+      0deg,
+      transparent 0px,
+      transparent 29px,
+      rgba(201, 155, 83, 0.08) 30px
+    );
+  border: 1px solid #E5D6BC;
+  box-shadow:
+    inset 0 0 0 8px #FFFDF8,
+    inset 0 0 0 9px rgba(201, 155, 83, 0.38),
+    0 14px 32px -14px rgba(44, 38, 39, 0.14);
+}
+
+.paper-torn-vintage-wrap {
+  filter: drop-shadow(0 12px 18px rgba(74, 52, 28, 0.16));
+}
+
+.paper-torn-vintage {
+  background-color: #F3E5C8;
+  background-image:
+    radial-gradient(ellipse at 18% 15%, rgba(255, 250, 236, 0.72) 0%, transparent 55%),
+    radial-gradient(ellipse at 85% 88%, rgba(168, 128, 72, 0.24) 0%, transparent 56%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(138, 102, 54, 0.03) 0px,
+      rgba(138, 102, 54, 0.03) 2px,
+      transparent 2px,
+      transparent 9px
+    );
+  clip-path: polygon(
+    1% 1.2%, 6% 0.3%, 12% 1.1%, 19% 0.2%, 27% 1%, 35% 0.3%, 44% 1.2%, 53% 0.2%,
+    62% 1%, 71% 0.4%, 80% 1.1%, 89% 0.2%, 96% 1%, 99.2% 1.4%,
+    98.8% 10%, 99.7% 20%, 98.9% 32%, 99.8% 45%, 98.8% 58%, 99.6% 72%, 98.9% 85%, 99.4% 98.6%,
+    93% 99.6%, 85% 98.7%, 76% 99.7%, 67% 98.8%, 57% 99.6%, 47% 98.7%, 37% 99.7%,
+    27% 98.8%, 17% 99.6%, 8% 98.8%, 1.2% 99.3%,
+    0.4% 89%, 1.2% 76%, 0.3% 63%, 1.1% 49%, 0.2% 35%, 1.1% 21%, 0.4% 9%
+  );
+}
+
+.paper-burnt-edge {
+  background-color: #EEDBB7;
+  background-image:
+    radial-gradient(ellipse at 50% 48%, rgba(255, 249, 234, 0.75) 0%, rgba(235, 211, 169, 0.4) 60%, rgba(124, 67, 26, 0.32) 100%),
+    radial-gradient(circle at 4% 4%, rgba(68, 30, 10, 0.5) 0%, transparent 22%),
+    radial-gradient(circle at 96% 94%, rgba(68, 30, 10, 0.55) 0%, transparent 25%);
+  border: 1px solid rgba(112, 58, 22, 0.52);
+  box-shadow:
+    inset 0 0 12px rgba(48, 20, 6, 0.58),
+    inset 0 0 34px rgba(108, 52, 18, 0.42),
+    inset 0 0 64px rgba(154, 94, 38, 0.2),
+    0 14px 30px -12px rgba(58, 28, 12, 0.28);
+}
+
+.paper-rose-gold {
+  background-color: #FFF7F9;
+  background-image:
+    linear-gradient(
+      130deg,
+      #FFF9FA 0%,
+      #FCECF0 36%,
+      #FAF1E5 62%,
+      #F9E4E9 100%
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(201, 155, 83, 0.05) 0px,
+      rgba(201, 155, 83, 0.05) 1px,
+      transparent 1px,
+      transparent 16px
+    );
+  border: 1.5px solid #E2B3BE;
+  box-shadow:
+    inset 0 0 0 7px rgba(255, 253, 248, 0.85),
+    inset 0 0 0 8.5px rgba(201, 155, 83, 0.48),
+    0 14px 30px -12px rgba(166, 58, 80, 0.16);
+}
+
+.paper-watercolor-wash {
+  background-color: #FFFDF8;
+  background-image:
+    radial-gradient(ellipse at 12% 14%, rgba(244, 184, 197, 0.42) 0%, transparent 48%),
+    radial-gradient(ellipse at 88% 18%, rgba(233, 242, 236, 0.92) 0%, transparent 52%),
+    radial-gradient(ellipse at 82% 86%, rgba(244, 184, 197, 0.32) 0%, transparent 48%),
+    radial-gradient(ellipse at 16% 84%, rgba(201, 155, 83, 0.18) 0%, transparent 46%),
+    linear-gradient(180deg, rgba(255, 253, 248, 0.55) 0%, rgba(255, 253, 248, 0.72) 100%);
+  border: 1px solid #E8DCD0;
+  box-shadow: 0 14px 30px -14px rgba(46, 111, 104, 0.14);
+}
+
+.paper-midnight {
+  background-color: #161E31;
+  background-image:
+    radial-gradient(circle at 18% 22%, rgba(232, 201, 135, 0.75) 0px, transparent 1.5px),
+    radial-gradient(circle at 78% 16%, rgba(255, 253, 248, 0.7) 0px, transparent 1.5px),
+    radial-gradient(circle at 86% 74%, rgba(232, 201, 135, 0.65) 0px, transparent 1.5px),
+    radial-gradient(circle at 24% 82%, rgba(255, 253, 248, 0.55) 0px, transparent 1.2px),
+    radial-gradient(circle at 54% 12%, rgba(232, 201, 135, 0.6) 0px, transparent 1.2px),
+    radial-gradient(ellipse at 50% 0%, rgba(56, 78, 122, 0.42) 0%, transparent 62%),
+    linear-gradient(165deg, #1D2842 0%, #141C2E 58%, #0E1422 100%);
+  border: 1px solid rgba(201, 155, 83, 0.55);
+  box-shadow:
+    inset 0 0 0 8px rgba(20, 28, 46, 0.8),
+    inset 0 0 0 9px rgba(201, 155, 83, 0.36),
+    0 18px 36px -14px rgba(10, 14, 26, 0.48);
+}
+
+.paper-kraft-card {
+  background-color: #D7BA93;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(94, 65, 34, 0.045) 0px,
+      rgba(94, 65, 34, 0.045) 1px,
+      transparent 1px,
+      transparent 5px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 248, 232, 0.06) 0px,
+      rgba(255, 248, 232, 0.06) 1px,
+      transparent 1px,
+      transparent 6px
+    ),
+    radial-gradient(ellipse at 30% 20%, rgba(247, 232, 205, 0.26) 0%, transparent 60%),
+    linear-gradient(160deg, #DEC39E 0%, #CFAF84 100%);
+  border: 1px solid #B69265;
+  box-shadow:
+    inset 0 0 0 9px transparent,
+    inset 0 0 0 10px rgba(92, 62, 32, 0.24),
+    0 14px 28px -12px rgba(72, 48, 22, 0.22);
+}
+

@@ -1,0 +1,334 @@
+{
+  "style": "Botanical Watercolor",
+  "version": "2.0",
+  "basePath": "/flowers",
+  "notes": "All flowers, fillers, and greenery are bottom-center stem aligned (600x900 RGBA PNG) for CSS transform-origin: bottom center.",
+  "flowers": [
+    {
+      "id": "rose",
+      "name": "Garden Rose",
+      "meaning": "Deep love & devotion",
+      "colors": [
+        {
+          "id": "blush",
+          "label": "Blush Pink",
+          "hex": "#F2B5BC",
+          "src": "/flowers/flowers/rose-blush.png"
+        },
+        {
+          "id": "crimson",
+          "label": "Romantic Crimson",
+          "hex": "#B83B4B",
+          "src": "/flowers/flowers/rose-crimson.png"
+        },
+        {
+          "id": "cream",
+          "label": "Ivory Cream",
+          "hex": "#F5EAD6",
+          "src": "/flowers/flowers/rose-cream.png"
+        },
+        {
+          "id": "lavender",
+          "label": "Dusty Lavender",
+          "hex": "#C8A8D8",
+          "src": "/flowers/flowers/rose-lavender.png"
+        }
+      ]
+    },
+    {
+      "id": "lily",
+      "name": "Oriental Lily",
+      "meaning": "Purity & quiet grace",
+      "colors": [
+        {
+          "id": "cream",
+          "label": "Cream White",
+          "hex": "#F5F0DF",
+          "src": "/flowers/flowers/lily-cream.png"
+        },
+        {
+          "id": "blush",
+          "label": "Soft Blush",
+          "hex": "#F2B8C6",
+          "src": "/flowers/flowers/lily-blush.png"
+        },
+        {
+          "id": "peach",
+          "label": "Warm Apricot",
+          "hex": "#F4C29F",
+          "src": "/flowers/flowers/lily-peach.png"
+        },
+        {
+          "id": "butter",
+          "label": "Butter Yellow",
+          "hex": "#F6DE8A",
+          "src": "/flowers/flowers/lily-butter.png"
+        }
+      ]
+    },
+    {
+      "id": "tulip",
+      "name": "Spring Tulip",
+      "meaning": "Warmth & fresh beginnings",
+      "colors": [
+        {
+          "id": "pink",
+          "label": "Pastel Pink",
+          "hex": "#F0A8B0",
+          "src": "/flowers/flowers/tulip-pink.png"
+        },
+        {
+          "id": "cream",
+          "label": "Soft Cream",
+          "hex": "#F6EFE2",
+          "src": "/flowers/flowers/tulip-cream.png"
+        },
+        {
+          "id": "lavender",
+          "label": "Dreamy Lavender",
+          "hex": "#C4A4D8",
+          "src": "/flowers/flowers/tulip-lavender.png"
+        },
+        {
+          "id": "yellow",
+          "label": "Sunny Yellow",
+          "hex": "#F3CF6E",
+          "src": "/flowers/flowers/tulip-yellow.png"
+        }
+      ]
+    },
+    {
+      "id": "cherry-blossom",
+      "name": "Cherry Blossom",
+      "meaning": "Sweet fleeting moments",
+      "colors": [
+        {
+          "id": "pink",
+          "label": "Sakura Pink",
+          "hex": "#F4C2CC",
+          "src": "/flowers/flowers/cherry-blossom-pink.png"
+        },
+        {
+          "id": "white",
+          "label": "Snow White",
+          "hex": "#F7F3EE",
+          "src": "/flowers/flowers/cherry-blossom-white.png"
+        },
+        {
+          "id": "rose",
+          "label": "Deep Sakura",
+          "hex": "#E5859E",
+          "src": "/flowers/flowers/cherry-blossom-rose.png"
+        }
+      ]
+    },
+    {
+      "id": "lavender",
+      "name": "Lavender",
+      "meaning": "Calm, serenity & comfort",
+      "colors": [
+        {
+          "id": "violet",
+          "label": "Soft Violet",
+          "hex": "#8C74B8",
+          "src": "/flowers/flowers/lavender-violet.png"
+        },
+        {
+          "id": "lilac",
+          "label": "Blush Lilac",
+          "hex": "#C8A4DC",
+          "src": "/flowers/flowers/lavender-lilac.png"
+        },
+        {
+          "id": "white",
+          "label": "White Provence",
+          "hex": "#EFECE4",
+          "src": "/flowers/flowers/lavender-white.png"
+        }
+      ]
+    },
+    {
+      "id": "sunflower",
+      "name": "Sunflower",
+      "meaning": "Joy, sunshine & loyalty",
+      "colors": [
+        {
+          "id": "golden",
+          "label": "Golden Yellow",
+          "hex": "#F2BA3B",
+          "src": "/flowers/flowers/sunflower-golden.png"
+        },
+        {
+          "id": "lemon",
+          "label": "Soft Lemon",
+          "hex": "#F5DF73",
+          "src": "/flowers/flowers/sunflower-lemon.png"
+        },
+        {
+          "id": "terracotta",
+          "label": "Autumn Terracotta",
+          "hex": "#D87242",
+          "src": "/flowers/flowers/sunflower-terracotta.png"
+        }
+      ]
+    },
+    {
+      "id": "peony",
+      "name": "Peony",
+      "meaning": "Romance & heartfelt gratitude",
+      "colors": [
+        {
+          "id": "dusty-rose",
+          "label": "Dusty Rose",
+          "hex": "#E4939D",
+          "src": "/flowers/flowers/peony-dusty-rose.png"
+        },
+        {
+          "id": "cream",
+          "label": "Ivory Pearl",
+          "hex": "#F6EEE2",
+          "src": "/flowers/flowers/peony-cream.png"
+        },
+        {
+          "id": "coral",
+          "label": "Coral Peach",
+          "hex": "#F09C82",
+          "src": "/flowers/flowers/peony-coral.png"
+        },
+        {
+          "id": "berry",
+          "label": "Deep Berry",
+          "hex": "#B84B6B",
+          "src": "/flowers/flowers/peony-berry.png"
+        }
+      ]
+    },
+    {
+      "id": "lotus",
+      "name": "Lotus",
+      "meaning": "Peace, grace & resilience",
+      "colors": [
+        {
+          "id": "pink",
+          "label": "Blush Pink",
+          "hex": "#F2B4BE",
+          "src": "/flowers/flowers/lotus-pink.png"
+        },
+        {
+          "id": "white",
+          "label": "Pure White",
+          "hex": "#F7F3EA",
+          "src": "/flowers/flowers/lotus-white.png"
+        },
+        {
+          "id": "blue",
+          "label": "Blue Lotus",
+          "hex": "#9BBCE0",
+          "src": "/flowers/flowers/lotus-blue.png"
+        }
+      ]
+    }
+  ],
+  "fillers": [
+    {
+      "id": "babys-breath",
+      "name": "Baby's Breath",
+      "meaning": "Everlasting sweetness",
+      "colors": [
+        {
+          "id": "white",
+          "label": "Crisp White",
+          "hex": "#F4F2EC",
+          "src": "/flowers/fillers/babys-breath-white.png"
+        },
+        {
+          "id": "blush",
+          "label": "Tinted Blush",
+          "hex": "#F3CFD8",
+          "src": "/flowers/fillers/babys-breath-blush.png"
+        }
+      ]
+    },
+    {
+      "id": "waxflower",
+      "name": "Waxflower",
+      "meaning": "Lasting affection",
+      "colors": [
+        {
+          "id": "blush",
+          "label": "Blush Pink",
+          "hex": "#F0B8C4",
+          "src": "/flowers/fillers/waxflower-blush.png"
+        },
+        {
+          "id": "white",
+          "label": "Soft White",
+          "hex": "#F5F1EA",
+          "src": "/flowers/fillers/waxflower-white.png"
+        },
+        {
+          "id": "lavender",
+          "label": "Soft Lavender",
+          "hex": "#CBB2DC",
+          "src": "/flowers/fillers/waxflower-lavender.png"
+        }
+      ]
+    }
+  ],
+  "greenery": [
+    {
+      "id": "eucalyptus",
+      "name": "Silver Eucalyptus",
+      "src": "/flowers/greenery/eucalyptus.png"
+    },
+    {
+      "id": "fern",
+      "name": "Woodland Fern",
+      "src": "/flowers/greenery/fern.png"
+    },
+    {
+      "id": "leafy",
+      "name": "Garden Ruscus",
+      "src": "/flowers/greenery/leafy.png"
+    },
+    {
+      "id": "willow",
+      "name": "Weeping Willow",
+      "src": "/flowers/greenery/willow.png"
+    }
+  ],
+  "bows": [
+    {
+      "id": "dusty-pink",
+      "name": "Dusty Rose Silk",
+      "hex": "#E68FA3",
+      "src": "/flowers/bows/dusty-pink.png"
+    },
+    {
+      "id": "cream-satin",
+      "name": "Cream Satin",
+      "hex": "#E6CFA6",
+      "src": "/flowers/bows/cream-satin.png"
+    },
+    {
+      "id": "antique-teal",
+      "name": "Antique Teal Silk",
+      "hex": "#2B6F71",
+      "src": "/flowers/bows/antique-teal.png"
+    }
+  ],
+  "threads": [
+    {
+      "id": "florist-twine",
+      "name": "Delicate Florist Twine",
+      "hex": "#C7AE8B",
+      "src": "/flowers/threads/florist-twine.png"
+    },
+    {
+      "id": "gold-thread",
+      "name": "Fine Gold Silk Thread",
+      "hex": "#C99B53",
+      "src": "/flowers/threads/gold-thread.png"
+    }
+  ]
+}

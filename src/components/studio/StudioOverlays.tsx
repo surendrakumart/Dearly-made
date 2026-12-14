@@ -9,6 +9,7 @@ import {
   ExternalLink,
   HardDrive,
   Loader2,
+  QrCode,
   X,
 } from 'lucide-react';
 import type { GiftProject } from '../../utils/giftProject';
@@ -22,6 +23,7 @@ import {
 import { GiftExperience } from '../gift/GiftExperience';
 import { WaxSealOrnament } from '../BrandMark';
 import { useAuth } from '../../lib/auth';
+import { applyRouteSeoToDocument } from '../../utils/seo';
 
 interface StudioPreviewOverlayProps {
   open: boolean;
@@ -42,11 +44,17 @@ export function StudioPreviewOverlay({
 
   useEffect(() => {
     if (!open) return;
+    applyRouteSeoToDocument('/preview', { forceNoIndex: true });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (typeof window !== 'undefined') {
+        applyRouteSeoToDocument(window.location.pathname);
+      }
+    };
   }, [open, onClose]);
 
   return (
@@ -273,7 +281,7 @@ export function StudioShareModal({
               {saving ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-                  <span>Saving your keepsake...</span>
+                  <span>Wrapping &amp; uploading keepsake...</span>
                 </>
               ) : isCloudSaved ? (
                 <>
@@ -328,23 +336,42 @@ export function StudioShareModal({
               </div>
             </div>
 
-            <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-2.5">
               <button
                 type="button"
-                onClick={onClose}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-hairline bg-ivory px-5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-parchment whitespace-nowrap"
+                data-testid="share-modal-qr-jump-btn"
+                onClick={() => {
+                  onClose();
+                  window.setTimeout(() => {
+                    document
+                      .getElementById('stage3-qr-studio')
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }, 120);
+                }}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#D8C39E] bg-[#FCF9F2] px-4 py-2 text-xs font-semibold text-ink transition-colors hover:border-teal/65 hover:bg-ivory whitespace-nowrap"
               >
-                Keep Editing
+                <QrCode className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
+                <span>Create QR Code</span>
               </button>
-              <Link
-                to={giftPath}
-                onClick={onClose}
-                data-testid="open-gift-page-link"
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-teal px-5 py-2 text-xs font-semibold text-ivory transition-colors hover:bg-teal-dark whitespace-nowrap"
-              >
-                <span>Open Gift Page</span>
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-hairline bg-ivory px-4 py-2 text-xs font-semibold text-ink transition-colors hover:bg-parchment whitespace-nowrap"
+                >
+                  Keep Editing
+                </button>
+                <Link
+                  to={giftPath}
+                  onClick={onClose}
+                  data-testid="open-gift-page-link"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-teal px-5 py-2 text-xs font-semibold text-ivory transition-colors hover:bg-teal-dark whitespace-nowrap"
+                >
+                  <span>Open Gift Page</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
             </div>
           </motion.div>
         </div>

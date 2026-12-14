@@ -64,16 +64,9 @@ import {
   StudioPreviewOverlay,
   StudioShareModal,
 } from '../components/studio/StudioOverlays';
-import {
-  getInitialSaveStatusText,
-  saveGiftToCloudOrLocal,
-  type GiftSaveSource,
-} from '../lib/giftStorage';
-import { isSupabaseConfigured } from '../lib/supabase';
-import { useAuth } from '../lib/auth';
+import type { GiftSaveSource } from '../lib/giftStorage';
 
 export function CreatePage() {
-  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const templateParam = searchParams.get('template');
   const presetParam = searchParams.get('preset');
@@ -123,12 +116,8 @@ export function CreatePage() {
   >(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [isAdjustingPhoto, setIsAdjustingPhoto] = useState(false);
-  const [saveSource, setSaveSource] = useState<GiftSaveSource>(() =>
-    isSupabaseConfigured() ? 'cloud' : 'local'
-  );
-  const [saveStatusText, setSaveStatusText] = useState<string>(() =>
-    getInitialSaveStatusText()
-  );
+  const [saveSource, setSaveSource] = useState<GiftSaveSource>('local');
+  const [saveStatusText, setSaveStatusText] = useState<string>('Saved Locally');
 
   const handlePhotoAdjustingChange = useCallback((adjusting: boolean) => {
     setIsAdjustingPhoto(adjusting);
@@ -175,35 +164,14 @@ export function CreatePage() {
     setStage(resolved.initialStage);
   }, [templateParam, presetParam, draftParam, demoParam]);
 
-  // Autosave draft & selected studio dock items to localStorage immediately,
-  // and sync to Supabase in the background when configured.
+  // Autosave draft & selected studio dock items strictly to localStorage.
+  // Cloud media upload & Supabase persistence happen only when clicking
+  // "Create Share Link" or "Download Visual QR PNG".
   useEffect(() => {
     if (stage !== 'studio' && stage !== 'wrap_flow') return;
     saveDraftToStorage(project);
     saveStudioItemsForProject(project.id, selectedItems);
-
-    if (!isSupabaseConfigured()) {
-      setSaveSource('local');
-      setSaveStatusText(getInitialSaveStatusText());
-      return;
-    }
-
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void saveGiftToCloudOrLocal(project, { userId: user?.id ?? null }).then(
-        (res) => {
-          if (cancelled) return;
-          setSaveSource(res.source);
-          setSaveStatusText(res.statusText);
-        }
-      );
-    }, 1500);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [project, selectedItems, stage, user?.id]);
+  }, [project, selectedItems, stage]);
 
   const handleTogglePickerItem = (itemId: SelectableStudioItemId) => {
     setSelectedItems((prev) =>

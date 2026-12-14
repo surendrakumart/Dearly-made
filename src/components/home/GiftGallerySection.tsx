@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Lock, Play } from 'lucide-react';
+import { ArrowRight, Play } from 'lucide-react';
 import {
   GIFT_TEMPLATES,
   filterTemplates,
   type ActiveCategoryId,
 } from '../../utils/templates';
 import {
-  COMING_NEXT_STRIP,
   OCCASION_FILTERS,
   toNullableOccasion,
   type OccasionFilterValue,
@@ -172,32 +171,6 @@ export function GiftGallerySection() {
               </article>
             );
           })}
-        </div>
-
-        {/* Compact Coming Next Strip */}
-        <div
-          aria-label="Coming next categories"
-          className="mt-10 rounded-2xl border border-dashed border-hairline bg-ivory/65 px-4 py-3.5 sm:px-6"
-        >
-          <div className="flex flex-col items-start justify-between gap-3 md:flex-row md:items-center">
-            <div className="flex items-center gap-2 text-xs font-semibold text-ink-subtle whitespace-nowrap shrink-0">
-              <Lock className="h-3.5 w-3.5 text-gold-deep" aria-hidden="true" />
-              <span>Coming Next</span>
-            </div>
-
-            <div className="grid w-full grid-cols-2 gap-2.5 sm:grid-cols-4 md:w-auto md:flex md:flex-wrap md:items-center md:gap-3">
-              {COMING_NEXT_STRIP.map((item) => (
-                <div
-                  key={item.id}
-                  aria-disabled="true"
-                  className="pointer-events-none select-none flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-hairline/90 bg-parchment/75 px-3.5 py-2 text-xs font-medium text-ink-muted opacity-80 whitespace-nowrap"
-                >
-                  <span>{item.label}</span>
-                  <span aria-hidden="true">{item.emoji}</span>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
     </section>

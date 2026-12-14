@@ -85,16 +85,20 @@ export interface SupabaseGiftsClientLike {
         column: string,
         value: string
       ) => {
-        maybeSingle: () => PromiseLike<{
+        single?: () => PromiseLike<{
           data: Partial<SupabaseGiftRow> | null;
-          error: { message?: string } | null;
+          error: { message?: string; code?: string } | null;
+        }>;
+        maybeSingle?: () => PromiseLike<{
+          data: Partial<SupabaseGiftRow> | null;
+          error: { message?: string; code?: string } | null;
         }>;
         order?: (
           column: string,
           options?: { ascending?: boolean }
         ) => PromiseLike<{
           data: Partial<SupabaseGiftRow>[] | null;
-          error: { message?: string } | null;
+          error: { message?: string; code?: string } | null;
         }>;
       };
       order?: (
@@ -102,7 +106,7 @@ export interface SupabaseGiftsClientLike {
         options?: { ascending?: boolean }
       ) => PromiseLike<{
         data: Partial<SupabaseGiftRow>[] | null;
-        error: { message?: string } | null;
+        error: { message?: string; code?: string } | null;
       }>;
     };
     delete?: () => {
@@ -249,6 +253,18 @@ export function buildGiftSupabaseRow(
 function isMissingUserIdColumnError(message?: string): boolean {
   const lower = (message ?? '').toLowerCase();
   return lower.includes('user_id') && (lower.includes('column') || lower.includes('schema cache'));
+}
+
+function isMissingCreatedAtColumnError(message?: string): boolean {
+  const lower = (message ?? '').toLowerCase();
+  return lower.includes('created_at') && (lower.includes('column') || lower.includes('schema cache'));
+}
+
+function isNotFoundRowError(error?: { message?: string; code?: string } | null): boolean {
+  if (!error) return false;
+  if (error.code === 'PGRST116') return true;
+  const lower = (error.message ?? '').toLowerCase();
+  return lower.includes('0 rows') || lower.includes('no rows');
 }
 
 /**
@@ -490,16 +506,22 @@ export async function loadGiftBySlug(
 
   let cloudError: string | undefined;
 
-  // 2. Query Supabase `public.gifts`
+  // 2. Query Supabase `public.gifts` for a single exact slug only (never a list)
   if (client) {
     try {
-      const { data, error } = await client
+      const slugQuery = client
         .from(SUPABASE_GIFTS_TABLE)
         .select('*')
-        .eq('slug', cleanSlug)
-        .maybeSingle();
+        .eq('slug', cleanSlug);
 
-      if (error) {
+      const { data, error } =
+        typeof slugQuery.single === 'function'
+          ? await slugQuery.single()
+          : typeof slugQuery.maybeSingle === 'function'
+            ? await slugQuery.maybeSingle()
+            : { data: null, error: null };
+
+      if (error && !isNotFoundRowError(error)) {
         cloudError = error.message || 'Could not query Supabase gifts table';
         console.error('[Dearly Made] Supabase gift load failed:', cloudError);
       } else if (data && isValidGiftProject(data.payload)) {
@@ -615,9 +637,10 @@ export function mergeLocalAndCloudGifts(
 }
 
 /**
- * Loads the unified My Gifts list from both `localStorage` and Supabase
- * `public.gifts` (deduplicated by `slug`, sorted newest first). Never throws
- * when Supabase keys are absent or offline.
+ * Loads the My Gifts list with strict per-user privacy isolation:
+ * - Guest (no signed-in `userId`): NEVER queries Supabase; returns ONLY this browser's `localStorage` drafts.
+ * - Signed-in user: strictly queries `.from('gifts').select('*').eq('user_id', userId).order('created_at', { ascending: false })`
+ *   and drops any row whose `user_id` does not match `userId` (never exposing null or other accounts' gifts).
  */
 export async function listAllGiftsUnified(
   options: LoadGiftOptions = {}
@@ -630,6 +653,18 @@ export async function listAllGiftsUnified(
         : null;
 
   const localGifts = listSavedGiftsFromStorage(storage);
+  const signedInUserId =
+    typeof options.userId === 'string' && options.userId.trim().length > 0
+      ? options.userId.trim()
+      : null;
+
+  // Strict privacy guard: guests never fetch cloud gift lists from Supabase
+  if (!signedInUserId) {
+    return {
+      items: mergeLocalAndCloudGifts(localGifts, []),
+      cloudSynced: false,
+    };
+  }
 
   const client =
     options.client !== undefined
@@ -644,35 +679,33 @@ export async function listAllGiftsUnified(
   }
 
   try {
-    const baseQuery = client.from(SUPABASE_GIFTS_TABLE).select('*');
-    let data: Partial<SupabaseGiftRow>[] | null = null;
-    let error: { message?: string } | null = null;
+    const filteredQuery = client
+      .from(SUPABASE_GIFTS_TABLE)
+      .select('*')
+      .eq('user_id', signedInUserId);
 
-    if (options.userId && typeof baseQuery.eq === 'function') {
-      const filteredQuery = baseQuery.eq('user_id', options.userId);
-      if (typeof filteredQuery.order === 'function') {
-        const res = await filteredQuery.order('updated_at', {
-          ascending: false,
-        });
-        data = res.data;
-        error = res.error;
-      }
-    }
-
-    if (
-      (!options.userId || (error && isMissingUserIdColumnError(error.message))) &&
-      typeof baseQuery.order === 'function'
-    ) {
-      const res = await baseQuery.order('updated_at', {
-        ascending: false,
-      });
-      data = res.data;
-      error = res.error;
-    } else if (!options.userId && typeof baseQuery.order !== 'function') {
+    if (typeof filteredQuery.order !== 'function') {
       return {
         items: mergeLocalAndCloudGifts(localGifts, []),
         cloudSynced: false,
       };
+    }
+
+    let { data, error } = await filteredQuery.order('created_at', {
+      ascending: false,
+    });
+
+    // If the table orders by updated_at instead of created_at, retry STILL strictly scoped by eq('user_id', signedInUserId)
+    if (error && isMissingCreatedAtColumnError(error.message)) {
+      const retry = await client
+        .from(SUPABASE_GIFTS_TABLE)
+        .select('*')
+        .eq('user_id', signedInUserId)
+        .order?.('updated_at', { ascending: false });
+      if (retry) {
+        data = retry.data;
+        error = retry.error;
+      }
     }
 
     if (error) {
@@ -685,8 +718,13 @@ export async function listAllGiftsUnified(
       };
     }
 
+    // Defense-in-depth: never render rows where user_id is null or belongs to another account
+    const ownedRows = (data ?? []).filter(
+      (row) => typeof row?.user_id === 'string' && row.user_id === signedInUserId
+    );
+
     return {
-      items: mergeLocalAndCloudGifts(localGifts, data ?? []),
+      items: mergeLocalAndCloudGifts(localGifts, ownedRows),
       cloudSynced: true,
     };
   } catch (err) {

@@ -2,13 +2,24 @@ export const GOOGLE_IFRAME_BLOCKED_MESSAGE =
   'Google Sign-In works on your live Vercel link or full browser tab.';
 
 export const EMAIL_CONFIRMATION_MESSAGE =
-  'Check your inbox to confirm your email and sign in.';
+  'Enter the 6-digit verification code we sent to your email.';
+
+export const OTP_SENT_MESSAGE =
+  'We sent a 6-digit code to your email. Enter it below to continue.';
+
+export const OTP_RESENT_MESSAGE =
+  'A fresh 6-digit code has been sent to your email.';
 
 export const PASSWORD_RESET_SENT_MESSAGE =
   'Password reset link sent — check your inbox.';
 
 export const SUPABASE_NOT_CONFIGURED_MESSAGE =
   'Cloud sign-in is not configured in this preview yet. You can continue crafting as a guest anytime.';
+
+export const OTP_LENGTH = 6;
+export const OTP_RESEND_COOLDOWN_SEC = 30;
+
+export type OtpVerificationFlow = 'signup' | 'email';
 
 export interface AuthUserSummary {
   id: string;
@@ -63,6 +74,85 @@ export function validateAuthPassword(
   return null;
 }
 
+/**
+ * Strips all non-ASCII digits and truncates to at most 6 digits.
+ */
+export function sanitizeOtpInput(raw: string): string {
+  return raw.replace(/\D+/g, '').slice(0, OTP_LENGTH);
+}
+
+/**
+ * Validates that an OTP token consists of exactly 6 numeric digits.
+ */
+export function validateOtpCode(rawCode: string): string | null {
+  const clean = rawCode.trim();
+  if (!/^\d{6}$/.test(clean)) {
+    return 'Please enter all 6 digits from your email.';
+  }
+  return null;
+}
+
+/**
+ * Applies a single typed digit or a pasted multi-digit code into a 6-slot OTP
+ * array, returning the updated digits, the next slot index to focus, and the
+ * completed 6-digit code once all 6 slots are filled.
+ */
+export function applyOtpDigitAt(
+  currentDigits: readonly string[],
+  slotIndex: number,
+  rawInput: string
+): {
+  nextDigits: string[];
+  nextFocusIndex: number;
+  completedCode: string | null;
+} {
+  const safeIndex = Math.max(0, Math.min(OTP_LENGTH - 1, slotIndex));
+  const nextDigits = Array.from({ length: OTP_LENGTH }, (_, i) => {
+    const existing = currentDigits[i] ?? '';
+    return /^\d$/.test(existing) ? existing : '';
+  });
+
+  const clean = sanitizeOtpInput(rawInput);
+
+  if (clean.length === 0) {
+    nextDigits[safeIndex] = '';
+    return {
+      nextDigits,
+      nextFocusIndex: safeIndex,
+      completedCode: null,
+    };
+  }
+
+  if (clean.length === 1) {
+    nextDigits[safeIndex] = clean;
+    const joined = nextDigits.join('');
+    const completedCode = joined.length === OTP_LENGTH ? joined : null;
+    return {
+      nextDigits,
+      nextFocusIndex: Math.min(OTP_LENGTH - 1, safeIndex + 1),
+      completedCode,
+    };
+  }
+
+  // Multi-digit paste (e.g. full 6-digit code): fill from slot 0 if >= 6 digits, else from safeIndex
+  const startAt = clean.length >= OTP_LENGTH ? 0 : safeIndex;
+  let lastWritten = startAt;
+  for (let offset = 0; offset < clean.length && startAt + offset < OTP_LENGTH; offset += 1) {
+    nextDigits[startAt + offset] = clean[offset];
+    lastWritten = startAt + offset;
+  }
+
+  const joined = nextDigits.join('');
+  const completedCode = joined.length === OTP_LENGTH ? joined : null;
+  return {
+    nextDigits,
+    nextFocusIndex: completedCode
+      ? OTP_LENGTH - 1
+      : Math.min(OTP_LENGTH - 1, lastWritten + 1),
+    completedCode,
+  };
+}
+
 export function getUserDisplayName(
   user: AuthUserSummary | null | undefined
 ): string {
@@ -112,8 +202,17 @@ export function mapSupabaseAuthError(message?: string | null): string {
   if (lower.includes('invalid login credentials')) {
     return 'Incorrect email or password. Please try again or reset your password.';
   }
+  if (
+    lower.includes('otp_expired') ||
+    lower.includes('token has expired') ||
+    lower.includes('invalid otp') ||
+    lower.includes('invalid token') ||
+    lower.includes('expired or is invalid')
+  ) {
+    return 'That 6-digit code is invalid or has expired. Double-check the digits or request a new code.';
+  }
   if (lower.includes('email not confirmed')) {
-    return 'Please confirm your email address using the link we sent to your inbox.';
+    return 'Please confirm your email address using the 6-digit code we sent to your inbox.';
   }
   if (lower.includes('user already registered')) {
     return 'An account with this email already exists. Try signing in instead.';

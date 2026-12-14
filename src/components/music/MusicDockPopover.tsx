@@ -20,8 +20,8 @@ import {
   audioExtensionForMimeType,
   classifyMicrophoneError,
   isCloudinaryConfigured,
+  prepareLocalAudioMedia,
   selectSupportedAudioMimeType,
-  uploadAudioMedia,
 } from '../../lib/mediaUpload';
 import type { GiftMood } from '../../utils/giftProject';
 import {
@@ -268,7 +268,7 @@ export function MusicDockPopover({
         onUploadingAudioChange(true);
         try {
           const ext = audioExtensionForMimeType(resolvedMime);
-          const result = await uploadAudioMedia(
+          const result = await prepareLocalAudioMedia(
             blob,
             `voice-note-${Date.now()}.${ext}`
           );
@@ -282,13 +282,7 @@ export function MusicDockPopover({
               uploadMode: result.mode,
             },
           }));
-          if (result.isLocalFallback && result.errorMessage) {
-            onStatusNoticeChange(
-              `Saved locally (Cloudinary error: ${result.errorMessage})`
-            );
-          } else if (!result.isLocalFallback) {
-            onStatusNoticeChange(null);
-          }
+          onStatusNoticeChange(null);
         } catch (err) {
           onUploadErrorChange(
             err instanceof Error ? err.message : 'Could not save voice note.'
@@ -500,7 +494,7 @@ export function MusicDockPopover({
                 <Upload className="h-4 w-4 text-teal" aria-hidden="true" />
               )}
               <span>
-                {uploadingAudio ? 'Uploading...' : 'Upload Audio (5 MB)'}
+                {uploadingAudio ? 'Adding...' : 'Upload Audio (5 MB)'}
               </span>
               <input
                 type="file"

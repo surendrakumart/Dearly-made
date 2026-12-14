@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import { Layout } from './components/Layout';
 import { HomePage } from './pages/HomePage';
@@ -7,6 +7,9 @@ import { CreatePage } from './pages/CreatePage';
 import { DashboardPage } from './pages/DashboardPage';
 import { GiftPage } from './pages/GiftPage';
 import { LoginPage } from './pages/LoginPage';
+import { PrivacyPage } from './pages/PrivacyPage';
+import { TermsPage } from './pages/TermsPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 import { AuthProvider } from './lib/auth';
 import { scheduleKeepsakeAssetPreload } from './utils/preloadAssets';
 
@@ -25,8 +28,10 @@ export default function App() {
               <Route path="/create" element={<CreatePage />} />
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/privacy" element={<PrivacyPage />} />
+              <Route path="/terms" element={<TermsPage />} />
               <Route path="/gift/:id" element={<GiftPage />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Routes>
         </BrowserRouter>

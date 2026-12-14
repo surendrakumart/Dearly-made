@@ -59,6 +59,7 @@ import { GiftBox3TapReveal } from '../gift/GiftBox3TapReveal';
 import { KeepsakeBookReveal } from '../gift/KeepsakeBookReveal';
 import { VintageMailerReveal } from '../gift/VintageMailerReveal';
 import { EmbossedSealReveal } from '../gift/EmbossedSealReveal';
+import { VisualQrCodeCard } from './VisualQrCodeCard';
 
 interface WrapAndFlowStageProps {
   project: GiftProject;
@@ -1105,6 +1106,12 @@ export function WrapAndFlowStage({
                 />
               </div>
             </section>
+
+            {/* 4. VISUAL QR CODE & SHARE LINK */}
+            <VisualQrCodeCard
+              project={project}
+              onUpdateProject={onUpdateProject}
+            />
           </div>
 
           {/* RIGHT COLUMN: Sticky Live Stage Preview */}

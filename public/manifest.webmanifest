@@ -1,0 +1,17 @@
+{
+  "name": "Dearly Made — Handcrafted Digital Keepsakes",
+  "short_name": "Dearly Made",
+  "description": "Craft tactile digital keepsakes—seal a letter, wrap a watercolor bouquet, arrange framed Polaroids, and send a private link they unwrap by hand.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#C5D1C6",
+  "theme_color": "#C5D1C6",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

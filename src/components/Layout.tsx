@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { Navbar } from './Navbar';
 import { Footer } from './Footer';
+import { applyRouteSeoToDocument } from '../utils/seo';
 
 export function Layout() {
   const { pathname, hash } = useLocation();
@@ -12,15 +13,25 @@ export function Layout() {
     }
   }, [pathname, hash]);
 
-  const hideChrome = pathname === '/create' || pathname === '/login';
+  useEffect(() => {
+    applyRouteSeoToDocument(pathname);
+  }, [pathname]);
+
+  const isGiftOrPreview =
+    pathname === '/gift' ||
+    pathname.startsWith('/gift/') ||
+    pathname === '/preview' ||
+    pathname.startsWith('/preview/');
+  const hideNavbar = pathname === '/create' || pathname === '/login';
+  const hideFooter = hideNavbar || isGiftOrPreview;
 
   return (
     <div className="paper-texture flex min-h-screen flex-col overflow-x-clip text-ink">
-      {!hideChrome && <Navbar />}
+      {!hideNavbar && <Navbar />}
       <main className="flex-1">
         <Outlet />
       </main>
-      {!hideChrome && <Footer />}
+      {!hideFooter && <Footer />}
     </div>
   );
 }

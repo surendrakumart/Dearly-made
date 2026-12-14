@@ -1,65 +1,69 @@
 import { Link } from 'react-router-dom';
-import { BrandMark, WaxSealOrnament } from './BrandMark';
+import { COPYRIGHT_YEAR, SITE_NAME } from '../config/legal';
 
-export function Footer() {
+interface FooterProps {
+  /** Use 'floating' on full-bleed collage pages like /login so the footer sits unobtrusively on the sage canvas */
+  variant?: 'default' | 'floating';
+}
+
+export function Footer({ variant = 'default' }: FooterProps) {
+  const isFloating = variant === 'floating';
+
   return (
-    <footer className="relative mt-auto border-t border-[#D8C39E]/75 bg-[#F5F0E6]/96">
-      {/* Subtle ribbon-and-wax centerline ornament */}
+    <footer
+      data-testid="site-footer"
+      className={
+        isFloating
+          ? 'relative z-10 mt-auto w-full py-4 text-center'
+          : 'relative mt-auto border-t border-[#D8C39E]/65 bg-[#FAF7F0]/90'
+      }
+    >
       <div
-        className="pointer-events-none absolute -top-3.5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-[#C5D1C6] px-3 py-0.5"
-        aria-hidden="true"
+        className={`mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5 px-4 text-xs font-medium sm:px-6 lg:px-8 ${
+          isFloating
+            ? 'text-[#233329]/80'
+            : 'py-5 text-ink-muted'
+        }`}
       >
-        <span className="h-px w-8 bg-gold/75" />
-        <WaxSealOrnament tone="gold" size="sm" className="h-6 w-6" />
-        <span className="h-px w-8 bg-gold/75" />
-      </div>
+        <span className="whitespace-nowrap">
+          &copy; {COPYRIGHT_YEAR} {SITE_NAME}
+        </span>
 
-      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 px-4 py-10 text-center sm:px-6 md:flex-row md:text-left lg:px-8">
-        <div className="flex flex-col items-center gap-1.5 md:items-start">
-          <Link to="/" className="inline-flex items-center gap-2.5 whitespace-nowrap">
-            <BrandMark className="h-7 w-8" />
-            <span className="font-serif text-xl font-semibold text-ink">
-              Dearly Made
-            </span>
-          </Link>
-          <p className="font-hand text-xl font-medium text-gold-deep">
-            Made with love. Made for you.
-          </p>
-        </div>
+        <span aria-hidden="true" className="text-[#8E9B90]">
+          &middot;
+        </span>
 
-        <nav
-          aria-label="Footer navigation"
-          className="flex flex-wrap items-center justify-center gap-6 text-sm font-medium text-ink-muted"
+        <Link
+          to="/privacy"
+          data-testid="footer-privacy-link"
+          className="inline-flex min-h-[36px] items-center whitespace-nowrap transition-colors hover:text-[#233329] hover:underline hover:underline-offset-4"
         >
-          <Link
-            to="/"
-            className="min-h-[44px] inline-flex items-center transition-colors hover:text-ink whitespace-nowrap"
-          >
-            Home
-          </Link>
-          <Link
-            to="/dashboard"
-            className="min-h-[44px] inline-flex items-center transition-colors hover:text-ink whitespace-nowrap"
-          >
-            My Gifts
-          </Link>
-          <Link
-            to="/create"
-            className="min-h-[44px] inline-flex items-center transition-colors hover:text-ink whitespace-nowrap"
-          >
-            Create a Gift
-          </Link>
-          <Link
-            to="/login"
-            className="min-h-[44px] inline-flex items-center transition-colors hover:text-ink whitespace-nowrap"
-          >
-            Sign In
-          </Link>
-        </nav>
+          Privacy Policy
+        </Link>
 
-        <p className="text-xs text-ink-subtle">
-          &copy; {new Date().getFullYear()} Dearly Made Stationery Studio
-        </p>
+        <span aria-hidden="true" className="text-[#8E9B90]">
+          &middot;
+        </span>
+
+        <Link
+          to="/terms"
+          data-testid="footer-terms-link"
+          className="inline-flex min-h-[36px] items-center whitespace-nowrap transition-colors hover:text-[#233329] hover:underline hover:underline-offset-4"
+        >
+          Terms of Use
+        </Link>
+
+        <span aria-hidden="true" className="text-[#8E9B90]">
+          &middot;
+        </span>
+
+        <Link
+          to="/privacy#contact"
+          data-testid="footer-contact-link"
+          className="inline-flex min-h-[36px] items-center whitespace-nowrap transition-colors hover:text-[#233329] hover:underline hover:underline-offset-4"
+        >
+          Contact
+        </Link>
       </div>
     </footer>
   );

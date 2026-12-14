@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { GiftExperience } from '../components/gift/GiftExperience';
-import { PlaceholderPage } from '../components/PlaceholderPage';
+import { NotFoundPage } from './NotFoundPage';
 import { WaxSealOrnament } from '../components/BrandMark';
 import {
   loadDraftFromStorage,
@@ -10,8 +10,6 @@ import {
   type GiftProject,
 } from '../utils/giftProject';
 import { findDemoGiftById } from '../utils/demoGifts';
-import { findGiftTemplateById } from '../utils/templates';
-import { formatGiftTitle } from '../utils/giftSlug';
 import { loadGiftBySlug } from '../lib/giftStorage';
 import { isSupabaseConfigured } from '../lib/supabase';
 
@@ -83,37 +81,13 @@ export function GiftPage() {
     return <GiftExperience project={loadedGift} mode="standalone" />;
   }
 
-  const matchedTemplate = findGiftTemplateById(id);
   const activeDraft = loadDraftFromStorage();
-  const displayTitle = matchedTemplate
-    ? matchedTemplate.title
-    : formatGiftTitle(id);
 
   return (
-    <PlaceholderPage
-      handwrittenLabel="Envelope not found"
-      title={displayTitle}
-      metaText={id ? `Gift ID: ${id}` : 'Keepsake Viewer'}
-      description="We could not find a saved gift with this link yet. Create and share a keepsake in the Studio to open it across devices."
-      sealTone="rose"
-      extraActions={
-        <>
-          <Link
-            to={matchedTemplate ? `/create?template=${matchedTemplate.id}` : '/create'}
-            className="inline-flex min-h-[46px] items-center justify-center rounded-full bg-teal px-6 py-2.5 text-sm font-semibold text-ivory transition-colors hover:bg-teal-dark whitespace-nowrap"
-          >
-            {matchedTemplate ? 'Create This Template' : 'Create a Gift'}
-          </Link>
-          {activeDraft && (
-            <Link
-              to={`/gift/${activeDraft.id}`}
-              className="inline-flex min-h-[46px] items-center justify-center rounded-full border border-hairline bg-ivory px-6 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-gold/70 hover:bg-parchment whitespace-nowrap"
-            >
-              Open My Saved Draft
-            </Link>
-          )}
-        </>
-      }
+    <NotFoundPage
+      missingSlug={id}
+      secondaryHref={activeDraft ? `/gift/${activeDraft.id}` : '/'}
+      secondaryLabel={activeDraft ? 'Open Saved Draft' : 'Return Home'}
     />
   );
 }

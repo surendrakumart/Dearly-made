@@ -5,6 +5,8 @@ import {
   audioExtensionForMimeType,
   buildCloudinaryUploadUrl,
   classifyMicrophoneError,
+  prepareLocalAudioMedia,
+  prepareLocalImageMedia,
   selectSupportedAudioMimeType,
   uploadAudioMedia,
   uploadImageMedia,
@@ -151,5 +153,35 @@ test('classifyMicrophoneError returns the explicit iframe/mic-blocked notice for
     const err = new Error('blocked');
     err.name = name;
     assert.equal(classifyMicrophoneError(err), MIC_BLOCKED_NOTICE);
+  }
+});
+
+test('prepareLocalImageMedia and prepareLocalAudioMedia stay strictly local without calling fetch', async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCalled = false;
+  globalThis.fetch = (async () => {
+    fetchCalled = true;
+    throw new Error('fetch should not be called during local-first editing');
+  }) as typeof fetch;
+
+  try {
+    const sampleImg = new Blob([new Uint8Array([137, 80, 78, 71])], {
+      type: 'image/png',
+    });
+    const imgRes = await prepareLocalImageMedia(sampleImg);
+    assert.equal(imgRes.mode, 'local');
+    assert.equal(imgRes.isLocalFallback, false);
+    assert.ok(imgRes.url.startsWith('data:image/png;base64,'));
+
+    const sampleAudio = new Blob([new Uint8Array([82, 73, 70, 70])], {
+      type: 'audio/wav',
+    });
+    const audioRes = await prepareLocalAudioMedia(sampleAudio, 'memo.wav');
+    assert.equal(audioRes.mode, 'local');
+    assert.equal(audioRes.isLocalFallback, false);
+    assert.ok(audioRes.url.startsWith('data:audio/wav;base64,'));
+    assert.equal(fetchCalled, false);
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

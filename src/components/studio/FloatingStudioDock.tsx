@@ -44,7 +44,10 @@ import {
   type MusicChapterData,
   type PolaroidsChapterData,
 } from '../../utils/chaptersMedia';
-import { uploadAudioMedia, uploadImageMedia } from '../../lib/mediaUpload';
+import {
+  prepareLocalAudioMedia,
+  prepareLocalImageMedia,
+} from '../../lib/mediaUpload';
 import { BouquetDockPopover } from '../bouquet/BouquetDockPopover';
 import { PolaroidsDockPopover } from '../polaroids/PolaroidsDockPopover';
 import { MusicDockPopover } from '../music/MusicDockPopover';
@@ -169,30 +172,15 @@ export function FloatingStudioDock({
     setPolaroidError(null);
     setPolaroidUploading(true);
     try {
-      let lastFallbackReason: string | null = null;
-      let anyCloudSuccess = false;
-
       for (const file of files) {
-        const result = await uploadImageMedia(file);
+        const result = await prepareLocalImageMedia(file);
         onUpdatePolaroids((prev) =>
           addPolaroidPhoto(prev, result.url, {
             uploadMode: result.mode,
           })
         );
-        if (result.isLocalFallback && result.errorMessage) {
-          lastFallbackReason = result.errorMessage;
-        } else if (!result.isLocalFallback) {
-          anyCloudSuccess = true;
-        }
       }
-
-      if (lastFallbackReason) {
-        setPolaroidStatusNotice(
-          `Saved locally (Cloudinary error: ${lastFallbackReason})`
-        );
-      } else if (anyCloudSuccess) {
-        setPolaroidStatusNotice(null);
-      }
+      setPolaroidStatusNotice(null);
     } catch (err) {
       setPolaroidError(
         err instanceof Error ? err.message : 'Could not process that photo.'
@@ -210,7 +198,7 @@ export function FloatingStudioDock({
     setPolaroidError(null);
     setPolaroidUploading(true);
     try {
-      const result = await uploadImageMedia(file);
+      const result = await prepareLocalImageMedia(file);
       onUpdatePolaroids((prev) => ({
         ...prev,
         locket: {
@@ -219,13 +207,7 @@ export function FloatingStudioDock({
           photoUrl: result.url,
         },
       }));
-      if (result.isLocalFallback && result.errorMessage) {
-        setPolaroidStatusNotice(
-          `Saved locally (Cloudinary error: ${result.errorMessage})`
-        );
-      } else if (!result.isLocalFallback) {
-        setPolaroidStatusNotice(null);
-      }
+      setPolaroidStatusNotice(null);
     } catch (err) {
       setPolaroidError(
         err instanceof Error ? err.message : 'Could not load locket photo.'
@@ -243,7 +225,7 @@ export function FloatingStudioDock({
     setMusicAudioError(null);
     setMusicAudioUploading(true);
     try {
-      const result = await uploadAudioMedia(file);
+      const result = await prepareLocalAudioMedia(file);
       onUpdateMusic((prev) => ({
         ...prev,
         voiceNote: {
@@ -253,16 +235,10 @@ export function FloatingStudioDock({
           uploadMode: result.mode,
         },
       }));
-      if (result.isLocalFallback && result.errorMessage) {
-        setMusicStatusNotice(
-          `Saved locally (Cloudinary error: ${result.errorMessage})`
-        );
-      } else if (!result.isLocalFallback) {
-        setMusicStatusNotice(null);
-      }
+      setMusicStatusNotice(null);
     } catch (err) {
       setMusicAudioError(
-        err instanceof Error ? err.message : 'Could not upload audio file.'
+        err instanceof Error ? err.message : 'Could not add audio file.'
       );
     } finally {
       setMusicAudioUploading(false);
@@ -340,7 +316,7 @@ export function FloatingStudioDock({
           className="pointer-events-auto mb-2 inline-flex items-center gap-2 rounded-full border border-teal/35 bg-ivory px-3.5 py-1.5 text-xs font-semibold text-teal-dark shadow-md"
         >
           <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-          <span>Uploading...</span>
+          <span>Adding media...</span>
         </div>
       )}
 

@@ -92,7 +92,7 @@ export function DashboardPage() {
     mergeLocalAndCloudGifts(listSavedGiftsFromStorage(), [])
   );
   const [syncingCloud, setSyncingCloud] = useState<boolean>(() =>
-    isSupabaseConfigured()
+    Boolean(userId && isSupabaseConfigured())
   );
   const [cloudSynced, setCloudSynced] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -105,8 +105,10 @@ export function DashboardPage() {
     let active = true;
 
     const refresh = async () => {
-      if (isSupabaseConfigured()) {
+      if (userId && isSupabaseConfigured()) {
         setSyncingCloud(true);
+      } else {
+        setSyncingCloud(false);
       }
       const result = await listAllGiftsUnified({ userId });
       if (!active) return;
@@ -200,15 +202,26 @@ export function DashboardPage() {
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                 <span>Syncing cloud gifts&hellip;</span>
               </span>
-            ) : cloudSynced ? (
+            ) : cloudSynced && user ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-ivory/90 px-2.5 py-0.5 text-xs font-medium text-teal-dark border border-[#D8C39E]/75">
                 <Cloud className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{user ? 'Synced to your account' : 'Local & Cloud synced'}</span>
+                <span>Synced to your account</span>
               </span>
+            ) : !user ? (
+              <Link
+                to="/login"
+                data-testid="dashboard-guest-sync-prompt"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#D8C39E] bg-[#FAF7F0] px-3 py-1 text-xs font-semibold text-[#233329] transition-colors hover:border-[#233529] hover:bg-white"
+              >
+                <Cloud className="h-3.5 w-3.5 text-gold-deep" aria-hidden="true" />
+                <span>Sign in to sync your saved keepsakes</span>
+              </Link>
             ) : null}
           </div>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#233329]/85">
-            Reopen any draft to edit and update the same link, preview the full unwrap inside the app, copy your private share link, or tidy up old keepsakes.
+            {user
+              ? 'Reopen any draft to edit and update the same link, preview the full unwrap inside the app, copy your private share link, or tidy up old keepsakes.'
+              : 'Drafts you create as a guest stay private in this browser. Sign in anytime to sync your keepsakes across devices.'}
           </p>
         </div>
 
@@ -384,76 +397,81 @@ export function DashboardPage() {
                     </div>
                   </div>
 
-                  {/* 4 Clean Quick Actions in balanced 2x2 grid: Edit, Preview, Copy Link, Delete */}
-                  <div className="mt-4 grid grid-cols-2 gap-2 border-t border-hairline/75 pt-3.5">
-                    <button
-                      type="button"
-                      data-testid={`dashboard-edit-${slug}`}
-                      onClick={() => handleEditGift(record)}
-                      aria-label={`Edit ${gift.title || 'Untitled Gift'}`}
-                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-teal px-3 py-1.5 text-xs font-semibold text-ivory transition-colors hover:bg-teal-dark whitespace-nowrap"
+                  {/* 4 Clean Quick Actions in balanced 2x2 grid (or lightweight Delete confirmation) */}
+                  {isConfirmingDelete ? (
+                    <div
+                      role="group"
+                      data-testid={`dashboard-delete-confirm-${slug}`}
+                      aria-label={`Delete this keepsake: ${gift.title || 'Untitled Gift'}`}
+                      className="mt-4 flex flex-col gap-2.5 rounded-2xl border border-rose-deep/45 bg-rose-soft/65 p-3.5 text-center"
                     >
-                      <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>Edit</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      data-testid={`dashboard-preview-${slug}`}
-                      onClick={() => setPreviewGift(gift)}
-                      aria-label={`Preview ${gift.title || 'Untitled Gift'}`}
-                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-gold/80 hover:bg-parchment whitespace-nowrap"
-                    >
-                      <Eye className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
-                      <span>Preview</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      data-testid={`dashboard-copy-${slug}`}
-                      onClick={() => void handleCopyLink(record)}
-                      aria-label={`Copy share link for ${gift.title || 'Untitled Gift'}`}
-                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:bg-teal-soft/35 whitespace-nowrap"
-                    >
-                      {isCopied ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
-                          <span>Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
-                          <span>Copy Link</span>
-                        </>
-                      )}
-                    </button>
-
-                    {isConfirmingDelete ? (
-                      <div
-                        role="group"
-                        aria-label={`Confirm delete ${gift.title || 'Untitled Gift'}`}
-                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-rose-deep/55 bg-rose-soft/75 px-2.5 py-1 text-xs font-semibold text-crimson"
-                      >
-                        <span>Delete?</span>
+                      <p className="text-xs font-semibold text-crimson-deep">
+                        Delete this keepsake?
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          data-testid={`dashboard-delete-no-${slug}`}
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="inline-flex min-h-[38px] items-center justify-center rounded-full border border-[#D8C39E] bg-[#FAF7F0] px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-white"
+                        >
+                          Cancel
+                        </button>
                         <button
                           type="button"
                           data-testid={`dashboard-delete-yes-${slug}`}
                           disabled={isDeleting}
                           onClick={() => void handleDeleteGift(slug)}
-                          className="rounded-full bg-crimson px-2.5 py-0.5 text-[11px] font-semibold text-ivory hover:bg-crimson/90 disabled:opacity-60"
+                          className="inline-flex min-h-[38px] items-center justify-center rounded-full bg-crimson px-3 py-1.5 text-xs font-semibold text-ivory transition-colors hover:bg-crimson/90 disabled:opacity-60"
                         >
-                          {isDeleting ? '...' : 'Yes'}
-                        </button>
-                        <button
-                          type="button"
-                          data-testid={`dashboard-delete-no-${slug}`}
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="rounded-full bg-ivory px-2 py-0.5 text-[11px] font-semibold text-ink-muted hover:text-ink"
-                        >
-                          No
+                          {isDeleting ? 'Deleting…' : 'Delete'}
                         </button>
                       </div>
-                    ) : (
+                    </div>
+                  ) : (
+                    <div className="mt-4 grid grid-cols-2 gap-2 border-t border-hairline/75 pt-3.5">
+                      <button
+                        type="button"
+                        data-testid={`dashboard-edit-${slug}`}
+                        onClick={() => handleEditGift(record)}
+                        aria-label={`Edit ${gift.title || 'Untitled Gift'}`}
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-teal px-3 py-1.5 text-xs font-semibold text-ivory transition-colors hover:bg-teal-dark whitespace-nowrap"
+                      >
+                        <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Edit</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid={`dashboard-preview-${slug}`}
+                        onClick={() => setPreviewGift(gift)}
+                        aria-label={`Preview ${gift.title || 'Untitled Gift'}`}
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-gold/80 hover:bg-parchment whitespace-nowrap"
+                      >
+                        <Eye className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                        <span>Preview</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid={`dashboard-copy-${slug}`}
+                        onClick={() => void handleCopyLink(record)}
+                        aria-label={`Copy share link for ${gift.title || 'Untitled Gift'}`}
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:bg-teal-soft/35 whitespace-nowrap"
+                      >
+                        {isCopied ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                            <span>Copy Link</span>
+                          </>
+                        )}
+                      </button>
+
                       <button
                         type="button"
                         data-testid={`dashboard-delete-${slug}`}
@@ -464,8 +482,8 @@ export function DashboardPage() {
                         <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>Delete</span>
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </article>
               );
             })}

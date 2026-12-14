@@ -12,12 +12,17 @@ import { getSupabaseClient, isSupabaseConfigured } from './supabase';
 import {
   EMAIL_CONFIRMATION_MESSAGE,
   GOOGLE_IFRAME_BLOCKED_MESSAGE,
+  OTP_RESENT_MESSAGE,
+  OTP_SENT_MESSAGE,
   PASSWORD_RESET_SENT_MESSAGE,
   SUPABASE_NOT_CONFIGURED_MESSAGE,
   isEmbeddedIframe,
   mapSupabaseAuthError,
+  sanitizeOtpInput,
   validateAuthPassword,
   validateEmailAddress,
+  validateOtpCode,
+  type OtpVerificationFlow,
 } from './authHelpers';
 
 export interface AuthActionResult {
@@ -35,6 +40,16 @@ export interface AuthContextValue {
   signInWithGoogle: () => Promise<AuthActionResult>;
   signInWithEmail: (email: string, password: string) => Promise<AuthActionResult>;
   signUpWithEmail: (email: string, password: string) => Promise<AuthActionResult>;
+  sendEmailOtp: (email: string) => Promise<AuthActionResult>;
+  verifyEmailOtp: (
+    email: string,
+    token: string,
+    flow: OtpVerificationFlow
+  ) => Promise<AuthActionResult>;
+  resendEmailOtp: (
+    email: string,
+    flow: OtpVerificationFlow
+  ) => Promise<AuthActionResult>;
   resetPassword: (email: string) => Promise<AuthActionResult>;
   signOut: () => Promise<AuthActionResult>;
 }
@@ -195,6 +210,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(data.user ?? data.session.user);
           return { ok: true };
         }
+        if (data.user && !data.session) {
+          return {
+            ok: true,
+            needsEmailConfirmation: true,
+            message: EMAIL_CONFIRMATION_MESSAGE,
+          };
+        }
         return {
           ok: true,
           needsEmailConfirmation: true,
@@ -205,6 +227,121 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return {
           ok: false,
           message: 'Unable to create an account right now. Please try again.',
+        };
+      }
+    },
+    []
+  );
+
+  const sendEmailOtp = useCallback(
+    async (rawEmail: string): Promise<AuthActionResult> => {
+      const emailErr = validateEmailAddress(rawEmail);
+      if (emailErr) return { ok: false, message: emailErr };
+
+      const client = getSupabaseClient();
+      if (!client) {
+        return { ok: false, message: SUPABASE_NOT_CONFIGURED_MESSAGE };
+      }
+
+      try {
+        const { error } = await client.auth.signInWithOtp({
+          email: rawEmail.trim(),
+        });
+        if (error) {
+          return { ok: false, message: mapSupabaseAuthError(error.message) };
+        }
+        return {
+          ok: true,
+          needsEmailConfirmation: true,
+          message: OTP_SENT_MESSAGE,
+        };
+      } catch (err) {
+        console.error('[Dearly Made] Email OTP send error:', err);
+        return {
+          ok: false,
+          message: 'Could not send a verification code right now. Please try again.',
+        };
+      }
+    },
+    []
+  );
+
+  const verifyEmailOtp = useCallback(
+    async (
+      rawEmail: string,
+      rawToken: string,
+      flow: OtpVerificationFlow
+    ): Promise<AuthActionResult> => {
+      const emailErr = validateEmailAddress(rawEmail);
+      if (emailErr) return { ok: false, message: emailErr };
+
+      const cleanToken = sanitizeOtpInput(rawToken);
+      const codeErr = validateOtpCode(cleanToken);
+      if (codeErr) return { ok: false, message: codeErr };
+
+      const client = getSupabaseClient();
+      if (!client) {
+        return { ok: false, message: SUPABASE_NOT_CONFIGURED_MESSAGE };
+      }
+
+      try {
+        const { data, error } = await client.auth.verifyOtp({
+          email: rawEmail.trim(),
+          token: cleanToken,
+          type: flow === 'signup' ? 'signup' : 'email',
+        });
+        if (error) {
+          return { ok: false, message: mapSupabaseAuthError(error.message) };
+        }
+        setSession(data.session ?? null);
+        setUser(data.user ?? data.session?.user ?? null);
+        return { ok: true };
+      } catch (err) {
+        console.error('[Dearly Made] Email OTP verify error:', err);
+        return {
+          ok: false,
+          message: 'Could not verify that code right now. Please try again.',
+        };
+      }
+    },
+    []
+  );
+
+  const resendEmailOtp = useCallback(
+    async (
+      rawEmail: string,
+      flow: OtpVerificationFlow
+    ): Promise<AuthActionResult> => {
+      const emailErr = validateEmailAddress(rawEmail);
+      if (emailErr) return { ok: false, message: emailErr };
+
+      const client = getSupabaseClient();
+      if (!client) {
+        return { ok: false, message: SUPABASE_NOT_CONFIGURED_MESSAGE };
+      }
+
+      try {
+        const { error } =
+          flow === 'signup'
+            ? await client.auth.resend({
+                type: 'signup',
+                email: rawEmail.trim(),
+              })
+            : await client.auth.signInWithOtp({
+                email: rawEmail.trim(),
+              });
+        if (error) {
+          return { ok: false, message: mapSupabaseAuthError(error.message) };
+        }
+        return {
+          ok: true,
+          message: OTP_RESENT_MESSAGE,
+        };
+      } catch (err) {
+        console.error('[Dearly Made] Email OTP resend error:', err);
+        return {
+          ok: false,
+          message: 'Could not resend the code right now. Please wait a moment.',
         };
       }
     },
@@ -279,6 +416,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInWithGoogle,
       signInWithEmail,
       signUpWithEmail,
+      sendEmailOtp,
+      verifyEmailOtp,
+      resendEmailOtp,
       resetPassword,
       signOut,
     }),
@@ -290,6 +430,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInWithGoogle,
       signInWithEmail,
       signUpWithEmail,
+      sendEmailOtp,
+      verifyEmailOtp,
+      resendEmailOtp,
       resetPassword,
       signOut,
     ]

@@ -75,9 +75,26 @@ function createMockSupabaseClient(options: {
         select() {
           return {
             eq(column: string, value: string) {
-              assert.equal(column, 'slug');
               return {
+                async single() {
+                  assert.equal(column, 'slug');
+                  if (options.failSelect) {
+                    return {
+                      data: null,
+                      error: { message: 'Simulated select error' },
+                    };
+                  }
+                  const found = rows.get(value) ?? null;
+                  if (!found) {
+                    return {
+                      data: null,
+                      error: { code: 'PGRST116', message: '0 rows' },
+                    };
+                  }
+                  return { data: found, error: null };
+                },
                 async maybeSingle() {
+                  assert.equal(column, 'slug');
                   if (options.failSelect) {
                     return {
                       data: null,
@@ -89,18 +106,21 @@ function createMockSupabaseClient(options: {
                     error: null,
                   };
                 },
-              };
-            },
-            async order() {
-              if (options.failSelect) {
-                return {
-                  data: null,
-                  error: { message: 'Simulated order query error' },
-                };
-              }
-              return {
-                data: Array.from(rows.values()),
-                error: null,
+                async order() {
+                  assert.equal(column, 'user_id');
+                  if (options.failSelect) {
+                    return {
+                      data: null,
+                      error: { message: 'Simulated order query error' },
+                    };
+                  }
+                  return {
+                    data: Array.from(rows.values()).filter(
+                      (r) => r.user_id === value
+                    ),
+                    error: null,
+                  };
+                },
               };
             },
           };
@@ -297,7 +317,7 @@ test('loadGiftBySlug resolves demo slugs first, then Supabase cloud with normali
   assert.equal(missingLoad.project, null);
 });
 
-test('listAllGiftsUnified merges local + Supabase gifts, deduplicates by slug using newest updatedAt, and deletes cleanly', async () => {
+test('listAllGiftsUnified strictly isolates by user_id, never queries Supabase for guests, and deletes cleanly', async () => {
   const storage = createMemoryStorage();
 
   const localDraft = createProjectFromScratch();
@@ -324,24 +344,50 @@ test('listAllGiftsUnified merges local + Supabase gifts, deduplicates by slug us
 
   const cloudOnlyGift = createProjectFromScratch();
   cloudOnlyGift.id = 'gift-cloud-only';
-  cloudOnlyGift.title = 'From Another Device';
+  cloudOnlyGift.title = 'Alice Other Device Gift';
   cloudOnlyGift.status = 'published';
   cloudOnlyGift.updatedAt = '2026-12-13T09:00:00.000Z';
 
+  const strangerGift = createProjectFromScratch();
+  strangerGift.id = 'gift-stranger-bob';
+  strangerGift.title = 'Bob Private Gift';
+  strangerGift.status = 'published';
+  strangerGift.updatedAt = '2026-12-13T11:00:00.000Z';
+
+  const anonymousCloudGift = createProjectFromScratch();
+  anonymousCloudGift.id = 'gift-anon-null';
+  anonymousCloudGift.title = 'Anonymous Cloud Gift';
+  anonymousCloudGift.status = 'published';
+  anonymousCloudGift.updatedAt = '2026-12-13T12:00:00.000Z';
+
   const { client, rows } = createMockSupabaseClient({
     initialRows: [
-      buildGiftSupabaseRow(sharedNewerCloud, sharedNewerCloud.updatedAt),
-      buildGiftSupabaseRow(cloudOnlyGift, cloudOnlyGift.updatedAt),
+      buildGiftSupabaseRow(sharedNewerCloud, sharedNewerCloud.updatedAt, 'user-alice'),
+      buildGiftSupabaseRow(cloudOnlyGift, cloudOnlyGift.updatedAt, 'user-alice'),
+      buildGiftSupabaseRow(strangerGift, strangerGift.updatedAt, 'user-bob'),
+      buildGiftSupabaseRow(anonymousCloudGift, anonymousCloudGift.updatedAt, null),
     ],
   });
 
-  const unified = await listAllGiftsUnified({ client, storage });
+  // 1. Guest (no userId) must NEVER query Supabase and only see own localStorage drafts
+  const guestResult = await listAllGiftsUnified({ client, storage, userId: null });
+  assert.equal(guestResult.cloudSynced, false);
+  assert.deepEqual(
+    guestResult.items.map((i) => i.slug),
+    ['gift-shared-slug', 'gift-local-draft']
+  );
+
+  // 2. Signed-in user-alice sees ONLY her own cloud gifts + local drafts, NEVER Bob's or null user_id rows
+  const unified = await listAllGiftsUnified({ client, storage, userId: 'user-alice' });
   assert.equal(unified.cloudSynced, true);
   assert.equal(unified.items.length, 3);
-  // Sorted newest first
   assert.deepEqual(
     unified.items.map((item) => item.slug),
     ['gift-cloud-only', 'gift-shared-slug', 'gift-local-draft']
+  );
+  assert.equal(
+    unified.items.some((i) => i.slug === 'gift-stranger-bob' || i.slug === 'gift-anon-null'),
+    false
   );
 
   // Deduplicated slug uses newer cloud title & is marked Shared
@@ -366,7 +412,7 @@ test('listAllGiftsUnified merges local + Supabase gifts, deduplicates by slug us
   assert.equal(delRes.deletedCloud, true);
   assert.equal(rows.has('gift-shared-slug'), false);
 
-  const afterDelete = await listAllGiftsUnified({ client, storage });
+  const afterDelete = await listAllGiftsUnified({ client, storage, userId: 'user-alice' });
   assert.deepEqual(
     afterDelete.items.map((item) => item.slug),
     ['gift-cloud-only', 'gift-local-draft']

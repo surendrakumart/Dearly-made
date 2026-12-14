@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Allow: /privacy
+Allow: /terms
+Disallow: /gift/
+Disallow: /preview
+
+Sitemap: https://dearly-made.vercel.app/sitemap.xml

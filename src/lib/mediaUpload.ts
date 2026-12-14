@@ -388,6 +388,67 @@ export interface UploadMediaOptions {
 
 /**
  * Compresses an image client-side (max 1080px, WebP 0.82 -> JPEG -> original)
+ * and keeps it strictly in browser memory as a local data URL without
+ * uploading to Cloudinary. Used during Stage 2 editing & Preview so cloud
+ * uploads only occur when the user explicitly publishes/shares their keepsake.
+ */
+export async function prepareLocalImageMedia(
+  file: File | Blob
+): Promise<MediaUploadResult> {
+  const fileName = file instanceof File && file.name ? file.name : '';
+  if (!isLikelyImageFile(file, fileName)) {
+    throw new Error('Please choose a valid image file.');
+  }
+
+  const compressed = await compressImageToWebP(file);
+  const sizeKb = Math.max(1, Math.round(compressed.size / 1024));
+  const mimeType = compressed.type || file.type || 'image/webp';
+  const dataUrl = await blobToDataUrl(compressed);
+
+  return {
+    url: dataUrl,
+    mode: 'local',
+    isLocalFallback: false,
+    sizeKb,
+    mimeType,
+  };
+}
+
+/**
+ * Validates a recorded voice blob or uploaded audio file (.mp3, .wav, .m4a,
+ * .ogg, .webm, max 5 MB) and keeps it strictly local as a data URL without
+ * uploading to Cloudinary until explicit share/publish.
+ */
+export async function prepareLocalAudioMedia(
+  fileOrBlob: File | Blob,
+  fallbackName?: string
+): Promise<MediaUploadResult> {
+  const resolvedExt = audioExtensionForMimeType(fileOrBlob.type);
+  const defaultFallback = fallbackName || `voice-note-${Date.now()}.${resolvedExt}`;
+  const fileName =
+    fileOrBlob instanceof File && fileOrBlob.name
+      ? fileOrBlob.name
+      : defaultFallback;
+  const validationError = validateAudioFile(fileOrBlob, fileName);
+  if (validationError) {
+    throw new Error(validationError);
+  }
+
+  const sizeKb = Math.max(1, Math.round(fileOrBlob.size / 1024));
+  const mimeType = fileOrBlob.type || 'audio/webm';
+  const dataUrl = await blobToDataUrl(fileOrBlob);
+
+  return {
+    url: dataUrl,
+    mode: 'local',
+    isLocalFallback: false,
+    sizeKb,
+    mimeType,
+  };
+}
+
+/**
+ * Compresses an image client-side (max 1080px, WebP 0.82 -> JPEG -> original)
  * and uploads to Cloudinary `/image/upload` when configured.
  * On any Cloudinary error, logs the exact error and automatically falls back
  * to a compressed local Base64 data URL with `{ isLocalFallback: true, errorMessage }`.

@@ -6,7 +6,9 @@ import {
   Pause,
   Piano,
   Play,
+  PlayCircle,
   Sparkles,
+  Trash2,
   Trees,
   Volume2,
   VolumeX,
@@ -15,6 +17,9 @@ import {
 } from 'lucide-react';
 import type { GiftMood } from '../../utils/giftProject';
 import {
+  DEFAULT_YOUTUBE_LABEL,
+  buildYouTubeWatchUrl,
+  extractYouTubeVideoId,
   resolveAmbientTrack,
   type MusicChapterData,
 } from '../../utils/chaptersMedia';
@@ -27,6 +32,7 @@ import {
 } from '../../utils/ambientChime';
 import { audioCoordinator } from '../../utils/audioCoordinator';
 import { SpotifyVinylSleeveCard } from './SpotifyVinylSleeveCard';
+import { YouTubeKeepsakePlayer } from './YouTubeKeepsakePlayer';
 
 interface MusicStudioCanvasProps {
   data: MusicChapterData;
@@ -72,6 +78,43 @@ export function MusicStudioCanvas({
   const bgmRef = useRef<AmbientChimeController | null>(null);
   const [previewingTrack, setPreviewingTrack] =
     useState<AmbientBgmTrackId | null>(null);
+  const [ytUrlInput, setYtUrlInput] = useState<string>(
+    data.youtubeTrack?.url ?? ''
+  );
+  const [ytLabelInput, setYtLabelInput] = useState<string>(
+    data.youtubeTrack?.label ?? DEFAULT_YOUTUBE_LABEL
+  );
+  const [ytError, setYtError] = useState<string | null>(null);
+
+  const handleSaveYouTube = () => {
+    const videoId = extractYouTubeVideoId(ytUrlInput);
+    if (!videoId) {
+      setYtError(
+        'Paste a valid YouTube song or video link (e.g. https://youtu.be/... or youtube.com/watch?v=...).'
+      );
+      return;
+    }
+    setYtError(null);
+    const cleanLabel = ytLabelInput.trim() || DEFAULT_YOUTUBE_LABEL;
+    onUpdateMusic((prev) => ({
+      ...prev,
+      youtubeTrack: {
+        videoId,
+        url: buildYouTubeWatchUrl(videoId),
+        label: cleanLabel,
+      },
+    }));
+  };
+
+  const handleRemoveYouTube = () => {
+    setYtUrlInput('');
+    setYtLabelInput(DEFAULT_YOUTUBE_LABEL);
+    setYtError(null);
+    onUpdateMusic((prev) => ({
+      ...prev,
+      youtubeTrack: null,
+    }));
+  };
 
   useEffect(() => {
     const unregister = audioCoordinator.registerBgm({
@@ -322,6 +365,121 @@ export function MusicStudioCanvas({
             ))}
           </div>
         )}
+      </section>
+      {/* SECTION 3: YOUTUBE SONG / VIDEO EMBED (WITH STRICT SINGLE-AUDIO LOCK) */}
+      <section
+        aria-labelledby="studio-youtube-heading"
+        data-testid="studio-youtube-section"
+        className="mt-7 w-full max-w-xl rounded-3xl border border-[#D8C39E] bg-[#FAF7F0] p-4 shadow-[0_14px_30px_-18px_rgba(25,39,30,0.2)] sm:p-5"
+      >
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2">
+              <PlayCircle className="h-4 w-4 text-[#8E2A3C]" aria-hidden="true" />
+              <h2
+                id="studio-youtube-heading"
+                className="font-serif text-xl font-semibold text-ink"
+              >
+                YouTube Song or Video
+              </h2>
+            </div>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Embed a favorite YouTube song or clip — pauses background ambience &amp; Spotify automatically when played
+            </p>
+          </div>
+          {data.youtubeTrack && (
+            <button
+              type="button"
+              data-testid="studio-youtube-remove-btn"
+              onClick={handleRemoveYouTube}
+              className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50/75 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+            >
+              <Trash2 className="h-3 w-3" aria-hidden="true" />
+              <span>Remove</span>
+            </button>
+          )}
+        </div>
+
+        <div className="space-y-2.5">
+          <div>
+            <label
+              htmlFor="studio-youtube-url-input"
+              className="block text-[11px] font-semibold text-ink"
+            >
+              YouTube Link
+            </label>
+            <div className="mt-1 flex gap-2">
+              <input
+                id="studio-youtube-url-input"
+                data-testid="studio-youtube-url-input"
+                type="url"
+                value={ytUrlInput}
+                onChange={(e) => {
+                  setYtUrlInput(e.target.value);
+                  if (ytError) setYtError(null);
+                }}
+                placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..."
+                className="min-w-0 flex-1 rounded-xl border border-[#D8C39E] bg-white px-3 py-2 text-xs text-ink focus:border-[#233529] focus:outline-none"
+              />
+              <button
+                type="button"
+                data-testid="studio-youtube-save-btn"
+                onClick={handleSaveYouTube}
+                className="shrink-0 rounded-xl bg-[#233529] px-4 py-2 text-xs font-semibold text-[#FAF7F0] transition-colors hover:bg-[#19271E]"
+              >
+                {data.youtubeTrack ? 'Update' : 'Add'}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="studio-youtube-label-input"
+              className="block text-[11px] font-semibold text-ink"
+            >
+              Short Label
+            </label>
+            <input
+              id="studio-youtube-label-input"
+              data-testid="studio-youtube-label-input"
+              type="text"
+              maxLength={80}
+              value={ytLabelInput}
+              onChange={(e) => {
+                const nextLabel = e.target.value;
+                setYtLabelInput(nextLabel);
+                if (data.youtubeTrack) {
+                  onUpdateMusic((prev) =>
+                    prev.youtubeTrack
+                      ? {
+                          ...prev,
+                          youtubeTrack: {
+                            ...prev.youtubeTrack,
+                            label: nextLabel || DEFAULT_YOUTUBE_LABEL,
+                          },
+                        }
+                      : prev
+                  );
+                }
+              }}
+              placeholder={DEFAULT_YOUTUBE_LABEL}
+              className="mt-1 w-full rounded-xl border border-[#D8C39E] bg-white px-3 py-2 text-xs text-ink focus:border-[#233529] focus:outline-none"
+            />
+          </div>
+
+          {ytError && (
+            <p className="text-xs font-medium text-rose-700">{ytError}</p>
+          )}
+
+          {data.youtubeTrack && (
+            <div className="pt-2">
+              <YouTubeKeepsakePlayer
+                track={data.youtubeTrack}
+                testId="studio-youtube-preview-player"
+              />
+            </div>
+          )}
+        </div>
       </section>
     </div>
   );

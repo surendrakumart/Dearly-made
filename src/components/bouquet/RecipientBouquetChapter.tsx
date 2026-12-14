@@ -11,6 +11,7 @@ import {
 import { useFlowersManifest } from '../../hooks/useFlowersManifest';
 import { BouquetStage } from './BouquetStage';
 import { BotanicalImage } from './BotanicalWatercolorSvg';
+import { PhotoPetalBouquetView } from './PhotoPetalBouquetView';
 
 interface RecipientBouquetChapterProps {
   data: BouquetChapterData;
@@ -75,22 +76,37 @@ export function RecipientBouquetChapter({
         <div>
           <p className="font-hand text-xl text-rose-deep">
             Chapter 0{chapterIndex + 1} &middot;{' '}
-            {data.mode === 'memory' ? 'Memory Bouquet' : 'Fresh Bouquet'}
+            {data.bouquetStyle === 'photo_petal'
+              ? 'Photo-Petal Bouquet'
+              : data.mode === 'memory'
+                ? 'Memory Bouquet'
+                : 'Fresh Bouquet'}
           </p>
           <p className="text-xs text-ink-subtle">
-            {arrangementMeta.label}
-            {getTotalVisualStemCount(data) > 0 && (
+            {data.bouquetStyle === 'photo_petal' ? (
               <>
-                {' '}
-                &middot; {getTotalVisualStemCount(data)}{' '}
-                {getTotalVisualStemCount(data) === 1 ? 'stem' : 'stems'}
+                Hand-arranged ceramic vase &middot;{' '}
+                {(data.photoPetals?.length ?? 0) > 0
+                  ? `${data.photoPetals?.length} photo blooms`
+                  : 'Botanical keepsake'}
+              </>
+            ) : (
+              <>
+                {arrangementMeta.label}
+                {getTotalVisualStemCount(data) > 0 && (
+                  <>
+                    {' '}
+                    &middot; {getTotalVisualStemCount(data)}{' '}
+                    {getTotalVisualStemCount(data) === 1 ? 'stem' : 'stems'}
+                  </>
+                )}
               </>
             )}
           </p>
         </div>
 
         {/* Memory Bouquet Discovery Counter */}
-        {isMemoryWithNotes && (
+        {data.bouquetStyle !== 'photo_petal' && isMemoryWithNotes && (
           <div
             data-testid="recipient-blooms-counter"
             className="inline-flex items-center gap-1.5 rounded-full border border-rose/45 bg-rose-soft/45 px-3 py-1 text-xs font-semibold text-ink tabular-nums"
@@ -104,22 +120,29 @@ export function RecipientBouquetChapter({
       </div>
 
       {/* Gentle prompt for Memory Bouquet */}
-      {isMemoryWithNotes && (
+      {data.bouquetStyle !== 'photo_petal' && isMemoryWithNotes && (
         <p className="mt-2 text-xs text-ink-muted">
           Tap the sparkling blooms to reveal the hidden messages tucked inside.
         </p>
       )}
 
-      {/* Botanical Watercolor Bouquet Stage */}
+      {/* Bouquet Visual Stage */}
       <div className="relative mt-2">
-        <BouquetStage
-          data={data}
-          manifest={manifest}
-          interactiveMode="recipient"
-          selectedStemUid={activeNoteStem?.uid ?? null}
-          openedNoteUids={openedUids}
-          onSelectStem={handleSelectBloom}
-        />
+        {data.bouquetStyle === 'photo_petal' ? (
+          <PhotoPetalBouquetView
+            photos={data.photoPetals ?? []}
+            vaseLabel={data.vaseLabel}
+          />
+        ) : (
+          <BouquetStage
+            data={data}
+            manifest={manifest}
+            interactiveMode="recipient"
+            selectedStemUid={activeNoteStem?.uid ?? null}
+            openedNoteUids={openedUids}
+            onSelectStem={handleSelectBloom}
+          />
+        )}
 
         {/* Delicate Vintage Note Popover when a Memory Bloom is tapped */}
         <AnimatePresence>

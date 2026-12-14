@@ -1,20 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { RotateCcw } from 'lucide-react';
+import { Highlighter, RotateCcw, Sparkles } from 'lucide-react';
 import {
   INK_COLORS,
   type LetterChapterData,
   type LetterFontId,
+  type OpeningQuoteConfig,
   type PaperStyleId,
   type TextSizeId,
 } from '../../utils/giftProject';
 import { WaxSealOrnament } from '../BrandMark';
+import { PastelHighlighterQuoteCard } from '../stationery/PastelHighlighterQuoteCard';
 
 interface DirectLetterCanvasProps {
   data: LetterChapterData;
   typewriterReplaySeed: number;
   onChange: (patch: Partial<LetterChapterData>) => void;
   onReplayTypewriter: () => void;
+  openingQuote?: OpeningQuoteConfig;
+  onChangeOpeningQuote?: (patch: Partial<OpeningQuoteConfig>) => void;
 }
 
 const PAPER_CLASS: Record<PaperStyleId, string> = {
@@ -76,23 +80,29 @@ export function DirectLetterCanvas({
   typewriterReplaySeed,
   onChange,
   onReplayTypewriter,
+  openingQuote,
+  onChangeOpeningQuote,
 }: DirectLetterCanvasProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const quoteInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [isPlayingTypewriter, setIsPlayingTypewriter] = useState(false);
   const [visibleChars, setVisibleChars] = useState(data.message.length);
 
-  const inkHex =
-    INK_COLORS.find((color) => color.id === data.inkColor)?.hex ?? '#2C2627';
-  const isDarkPaper = data.paperStyle === 'midnight';
-  const isTorn = data.paperStyle === 'torn-vintage';
+  const isRuledTypewriter = Boolean(data.ruledPaperTypewriter);
+  const isTypewriterEnabled = isRuledTypewriter || Boolean(data.typewriter);
+  const inkHex = isRuledTypewriter
+    ? '#2C2627'
+    : INK_COLORS.find((color) => color.id === data.inkColor)?.hex ?? '#2C2627';
+  const isDarkPaper = !isRuledTypewriter && data.paperStyle === 'midnight';
+  const isTorn = !isRuledTypewriter && data.paperStyle === 'torn-vintage';
   const fontClass = FONT_CLASS[data.font];
   const sizes = SIZE_CLASSES[data.textSize];
 
   const sealTone =
-    data.paperStyle === 'midnight'
+    isDarkPaper
       ? 'gold'
-      : data.paperStyle === 'watercolor-wash'
+      : data.paperStyle === 'watercolor-wash' && !isRuledTypewriter
         ? 'teal'
         : 'rose';
 
@@ -102,11 +112,11 @@ export function DirectLetterCanvas({
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${Math.max(168, el.scrollHeight)}px`;
-  }, [data.message, data.font, data.textSize, isPlayingTypewriter]);
+  }, [data.message, data.font, data.textSize, isPlayingTypewriter, isRuledTypewriter]);
 
   // Run typewriter animation only when explicitly triggered via Replay or toggling Typewriter ON
   useEffect(() => {
-    if (typewriterReplaySeed === 0 || !data.typewriter || prefersReducedMotion) {
+    if (typewriterReplaySeed === 0 || !isTypewriterEnabled || prefersReducedMotion) {
       setIsPlayingTypewriter(false);
       setVisibleChars(data.message.length);
       return;
@@ -134,7 +144,7 @@ export function DirectLetterCanvas({
     }, intervalMs);
 
     return () => window.clearInterval(timer);
-  }, [typewriterReplaySeed, data.typewriter, prefersReducedMotion]);
+  }, [typewriterReplaySeed, isTypewriterEnabled, prefersReducedMotion]);
 
   const stopTypewriterAndFocus = () => {
     setIsPlayingTypewriter(false);
@@ -143,6 +153,36 @@ export function DirectLetterCanvas({
       textareaRef.current?.focus();
     });
   };
+
+  const handleInsertHighlightSyntax = () => {
+    if (!openingQuote || !onChangeOpeningQuote) return;
+    const el = quoteInputRef.current;
+    const current = openingQuote.text;
+    if (el && typeof el.selectionStart === 'number' && typeof el.selectionEnd === 'number') {
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      if (end > start) {
+        const selected = current.slice(start, end);
+        const next = `${current.slice(0, start)}==${selected}==${current.slice(end)}`;
+        onChangeOpeningQuote({ text: next });
+        return;
+      }
+    }
+    const separator = current.trim().length > 0 && !current.endsWith(' ') ? ' ' : '';
+    onChangeOpeningQuote({ text: `${current}${separator}==favorite moment==` });
+  };
+
+  const ruledPaperStyle = isRuledTypewriter
+    ? {
+        color: '#2C2627',
+        backgroundColor: '#FCF8EE',
+        backgroundImage:
+          'repeating-linear-gradient(to bottom, transparent 0px, transparent 31px, rgba(169, 193, 211, 0.42) 31px, rgba(169, 193, 211, 0.42) 32px)',
+        backgroundPosition: '0 24px',
+        boxShadow:
+          '0 18px 36px -18px rgba(44, 38, 39, 0.25), inset 0 0 0 1px rgba(216, 195, 158, 0.55)',
+      }
+    : { color: inkHex };
 
   return (
     <div
@@ -236,12 +276,48 @@ export function DirectLetterCanvas({
 
       {/* Centered Styled Letter Paper Card (Direct Click-to-Type Editing) */}
       <div className="relative z-10 w-full max-w-2xl">
-        <div className="mb-3 flex items-center justify-between gap-3 px-1">
-          <p className="text-xs font-medium text-ink-subtle">
-            Click anywhere on the stationery to write directly
-          </p>
+        {/* Letter Reveal Style Toggle: Classic Static vs. Live Typewriter on Ruled Paper */}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 px-1">
+          <div
+            role="radiogroup"
+            aria-label="Letter reveal style"
+            className="inline-flex rounded-xl border border-[#D8C39E]/75 bg-[#FAF7F0] p-1 shadow-xs"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={!isRuledTypewriter}
+              data-testid="letter-mode-static"
+              onClick={() => onChange({ ruledPaperTypewriter: false })}
+              className={`min-h-[34px] rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+                !isRuledTypewriter
+                  ? 'bg-[#2C3B31] text-[#FAF7F0] shadow-xs'
+                  : 'text-[#5C534E] hover:text-[#2C2627]'
+              }`}
+            >
+              Classic Static Letter
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={isRuledTypewriter}
+              data-testid="letter-mode-ruled-typewriter"
+              onClick={() => {
+                onChange({ ruledPaperTypewriter: true, typewriter: true });
+                onReplayTypewriter();
+              }}
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+                isRuledTypewriter
+                  ? 'bg-[#2C3B31] text-[#FAF7F0] shadow-xs'
+                  : 'text-[#5C534E] hover:text-[#2C2627]'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Live Typewriter on Ruled Paper</span>
+            </button>
+          </div>
 
-          {data.typewriter && (
+          {isTypewriterEnabled && (
             <button
               type="button"
               onClick={onReplayTypewriter}
@@ -256,21 +332,34 @@ export function DirectLetterCanvas({
         <div className={isTorn ? 'paper-torn-vintage-wrap' : ''}>
           <div
             data-testid="live-letter-paper"
-            data-paper-style={data.paperStyle}
+            data-paper-style={isRuledTypewriter ? 'ruled-notebook' : data.paperStyle}
             data-letter-font={data.font}
             data-letter-background={data.background}
-            style={{ color: inkHex }}
-            className={`relative min-h-[400px] px-6 py-9 transition-all duration-200 sm:min-h-[450px] sm:px-12 sm:py-12 ${
-              PAPER_CLASS[data.paperStyle]
+            style={ruledPaperStyle}
+            className={`relative min-h-[400px] transition-all duration-200 sm:min-h-[450px] ${
+              isRuledTypewriter
+                ? 'rounded-2xl py-9 pl-14 pr-6 sm:py-12 sm:pl-16 sm:pr-10'
+                : `px-6 py-9 sm:px-12 sm:py-12 ${PAPER_CLASS[data.paperStyle]}`
             }`}
           >
+            {/* Crimson-rose vertical margin line on Ruled Paper */}
+            {isRuledTypewriter && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-9 w-[1.5px] sm:left-11"
+                style={{ backgroundColor: 'rgba(198, 108, 122, 0.42)' }}
+              />
+            )}
+
             {/* Top stationery mark + tiny wax seal */}
             <div className="mb-6 flex items-center justify-between gap-3">
               <span
                 className="text-xs font-medium tracking-wide opacity-60"
                 style={{ color: inkHex }}
               >
-                Dearly Made Stationery
+                {isRuledTypewriter
+                  ? 'Ruled Notebook · Progressive Typewriter'
+                  : 'Dearly Made Stationery'}
               </span>
               <WaxSealOrnament tone={sealTone} size="sm" />
             </div>
@@ -282,7 +371,10 @@ export function DirectLetterCanvas({
               value={data.recipientName}
               onChange={(e) => onChange({ recipientName: e.target.value })}
               placeholder="My Dearest,"
-              style={{ color: inkHex }}
+              style={{
+                color: inkHex,
+                ...(isRuledTypewriter ? { lineHeight: '32px' } : {}),
+              }}
               className={`w-full rounded-lg bg-transparent px-1.5 py-1 font-semibold transition-colors placeholder:opacity-45 hover:bg-current/[0.04] focus:bg-current/[0.05] focus:outline-none ${fontClass} ${sizes.greeting}`}
             />
 
@@ -293,8 +385,13 @@ export function DirectLetterCanvas({
                   type="button"
                   onClick={stopTypewriterAndFocus}
                   aria-label="Stop typewriter playback and edit letter message"
-                  style={{ color: inkHex }}
-                  className={`block min-h-[168px] w-full cursor-text rounded-lg px-1.5 py-1 text-left whitespace-pre-wrap ${fontClass} ${sizes.body}`}
+                  style={{
+                    color: inkHex,
+                    ...(isRuledTypewriter ? { lineHeight: '32px' } : {}),
+                  }}
+                  className={`block min-h-[168px] w-full cursor-text rounded-lg px-1.5 py-1 text-left whitespace-pre-wrap ${fontClass} ${
+                    isRuledTypewriter ? 'text-base sm:text-lg' : sizes.body
+                  }`}
                 >
                   {data.message.slice(0, visibleChars)}
                   <span
@@ -311,8 +408,13 @@ export function DirectLetterCanvas({
                   onChange={(e) => onChange({ message: e.target.value })}
                   placeholder="Write your heartfelt note right onto the paper..."
                   rows={6}
-                  style={{ color: inkHex }}
-                  className={`min-h-[168px] w-full resize-none rounded-lg bg-transparent px-1.5 py-1 transition-colors placeholder:opacity-45 hover:bg-current/[0.04] focus:bg-current/[0.05] focus:outline-none ${fontClass} ${sizes.body}`}
+                  style={{
+                    color: inkHex,
+                    ...(isRuledTypewriter ? { lineHeight: '32px' } : {}),
+                  }}
+                  className={`min-h-[168px] w-full resize-none rounded-lg bg-transparent px-1.5 py-1 transition-colors placeholder:opacity-45 hover:bg-current/[0.04] focus:bg-current/[0.05] focus:outline-none ${fontClass} ${
+                    isRuledTypewriter ? 'text-base sm:text-lg' : sizes.body
+                  }`}
                 />
               )}
             </div>
@@ -338,7 +440,80 @@ export function DirectLetterCanvas({
             </div>
           </div>
         </div>
+
+        {/* Optional Opening Pastel Highlighter Quote Card */}
+        {openingQuote && onChangeOpeningQuote && (
+          <div
+            data-testid="opening-quote-editor"
+            className="mt-6 rounded-2xl border border-[#D8C39E]/80 bg-[#FAF7F0] p-4 shadow-xs sm:p-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Highlighter className="h-4 w-4 text-[#7D6644]" aria-hidden="true" />
+                <div>
+                  <h3 className="font-serif text-base font-semibold text-[#2C2627]">
+                    Opening Pastel Highlighter Quote
+                  </h3>
+                  <p className="text-xs text-[#6E625B]">
+                    Wrap words in <code className="rounded bg-[#EFE8DA] px-1 py-0.5 text-[11px]">==word==</code> for pastel marker strokes.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={openingQuote.enabled}
+                data-testid="toggle-opening-quote"
+                onClick={() => onChangeOpeningQuote({ enabled: !openingQuote.enabled })}
+                className={`min-h-[34px] rounded-full border px-3.5 text-xs font-semibold transition-colors ${
+                  openingQuote.enabled
+                    ? 'border-[#2C3B31] bg-[#2C3B31] text-[#FAF7F0]'
+                    : 'border-[#D8C39E] bg-white text-[#5C534E] hover:border-[#2C3B31]/50'
+                }`}
+              >
+                {openingQuote.enabled ? 'Enabled' : 'Add Quote Card'}
+              </button>
+            </div>
+
+            {openingQuote.enabled && (
+              <div className="mt-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor="opening-quote-textarea"
+                    className="text-xs font-semibold text-[#5C534E]"
+                  >
+                    Opening Quote Text
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleInsertHighlightSyntax}
+                    className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[#D8C39E] bg-[#F4EEE2] px-2.5 text-[11px] font-semibold text-[#2C2627] transition-colors hover:bg-[#EAE0CE]"
+                  >
+                    <Highlighter className="h-3 w-3 text-[#8E6C3B]" aria-hidden="true" />
+                    <span>Wrap / Insert ==highlight==</span>
+                  </button>
+                </div>
+
+                <textarea
+                  id="opening-quote-textarea"
+                  ref={quoteInputRef}
+                  rows={2}
+                  value={openingQuote.text}
+                  onChange={(e) => onChangeOpeningQuote({ text: e.target.value })}
+                  placeholder="You are my favorite ==smile==, my ==peace==, and my ==home==."
+                  className="w-full rounded-xl border border-[#D8C39E]/80 bg-white px-3.5 py-2.5 text-sm text-[#2C2627] placeholder:text-[#9A8F86] focus:border-[#2C3B31] focus:outline-none"
+                />
+
+                <div className="pt-1">
+                  <PastelHighlighterQuoteCard text={openingQuote.text} compact />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
 }
+

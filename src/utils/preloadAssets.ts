@@ -21,6 +21,11 @@ export const EFFECT_ASSET_PATHS: readonly string[] = [
   '/effects/rose-petal.png',
   '/effects/cream-petal.png',
   '/effects/eucalyptus-leaf.png',
+  '/effects/crimson-rose.png',
+  '/effects/crimson-petal.png',
+  '/effects/peach-ranunculus.png',
+  '/effects/yellow-wildflower.png',
+  '/effects/antique-gold-leaf.png',
 ];
 
 /**

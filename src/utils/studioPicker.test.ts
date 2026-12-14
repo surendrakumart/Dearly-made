@@ -11,12 +11,13 @@ import {
 } from './studioPicker';
 import { createProjectFromScratch } from './giftProject';
 
-test('defines all 11 selectable items including Scratch Card, Doodles, Pop Balloons, and Little Notes with zero coming-soon items', () => {
+test('defines all 12 selectable items including Open When Envelopes, Scratch Card, Doodles, Pop Balloons, and Little Notes with zero coming-soon items', () => {
   const selectable = STUDIO_PICKER_ITEMS.filter((i) => i.selectable).map((i) => i.id);
   const comingSoon = STUDIO_PICKER_ITEMS.filter((i) => !i.selectable).map((i) => i.id);
 
   assert.deepEqual(selectable, [
     'letter',
+    'open_when',
     'bouquet',
     'polaroids',
     'music',
@@ -36,6 +37,7 @@ test('canOpenStudio requires at least one content chapter', () => {
   assert.equal(canOpenStudio(['wrap']), false);
   assert.equal(canOpenStudio(['wrap', 'lock']), false);
   assert.equal(canOpenStudio(['letter']), true);
+  assert.equal(canOpenStudio(['open_when']), true);
   assert.equal(canOpenStudio(['bouquet']), true);
   assert.equal(canOpenStudio(['polaroids']), true);
   assert.equal(canOpenStudio(['music']), true);

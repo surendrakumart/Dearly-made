@@ -1,4 +1,6 @@
 export type BouquetMode = 'quick' | 'memory';
+export type BouquetStyle = 'watercolor' | 'photo_petal';
+export const MAX_PHOTO_PETAL_PHOTOS = 5;
 
 export type BouquetArrangementId =
   | 'classic_cascade'
@@ -124,6 +126,9 @@ export interface BouquetCardNote {
 }
 
 export interface BouquetChapterData {
+  bouquetStyle?: BouquetStyle;
+  photoPetals?: string[];
+  vaseLabel?: string;
   mode: BouquetMode;
   arrangement: BouquetArrangementId;
   greeneryId: GreeneryId;
@@ -282,6 +287,9 @@ export function createDefaultBouquetData(
   overrides: Partial<BouquetChapterData> = {}
 ): BouquetChapterData {
   return {
+    bouquetStyle: 'watercolor',
+    photoPetals: [],
+    vaseLabel: 'Picked with love',
     mode: 'quick',
     arrangement: 'classic_cascade',
     greeneryId: 'eucalyptus',
@@ -363,7 +371,24 @@ export function normalizeBouquetData(raw: unknown): BouquetChapterData {
         }))
     : [];
 
+  const bouquetStyle: BouquetStyle =
+    candidate.bouquetStyle === 'photo_petal' ? 'photo_petal' : 'watercolor';
+
+  const photoPetals: string[] = Array.isArray(candidate.photoPetals)
+    ? candidate.photoPetals
+        .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+        .slice(0, MAX_PHOTO_PETAL_PHOTOS)
+    : [];
+
+  const vaseLabel =
+    typeof candidate.vaseLabel === 'string'
+      ? candidate.vaseLabel.slice(0, 60)
+      : 'Picked with love';
+
   return {
+    bouquetStyle,
+    photoPetals,
+    vaseLabel,
     mode,
     arrangement,
     greeneryId,

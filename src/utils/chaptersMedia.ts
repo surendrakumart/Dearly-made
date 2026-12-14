@@ -9,7 +9,12 @@ export const MAX_VOICE_SECONDS = 30;
 
 export type PolaroidWashiTone = 'rose' | 'sage' | 'gold' | 'teal';
 
-export type PolaroidLayoutStyle = 'scrapbook' | 'clothesline' | 'gallery_wall';
+export type PolaroidLayoutStyle =
+  | 'scrapbook'
+  | 'scattered_wall'
+  | 'clothesline'
+  | 'gallery_wall'
+  | 'photo_booth_strip';
 
 export interface PolaroidLayoutOption {
   id: PolaroidLayoutStyle;
@@ -26,6 +31,12 @@ export const POLAROID_LAYOUT_OPTIONS: PolaroidLayoutOption[] = [
     description: 'Tilted prints pinned with pastel washi tape',
   },
   {
+    id: 'scattered_wall',
+    label: 'Scattered Polaroid Wall',
+    shortLabel: 'Scattered Wall',
+    description: 'Overlapping taped snapshots with paper-cut scrapbook title',
+  },
+  {
     id: 'clothesline',
     label: 'Fairy-Light Clothesline',
     shortLabel: 'Clothesline',
@@ -36,6 +47,12 @@ export const POLAROID_LAYOUT_OPTIONS: PolaroidLayoutOption[] = [
     label: 'Vintage Gallery Wall',
     shortLabel: 'Gallery Wall',
     description: 'Curated heirloom frames with plaque captions',
+  },
+  {
+    id: 'photo_booth_strip',
+    label: 'Photo-Booth Film Strip',
+    shortLabel: 'Film Strip',
+    description: 'Freshly dispensed 4-frame darkroom strip & tilted side prints',
   },
 ];
 
@@ -347,6 +364,10 @@ export interface PolaroidsChapterData {
   photos: PolaroidPhotoItem[];
   locket: KeepsakeLocketData;
   layoutStyle?: PolaroidLayoutStyle;
+  stripCaption?: string;
+  stripDate?: string;
+  scrapbookHeadline?: string;
+  cutoutHeadlineEnabled?: boolean;
 }
 
 export interface SpotifyTrackItem {
@@ -355,6 +376,14 @@ export interface SpotifyTrackItem {
   url: string;
   note?: string;
 }
+
+export interface YouTubeEmbedData {
+  url: string;
+  videoId: string;
+  label: string;
+}
+
+export const DEFAULT_YOUTUBE_LABEL = 'A song that reminds me of us';
 
 export interface VoiceNoteData {
   audioUrl: string;
@@ -367,6 +396,7 @@ export interface VoiceNoteData {
 export interface MusicChapterData {
   voiceNote: VoiceNoteData | null;
   tracks: SpotifyTrackItem[];
+  youtubeTrack?: YouTubeEmbedData | null;
   ambientEnabled: boolean;
   ambientTrack?: AmbientBgmTrackId;
 }
@@ -397,7 +427,13 @@ export function getPolaroidWashiTone(index: number): PolaroidWashiTone {
 }
 
 export function normalizePolaroidLayoutStyle(raw: unknown): PolaroidLayoutStyle {
-  if (raw === 'clothesline' || raw === 'gallery_wall' || raw === 'scrapbook') {
+  if (
+    raw === 'clothesline' ||
+    raw === 'gallery_wall' ||
+    raw === 'scrapbook' ||
+    raw === 'scattered_wall' ||
+    raw === 'photo_booth_strip'
+  ) {
     return raw;
   }
   return 'scrapbook';
@@ -418,6 +454,8 @@ export function createDefaultPolaroidsData(
       engraving: 'Always',
     },
     layoutStyle: 'scrapbook',
+    stripCaption: 'Captured moments, kept forever',
+    stripDate: '',
     ...overrides,
   };
 }
@@ -460,6 +498,16 @@ export function normalizePolaroidsData(raw: unknown): PolaroidsChapterData {
   return {
     photos,
     layoutStyle: normalizePolaroidLayoutStyle(candidate.layoutStyle),
+    stripCaption:
+      typeof candidate.stripCaption === 'string'
+        ? candidate.stripCaption
+        : 'Captured moments, kept forever',
+    stripDate: typeof candidate.stripDate === 'string' ? candidate.stripDate : '',
+    scrapbookHeadline:
+      typeof candidate.scrapbookHeadline === 'string'
+        ? candidate.scrapbookHeadline
+        : '',
+    cutoutHeadlineEnabled: Boolean(candidate.cutoutHeadlineEnabled),
     locket: {
       enabled: Boolean(rawLocket?.enabled),
       photoUrl: typeof rawLocket?.photoUrl === 'string' ? rawLocket.photoUrl : '',
@@ -626,6 +674,65 @@ export function buildSpotifyEmbedUrl(trackId: string): string {
   )}?utm_source=generator&theme=0`;
 }
 
+const YOUTUBE_VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
+/**
+ * Extracts an 11-character YouTube video ID from standard watch, short, share,
+ * music, and embed URLs. Returns null for any invalid or non-YouTube URL.
+ */
+export function extractYouTubeVideoId(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (YOUTUBE_VIDEO_ID_RE.test(trimmed)) {
+    return trimmed;
+  }
+
+  try {
+    const withProtocol = /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : `https://${trimmed}`;
+    const parsed = new URL(withProtocol);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+
+    if (host === 'youtu.be') {
+      const seg = parsed.pathname.split('/').filter(Boolean)[0] ?? '';
+      return YOUTUBE_VIDEO_ID_RE.test(seg) ? seg : null;
+    }
+
+    if (
+      host === 'youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'music.youtube.com' ||
+      host === 'youtube-nocookie.com'
+    ) {
+      const vParam = parsed.searchParams.get('v');
+      if (vParam && YOUTUBE_VIDEO_ID_RE.test(vParam)) {
+        return vParam;
+      }
+
+      const segments = parsed.pathname.split('/').filter(Boolean);
+      if (
+        segments.length >= 2 &&
+        (segments[0] === 'embed' ||
+          segments[0] === 'shorts' ||
+          segments[0] === 'live' ||
+          segments[0] === 'v')
+      ) {
+        return YOUTUBE_VIDEO_ID_RE.test(segments[1]) ? segments[1] : null;
+      }
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function buildYouTubeWatchUrl(videoId: string): string {
+  return `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+}
+
 export function resolveAmbientTrack(
   data?: Partial<MusicChapterData> | null
 ): AmbientBgmTrackId {
@@ -642,6 +749,7 @@ export function createDefaultMusicData(
   const base: MusicChapterData = {
     voiceNote: null,
     tracks: [],
+    youtubeTrack: null,
     ...overrides,
     ambientEnabled: ambientTrack !== 'none',
   };
@@ -706,11 +814,39 @@ export function normalizeMusicData(raw: unknown): MusicChapterData {
     };
   }
 
+  let youtubeTrack: YouTubeEmbedData | null = null;
+  if (candidate.youtubeTrack && typeof candidate.youtubeTrack === 'object') {
+    const rawId =
+      typeof candidate.youtubeTrack.videoId === 'string' &&
+      YOUTUBE_VIDEO_ID_RE.test(candidate.youtubeTrack.videoId)
+        ? candidate.youtubeTrack.videoId
+        : typeof candidate.youtubeTrack.url === 'string'
+          ? extractYouTubeVideoId(candidate.youtubeTrack.url)
+          : null;
+    if (rawId) {
+      const label =
+        typeof candidate.youtubeTrack.label === 'string' &&
+        candidate.youtubeTrack.label.trim().length > 0
+          ? candidate.youtubeTrack.label
+          : DEFAULT_YOUTUBE_LABEL;
+      youtubeTrack = {
+        videoId: rawId,
+        url:
+          typeof candidate.youtubeTrack.url === 'string' &&
+          candidate.youtubeTrack.url.trim().length > 0
+            ? candidate.youtubeTrack.url.trim()
+            : buildYouTubeWatchUrl(rawId),
+        label,
+      };
+    }
+  }
+
   const ambientTrack = resolveAmbientTrack(candidate);
 
   return {
     voiceNote,
     tracks,
+    youtubeTrack,
     ambientTrack,
     ambientEnabled: ambientTrack !== 'none',
   };

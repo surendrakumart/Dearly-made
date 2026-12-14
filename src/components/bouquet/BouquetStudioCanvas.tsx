@@ -1,9 +1,18 @@
-import { useEffect } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { RefreshCw, Leaf, Sparkles, X } from 'lucide-react';
+import {
+  ImagePlus,
+  Leaf,
+  Loader2,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   BOUQUET_WRAP_STYLES,
   GREENERY_LABELS,
+  MAX_PHOTO_PETAL_PHOTOS,
   createStarterBouquetItems,
   getArrangementMeta,
   getNextArrangement,
@@ -15,10 +24,13 @@ import {
   type BouquetChapterData,
   type BouquetMode,
   type BouquetStemItem,
+  type BouquetStyle,
   type FlowersManifest,
 } from '../../utils/bouquet';
+import { prepareLocalImageMedia } from '../../lib/mediaUpload';
 import { BouquetStage } from './BouquetStage';
 import { BotanicalImage } from './BotanicalWatercolorSvg';
+import { PhotoPetalBouquetView } from './PhotoPetalBouquetView';
 
 interface BouquetStudioCanvasProps {
   data: BouquetChapterData;
@@ -40,6 +52,11 @@ export function BouquetStudioCanvas({
   onOpenFlowersPicker,
 }: BouquetStudioCanvasProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
+  const [uploadingPetals, setUploadingPetals] = useState(false);
+  const [petalUploadError, setPetalUploadError] = useState<string | null>(null);
+  const bouquetStyle: BouquetStyle =
+    data.bouquetStyle === 'photo_petal' ? 'photo_petal' : 'watercolor';
+  const photoPetals = data.photoPetals ?? [];
   const activeArrangement = getArrangementMeta(data.arrangement);
   const activeGreeneryLabel = GREENERY_LABELS[data.greeneryId];
 
@@ -76,6 +93,56 @@ export function BouquetStudioCanvas({
     }
   }, [data.mode, data.items.length, data.userCleared, onUpdateBouquet]);
 
+  const handleStyleSwitch = (nextStyle: BouquetStyle) => {
+    onUpdateBouquet((prev) => ({
+      ...prev,
+      bouquetStyle: nextStyle,
+    }));
+  };
+
+  const handleUploadPhotoPetals = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    if (files.length === 0) return;
+
+    const remainingSlots = Math.max(0, MAX_PHOTO_PETAL_PHOTOS - photoPetals.length);
+    if (remainingSlots === 0) return;
+
+    setUploadingPetals(true);
+    setPetalUploadError(null);
+    try {
+      const addedUrls: string[] = [];
+      for (const file of files.slice(0, remainingSlots)) {
+        // Strictly local-first data URL until sender clicks Create Share Link
+        const localRes = await prepareLocalImageMedia(file);
+        addedUrls.push(localRes.url);
+      }
+      if (addedUrls.length > 0) {
+        onUpdateBouquet((prev) => ({
+          ...prev,
+          bouquetStyle: 'photo_petal',
+          photoPetals: [...(prev.photoPetals ?? []), ...addedUrls].slice(
+            0,
+            MAX_PHOTO_PETAL_PHOTOS
+          ),
+        }));
+      }
+    } catch (err) {
+      setPetalUploadError(
+        err instanceof Error ? err.message : 'Please select valid image files.'
+      );
+    } finally {
+      setUploadingPetals(false);
+      event.target.value = '';
+    }
+  };
+
+  const handleRemovePhotoPetal = (index: number) => {
+    onUpdateBouquet((prev) => ({
+      ...prev,
+      photoPetals: (prev.photoPetals ?? []).filter((_, idx) => idx !== index),
+    }));
+  };
+
   const handleModeSwitch = (mode: BouquetMode) => {
     onUpdateBouquet((prev) => ({ ...prev, mode }));
     if (mode === 'quick') {
@@ -104,8 +171,166 @@ export function BouquetStudioCanvas({
   return (
     <div
       data-testid="bouquet-studio-canvas"
+      data-bouquet-style={bouquetStyle}
       className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center px-3 pb-4 pt-2 sm:px-6"
     >
+      {/* Bouquet Style Switcher: 3-Layer Watercolor Bouquet vs Photo-Petal Bouquet */}
+      <div
+        role="radiogroup"
+        aria-label="Bouquet style"
+        className="mb-3 inline-flex items-center gap-1 rounded-full border border-[#D8C39E] bg-[#FAF7F0] p-1 shadow-xs"
+      >
+        <button
+          type="button"
+          role="radio"
+          aria-checked={bouquetStyle === 'watercolor'}
+          data-testid="bouquet-style-watercolor"
+          onClick={() => handleStyleSwitch('watercolor')}
+          className={`min-h-[34px] rounded-full px-3.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+            bouquetStyle === 'watercolor'
+              ? 'bg-[#233529] text-[#FAF7F0]'
+              : 'text-ink-muted hover:text-ink'
+          }`}
+        >
+          Watercolor Bouquet
+        </button>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={bouquetStyle === 'photo_petal'}
+          data-testid="bouquet-style-photo-petal"
+          onClick={() => handleStyleSwitch('photo_petal')}
+          className={`min-h-[34px] rounded-full px-3.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+            bouquetStyle === 'photo_petal'
+              ? 'bg-[#233529] text-[#FAF7F0]'
+              : 'text-ink-muted hover:text-ink'
+          }`}
+        >
+          Photo-Petal Bouquet
+        </button>
+      </div>
+
+      {bouquetStyle === 'photo_petal' ? (
+        <div
+          data-testid="photo-petal-studio-panel"
+          className="mt-2 grid w-full max-w-4xl items-start gap-6 lg:grid-cols-[1fr_0.95fr]"
+        >
+          <div className="flex flex-col items-center rounded-3xl border border-[#D8C39E] bg-[#FAF7F0] p-5 shadow-[var(--shadow-card)]">
+            <PhotoPetalBouquetView
+              photos={photoPetals}
+              vaseLabel={data.vaseLabel}
+              compact
+            />
+          </div>
+
+          <div className="space-y-4 rounded-3xl border border-[#D8C39E] bg-[#FAF7F0] p-5 shadow-[var(--shadow-card)] sm:p-6">
+            <div>
+              <h3 className="font-serif text-xl font-semibold text-ink">
+                Photo-Petal Flower Bouquet
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                Mask up to {MAX_PHOTO_PETAL_PHOTOS} favorite photos inside blooming flower centers arranged in an heirloom ceramic vase.
+              </p>
+            </div>
+
+            {/* Custom Vase Label */}
+            <div>
+              <label
+                htmlFor="photo-petal-vase-label-input"
+                className="block text-xs font-semibold text-ink"
+              >
+                Vase Label Text
+              </label>
+              <input
+                id="photo-petal-vase-label-input"
+                data-testid="photo-petal-vase-label-input"
+                type="text"
+                maxLength={26}
+                value={data.vaseLabel ?? ''}
+                onChange={(e) =>
+                  onUpdateBouquet((prev) => ({
+                    ...prev,
+                    vaseLabel: e.target.value,
+                  }))
+                }
+                placeholder="Picked with love"
+                className="mt-1.5 w-full rounded-xl border border-[#D8C39E] bg-white px-3.5 py-2 text-sm text-ink focus:border-[#233529] focus:outline-none"
+              />
+            </div>
+
+            {/* Photo Slots (Up to 5) */}
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-ink">
+                  Flower Center Photos ({photoPetals.length}/{MAX_PHOTO_PETAL_PHOTOS})
+                </p>
+                {photoPetals.length < MAX_PHOTO_PETAL_PHOTOS && (
+                  <div className="relative inline-flex cursor-pointer items-center gap-1.5 overflow-hidden rounded-full bg-[#233529] px-3.5 py-1.5 text-xs font-semibold text-[#FAF7F0] transition-colors hover:bg-[#19271E]">
+                    {uploadingPetals ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>{uploadingPetals ? 'Adding…' : 'Add Photos'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      aria-label="Upload photos for Photo-Petal Bouquet"
+                      data-testid="photo-petal-upload-input"
+                      disabled={uploadingPetals}
+                      onChange={(e) => void handleUploadPhotoPetals(e)}
+                      className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {petalUploadError && (
+                <p className="mt-2 text-xs text-rose-700">{petalUploadError}</p>
+              )}
+
+              <div className="mt-3 grid grid-cols-5 gap-2">
+                {Array.from({ length: MAX_PHOTO_PETAL_PHOTOS }).map((_, idx) => {
+                  const url = photoPetals[idx];
+                  return (
+                    <div
+                      key={`slot-${idx}`}
+                      className="relative aspect-square overflow-hidden rounded-2xl border border-[#D8C39E] bg-white"
+                    >
+                      {url ? (
+                        <>
+                          <img
+                            src={url}
+                            alt={`Flower petal photo ${idx + 1}`}
+                            className="h-full w-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            aria-label={`Remove petal photo ${idx + 1}`}
+                            onClick={() => handleRemovePhotoPetal(idx)}
+                            className="absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black"
+                          >
+                            <Trash2 className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        </>
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-[11px] font-semibold text-ink-subtle">
+                          #{idx + 1}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-[11px] text-ink-muted">
+                Photos stay saved locally in your browser until you click Create Share Link.
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
       {/* Top Studio Mode Toggle: Quick vs Memory Bouquet + subtle stem counter tick */}
       <div className="flex flex-wrap items-center justify-center gap-3">
         <div
@@ -323,6 +548,8 @@ export function BouquetStudioCanvas({
           })}
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

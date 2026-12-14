@@ -26,10 +26,10 @@ import {
   updateRevealFlowInProject,
 } from './giftProject';
 
-test('exposes 3 interactive pacing modes, 3 entrance transitions, legacy migration, and keepsake_stack default', () => {
+test('exposes 5 interactive pacing modes, 3 entrance transitions, legacy migration, and keepsake_stack default', () => {
   assert.deepEqual(
     REVEAL_PACING_OPTIONS.map((p) => p.id),
-    ['keepsake_stack', 'gift_box_hub', 'scroll_story']
+    ['keepsake_stack', 'gift_box_hub', 'scroll_story', 'story_chapters', 'memory_universe']
   );
   assert.deepEqual(
     REVEAL_TRANSITION_OPTIONS.map((t) => t.id),

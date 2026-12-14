@@ -12,6 +12,7 @@ import {
   Heart,
   Loader2,
   Mail,
+  MailOpen,
   Music2,
   Pencil,
   Play,
@@ -48,6 +49,7 @@ const CHAPTER_ICON_META: Record<
   { label: string; icon: typeof Mail }
 > = {
   letter: { label: 'Letter', icon: Mail },
+  open_when: { label: 'Open When', icon: MailOpen },
   bouquet: { label: 'Bouquet', icon: Flower2 },
   polaroids: { label: 'Polaroids', icon: Camera },
   spotify_songs: { label: 'Music', icon: Music2 },

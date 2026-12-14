@@ -7,6 +7,7 @@ import {
 } from '../../utils/chaptersMedia';
 import { getAmbientBgmOption } from '../../utils/ambientChime';
 import { SpotifyVinylSleeveCard } from './SpotifyVinylSleeveCard';
+import { YouTubeKeepsakePlayer } from './YouTubeKeepsakePlayer';
 
 interface RecipientMusicChapterProps {
   data: MusicChapterData;
@@ -21,6 +22,9 @@ export function RecipientMusicChapter({
   const prefersReducedMotion = Boolean(useReducedMotion());
   const ambientTrack = resolveAmbientTrack(data);
   const ambientLabel = getAmbientBgmOption(ambientTrack).label;
+  const hasYouTube = Boolean(data.youtubeTrack?.videoId);
+  const hasSpotify = data.tracks.length > 0;
+  const hasAnyPlayer = hasYouTube || hasSpotify;
 
   return (
     <motion.section
@@ -39,16 +43,26 @@ export function RecipientMusicChapter({
           Chapter 0{chapterIndex + 1} &middot; Soundtrack
         </p>
         <p className="text-xs text-ink-subtle">
-          {data.tracks.length > 0
-            ? 'Press play on any song below to listen as you explore'
+          {hasAnyPlayer
+            ? 'Press play below to listen as you explore'
             : ambientTrack !== 'none'
               ? `${ambientLabel} is playing softly in the background`
               : 'Curated songs for this keepsake'}
         </p>
       </div>
 
-      {/* Playable Spotify "Our Top Songs" Vinyl Sleeves ONLY (no visible BGM / Personal Tape card) */}
-      {data.tracks.length > 0 ? (
+      {/* Playable YouTube Song / Video Stationery Card */}
+      {hasYouTube && data.youtubeTrack && (
+        <div className={hasSpotify ? 'mb-6' : ''}>
+          <YouTubeKeepsakePlayer
+            track={data.youtubeTrack}
+            testId="recipient-youtube-player"
+          />
+        </div>
+      )}
+
+      {/* Playable Spotify "Our Top Songs" Vinyl Sleeves */}
+      {hasSpotify && (
         <div>
           <div className="mb-3 flex items-center gap-2">
             <Disc3 className="h-4 w-4 text-teal" aria-hidden="true" />
@@ -68,11 +82,13 @@ export function RecipientMusicChapter({
             ))}
           </div>
         </div>
-      ) : (
+      )}
+
+      {!hasAnyPlayer && (
         <p className="py-5 text-center text-sm text-ink-muted">
           {ambientTrack !== 'none'
             ? `Enjoying ${ambientLabel} softly in the background.`
-            : 'Add Spotify songs in the studio to fill this soundtrack.'}
+            : 'Add a YouTube link or Spotify songs in the studio to fill this soundtrack.'}
         </p>
       )}
     </motion.section>

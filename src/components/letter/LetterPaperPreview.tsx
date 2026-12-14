@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { RotateCcw } from 'lucide-react';
+import { FastForward, RotateCcw } from 'lucide-react';
 import {
   INK_COLORS,
   type LetterChapterData,
@@ -76,26 +76,65 @@ export function LetterPaperPreview({
   showControls = true,
 }: LetterPaperPreviewProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const [replaySeed, setReplaySeed] = useState(0);
-  const [visibleChars, setVisibleChars] = useState(data.message.length);
+  const [inView, setInView] = useState(!data.ruledPaperTypewriter);
+  const [skippedToFull, setSkippedToFull] = useState(false);
 
-  const inkHex =
-    INK_COLORS.find((color) => color.id === data.inkColor)?.hex ?? '#2C2627';
-  const isDarkPaper = data.paperStyle === 'midnight';
-  const sizes = SIZE_CLASSES[data.textSize];
-  const fontClass = FONT_CLASS[data.font];
+  const rawMessage = typeof data.message === 'string' ? data.message : '';
+  const isRuledTypewriter = Boolean(data.ruledPaperTypewriter);
+  const isTypewriterActive = isRuledTypewriter || Boolean(data.typewriter);
+  const [visibleChars, setVisibleChars] = useState(
+    isTypewriterActive && !prefersReducedMotion ? 0 : rawMessage.length
+  );
+
+  // Trigger ruled-paper typewriter as the sheet scrolls into view
+  useEffect(() => {
+    if (!isRuledTypewriter) {
+      setInView(true);
+      return;
+    }
+    const node = containerRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setInView(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.2 }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [isRuledTypewriter, replaySeed]);
+
+  const inkHex = isRuledTypewriter
+    ? '#2C2627'
+    : INK_COLORS.find((color) => color.id === data.inkColor)?.hex ?? '#2C2627';
+  const isDarkPaper = !isRuledTypewriter && data.paperStyle === 'midnight';
+  const sizes = SIZE_CLASSES[data.textSize] ?? SIZE_CLASSES.md;
+  const fontClass = FONT_CLASS[data.font] ?? 'font-serif';
 
   useEffect(() => {
-    if (!data.typewriter || prefersReducedMotion) {
-      setVisibleChars(data.message.length);
+    if (!isTypewriterActive || prefersReducedMotion || skippedToFull) {
+      setVisibleChars(rawMessage.length);
+      return;
+    }
+    if (isRuledTypewriter && !inView) {
+      setVisibleChars(0);
       return;
     }
 
     setVisibleChars(0);
-    const total = data.message.length;
+    const total = rawMessage.length;
     if (total === 0) return;
 
-    const intervalMs = total > 240 ? 18 : 28;
+    const intervalMs = total > 240 ? 18 : 26;
     const timer = window.setInterval(() => {
       setVisibleChars((prev) => {
         if (prev >= total) {
@@ -107,49 +146,116 @@ export function LetterPaperPreview({
     }, intervalMs);
 
     return () => window.clearInterval(timer);
-  }, [data.typewriter, data.message, replaySeed, prefersReducedMotion]);
+  }, [
+    isTypewriterActive,
+    isRuledTypewriter,
+    inView,
+    skippedToFull,
+    rawMessage,
+    replaySeed,
+    prefersReducedMotion,
+  ]);
 
-  const renderedMessage = data.typewriter
-    ? data.message.slice(0, visibleChars)
-    : data.message;
+  const renderedMessage =
+    isTypewriterActive && !skippedToFull
+      ? rawMessage.slice(0, visibleChars)
+      : rawMessage;
   const isTyping =
-    data.typewriter && !prefersReducedMotion && visibleChars < data.message.length;
+    isTypewriterActive &&
+    !prefersReducedMotion &&
+    !skippedToFull &&
+    visibleChars < rawMessage.length;
 
-  const isTorn = data.paperStyle === 'torn-vintage';
+  const isTorn = !isRuledTypewriter && data.paperStyle === 'torn-vintage';
   const sealTone =
-    data.paperStyle === 'midnight'
+    isDarkPaper
       ? 'gold'
-      : data.paperStyle === 'watercolor-wash'
+      : data.paperStyle === 'watercolor-wash' && !isRuledTypewriter
         ? 'teal'
         : 'rose';
 
+  const ruledPaperStyle = isRuledTypewriter
+    ? {
+        color: '#2C2627',
+        backgroundColor: '#FCF8EE',
+        backgroundImage:
+          'repeating-linear-gradient(to bottom, transparent 0px, transparent 31px, rgba(169, 193, 211, 0.42) 31px, rgba(169, 193, 211, 0.42) 32px)',
+        backgroundPosition: '0 24px',
+        boxShadow:
+          '0 18px 36px -18px rgba(44, 38, 39, 0.25), inset 0 0 0 1px rgba(216, 195, 158, 0.55)',
+      }
+    : { color: inkHex };
+
   const paperInner = (
     <div
-      className={`relative min-h-[340px] px-7 py-10 sm:px-11 sm:py-12 ${PAPER_CLASS[data.paperStyle]}`}
-      style={{ color: inkHex }}
-      data-paper-style={data.paperStyle}
+      className={`relative min-h-[340px] ${
+        isRuledTypewriter
+          ? 'rounded-2xl py-10 pl-14 pr-6 sm:py-12 sm:pl-16 sm:pr-10'
+          : `px-7 py-10 sm:px-11 sm:py-12 ${PAPER_CLASS[data.paperStyle]}`
+      }`}
+      style={ruledPaperStyle}
+      data-paper-style={isRuledTypewriter ? 'ruled-notebook' : data.paperStyle}
+      data-ruled-typewriter={isRuledTypewriter ? 'true' : 'false'}
     >
-      {/* Top chapter header & tiny wax seal */}
-      <div className="mb-6 flex items-center justify-between gap-3">
+      {/* Warm crimson-rose vertical notebook margin rule */}
+      {isRuledTypewriter && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-9 w-[1.5px] sm:left-11"
+          style={{ backgroundColor: 'rgba(198, 108, 122, 0.42)' }}
+        />
+      )}
+
+      {/* Top chapter header, Show Full Letter skip button & tiny wax seal */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
         <span
           className="text-xs font-medium tracking-wide opacity-65"
           style={{ color: inkHex }}
         >
           {typeof chapterIndex === 'number'
             ? `Chapter 0${chapterIndex + 1} · Letter`
-            : 'Dearly Made Stationery'}
+            : isRuledTypewriter
+              ? 'Notebook Letter'
+              : 'Dearly Made Stationery'}
         </span>
-        <WaxSealOrnament tone={sealTone} size="sm" />
+
+        <div className="flex items-center gap-2">
+          {isTyping && (
+            <button
+              type="button"
+              data-testid="letter-show-full-btn"
+              onClick={() => {
+                setSkippedToFull(true);
+                setVisibleChars(data.message.length);
+              }}
+              className={`inline-flex min-h-[32px] items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                isDarkPaper
+                  ? 'border-gold/45 bg-[#1B253B]/90 text-ivory hover:border-gold'
+                  : 'border-[#D8C39E] bg-[#FAF7F0]/95 text-[#2C2627] hover:bg-[#F3ECE0]'
+              }`}
+            >
+              <FastForward className="h-3 w-3" aria-hidden="true" />
+              <span>Show Full Letter</span>
+            </button>
+          )}
+          <WaxSealOrnament tone={sealTone} size="sm" />
+        </div>
       </div>
 
       {/* Recipient greeting */}
-      <p className={`${fontClass} ${sizes.greeting} font-semibold`}>
+      <p
+        className={`${fontClass} ${sizes.greeting} font-semibold`}
+        style={isRuledTypewriter ? { lineHeight: '32px' } : undefined}
+      >
         {data.recipientName.trim() ? `${data.recipientName.trim()},` : 'Dearest,'}
       </p>
 
       {/* Letter body */}
       <div
-        className={`mt-5 min-h-[140px] whitespace-pre-wrap ${fontClass} ${sizes.body}`}
+        className={`mt-5 min-h-[140px] whitespace-pre-wrap ${fontClass} ${
+          isRuledTypewriter ? 'text-base sm:text-lg' : sizes.body
+        }`}
+        style={isRuledTypewriter ? { lineHeight: '32px' } : undefined}
       >
         {renderedMessage || (
           <span className="italic opacity-50">
@@ -183,6 +289,7 @@ export function LetterPaperPreview({
 
   return (
     <div
+      ref={containerRef}
       className={`relative overflow-hidden rounded-3xl border p-4 sm:p-7 ${
         isDarkPaper
           ? 'border-gold/30 bg-[#0F1524]'
@@ -286,11 +393,15 @@ export function LetterPaperPreview({
       )}
 
       {/* Optional Replay typewriter button */}
-      {showControls && data.typewriter && (
+      {showControls && isTypewriterActive && (
         <div className="relative z-10 mb-3 flex items-center justify-end">
           <button
             type="button"
-            onClick={() => setReplaySeed((s) => s + 1)}
+            onClick={() => {
+              setSkippedToFull(false);
+              setInView(true);
+              setReplaySeed((s) => s + 1);
+            }}
             className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
               isDarkPaper
                 ? 'border-gold/40 bg-[#1B253B] text-ivory hover:border-gold'

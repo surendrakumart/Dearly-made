@@ -48,10 +48,39 @@ import {
   type ScratchCardChapterData,
 } from './scratchMath';
 import {
+  DEFAULT_FLOWER_CURTAIN_THEME,
   DEFAULT_OPENING_EFFECT,
+  normalizeFlowerCurtainTheme,
   normalizeOpeningEffect,
+  type FlowerCurtainThemeId,
   type OpeningEffectId,
 } from './openingEffects';
+import {
+  DEFAULT_GIFT_BACKGROUND,
+  normalizeGiftBackgroundPreset,
+  type GiftBackgroundPresetId,
+} from './giftBackgrounds';
+import {
+  createDefaultOpenWhenData,
+  normalizeOpenWhenData,
+  type OpenWhenChapterData,
+} from './openWhen';
+import {
+  DEFAULT_DIGICAM_COVER,
+  DEFAULT_GIFT_ENDING,
+  DEFAULT_OPENING_QUOTE,
+  normalizeDigicamCoverConfig,
+  normalizeGiftEndingConfig,
+  normalizeOpeningQuoteConfig,
+  type GiftEndingConfig,
+  type OpeningQuoteConfig,
+  type RetroDigicamCoverConfig,
+} from './scrapbookStationery';
+import {
+  createDefaultMemoryUniverseConfig,
+  normalizeMemoryUniverseConfig,
+  type MemoryUniverseConfig,
+} from './memoryUniverse';
 
 export type {
   GiftRevealFlow,
@@ -60,6 +89,13 @@ export type {
   KeepsakeBoxConfig,
   ScratchCardChapterData,
   OpeningEffectId,
+  FlowerCurtainThemeId,
+  GiftBackgroundPresetId,
+  OpenWhenChapterData,
+  OpeningQuoteConfig,
+  RetroDigicamCoverConfig,
+  GiftEndingConfig,
+  MemoryUniverseConfig,
 };
 
 export type OpeningMode = 'classic' | 'interactive' | 'cinematic';
@@ -74,6 +110,7 @@ export type PasscodeLength = 4 | 6;
 
 export type ChapterType =
   | 'letter'
+  | 'open_when'
   | 'bouquet'
   | 'drawing'
   | 'polaroids'
@@ -116,6 +153,7 @@ export interface LetterChapterData {
   textSize: TextSizeId;
   background: LetterBackgroundId;
   typewriter: boolean;
+  ruledPaperTypewriter?: boolean;
 }
 
 export interface LetterGiftChapter {
@@ -172,8 +210,15 @@ export interface ScratchCardGiftChapter {
   data: ScratchCardChapterData;
 }
 
+export interface OpenWhenGiftChapter {
+  id: string;
+  type: 'open_when';
+  data: OpenWhenChapterData;
+}
+
 export type GiftChapter =
   | LetterGiftChapter
+  | OpenWhenGiftChapter
   | BouquetGiftChapter
   | PolaroidsGiftChapter
   | MusicGiftChapter
@@ -183,17 +228,26 @@ export type GiftChapter =
   | LoveNotesGiftChapter
   | ScratchCardGiftChapter;
 
+export type LockVisualStyle = 'classic' | 'heart_keypad';
+export type LockPlacement = 'before_open' | 'mid_gift';
+export type PopupMascotKind = 'bear' | 'kitten';
+
 export interface GiftLock {
   enabled: boolean;
   code: string;
   hint: string;
   length?: PasscodeLength;
+  style?: LockVisualStyle;
+  placement?: LockPlacement;
+  photoUrl?: string;
 }
 
 export interface YesNoGateConfig {
   enabled: boolean;
   question: string;
   noReaction: string;
+  mascot?: PopupMascotKind;
+  customGifUrl?: string;
 }
 
 export interface GiftProject {
@@ -205,10 +259,16 @@ export interface GiftProject {
   openingVariant: OpeningVariant;
   keepsakeBox?: KeepsakeBoxConfig;
   mood: GiftMood;
+  backgroundPreset?: GiftBackgroundPresetId;
   openingEffect?: OpeningEffectId;
+  curtainTheme?: FlowerCurtainThemeId;
   lock: GiftLock;
   yesNoGate?: YesNoGateConfig;
   revealFlow?: GiftRevealFlow;
+  openingQuote?: OpeningQuoteConfig;
+  digicamCover?: RetroDigicamCoverConfig;
+  ending?: GiftEndingConfig;
+  memoryUniverse?: MemoryUniverseConfig;
   teaserTitle: string;
   status: GiftStatus;
   createdAt: string;
@@ -423,10 +483,33 @@ export const LEGACY_OPENING_VARIANT_MAP: Record<string, OpeningVariant> = {
 };
 
 export const DEFAULT_YES_NO_GATE: YesNoGateConfig = {
-  enabled: false,
-  question: 'I made a little something for you… ready to see it?',
-  noReaction: "Nice try—you're definitely opening this!",
+  enabled: true,
+  question: 'I made something special for you… will you open it?',
+  noReaction: 'Wait—please say yes! I poured so much heart into this.',
+  mascot: 'bear',
+  customGifUrl: '',
 };
+
+export type OpeningGateStage = 'yesno' | 'locked' | 'opening';
+
+/**
+ * Strictly enforces the recipient opening order:
+ * 1. Cute Reactive Yes/No Popup FIRST (before lock)
+ * 2. Passcode Lock SECOND (only if enabled with a code)
+ * 3. Curtain-Part Intro & Keepsake Opening THIRD
+ */
+export function resolveInitialOpeningStage(options: {
+  hasPopup: boolean;
+  hasPasscode: boolean;
+}): OpeningGateStage {
+  if (options.hasPopup) return 'yesno';
+  if (options.hasPasscode) return 'locked';
+  return 'opening';
+}
+
+export function resolveStageAfterPopup(hasPasscode: boolean): 'locked' | 'opening' {
+  return hasPasscode ? 'locked' : 'opening';
+}
 
 export const GIFT_MOODS: MoodConfig[] = [
   {
@@ -683,6 +766,16 @@ export function createScratchCardChapter(
   };
 }
 
+export function createOpenWhenChapter(
+  overrides: Partial<OpenWhenChapterData> = {}
+): OpenWhenGiftChapter {
+  return {
+    id: generateId('ch-open-when'),
+    type: 'open_when',
+    data: createDefaultOpenWhenData(overrides),
+  };
+}
+
 export function createProjectFromScratch(): GiftProject {
   const now = new Date().toISOString();
   return {
@@ -694,15 +787,24 @@ export function createProjectFromScratch(): GiftProject {
     openingVariant: 'gift_box_3tap',
     keepsakeBox: { ...DEFAULT_KEEPSAKE_BOX_CONFIG },
     mood: 'sweet',
+    backgroundPreset: DEFAULT_GIFT_BACKGROUND,
     openingEffect: DEFAULT_OPENING_EFFECT,
+    curtainTheme: DEFAULT_FLOWER_CURTAIN_THEME,
     lock: {
       enabled: false,
       code: '',
       hint: '',
       length: 4,
+      style: 'classic',
+      placement: 'before_open',
+      photoUrl: '',
     },
     yesNoGate: { ...DEFAULT_YES_NO_GATE },
     revealFlow: { ...DEFAULT_REVEAL_FLOW },
+    openingQuote: { ...DEFAULT_OPENING_QUOTE },
+    digicamCover: { ...DEFAULT_DIGICAM_COVER },
+    ending: { ...DEFAULT_GIFT_ENDING },
+    memoryUniverse: createDefaultMemoryUniverseConfig(),
     teaserTitle: 'A keepsake box made just for you',
     status: 'draft',
     createdAt: now,
@@ -860,12 +962,16 @@ export function createProjectFromTemplate(templateId: TemplateId): GiftProject {
     openingMode: mode,
     openingVariant: variant,
     mood: preset?.mood ?? 'sweet',
+    backgroundPreset: normalizeGiftBackgroundPreset(undefined, preset?.mood),
     openingEffect: DEFAULT_OPENING_EFFECT,
+    curtainTheme: DEFAULT_FLOWER_CURTAIN_THEME,
     lock: {
       enabled: false,
       code: '',
       hint: '',
       length: 4,
+      style: 'classic',
+      photoUrl: '',
     },
     yesNoGate: { ...DEFAULT_YES_NO_GATE },
     revealFlow: { ...DEFAULT_REVEAL_FLOW },
@@ -1076,6 +1182,22 @@ export function updateScratchCardChapterInProject(
   };
 }
 
+export function updateOpenWhenChapterInProject(
+  project: GiftProject,
+  chapterId: string,
+  updater: (prev: OpenWhenChapterData) => OpenWhenChapterData
+): GiftProject {
+  return {
+    ...project,
+    updatedAt: new Date().toISOString(),
+    chapters: project.chapters.map((ch) =>
+      ch.id === chapterId && ch.type === 'open_when'
+        ? { ...ch, data: normalizeOpenWhenData(updater(normalizeOpenWhenData(ch.data))) }
+        : ch
+    ),
+  };
+}
+
 export function updateOpeningEffectInProject(
   project: GiftProject,
   openingEffect: OpeningEffectId
@@ -1084,6 +1206,28 @@ export function updateOpeningEffectInProject(
     ...project,
     updatedAt: new Date().toISOString(),
     openingEffect: normalizeOpeningEffect(openingEffect),
+  };
+}
+
+export function updateFlowerCurtainThemeInProject(
+  project: GiftProject,
+  curtainTheme: FlowerCurtainThemeId
+): GiftProject {
+  return {
+    ...project,
+    updatedAt: new Date().toISOString(),
+    curtainTheme: normalizeFlowerCurtainTheme(curtainTheme),
+  };
+}
+
+export function updateBackgroundPresetInProject(
+  project: GiftProject,
+  backgroundPreset: GiftBackgroundPresetId
+): GiftProject {
+  return {
+    ...project,
+    updatedAt: new Date().toISOString(),
+    backgroundPreset: normalizeGiftBackgroundPreset(backgroundPreset),
   };
 }
 
@@ -1147,6 +1291,66 @@ export function updateKeepsakeBoxInProject(
   };
 }
 
+export function updateOpeningQuoteInProject(
+  project: GiftProject,
+  patch: Partial<OpeningQuoteConfig>
+): GiftProject {
+  return {
+    ...project,
+    updatedAt: new Date().toISOString(),
+    openingQuote: normalizeOpeningQuoteConfig({
+      ...normalizeOpeningQuoteConfig(project.openingQuote),
+      ...patch,
+    }),
+  };
+}
+
+export function updateDigicamCoverInProject(
+  project: GiftProject,
+  patch: Partial<RetroDigicamCoverConfig>
+): GiftProject {
+  return {
+    ...project,
+    updatedAt: new Date().toISOString(),
+    digicamCover: normalizeDigicamCoverConfig({
+      ...normalizeDigicamCoverConfig(project.digicamCover),
+      ...patch,
+    }),
+  };
+}
+
+export function updateGiftEndingInProject(
+  project: GiftProject,
+  patch: Partial<GiftEndingConfig>
+): GiftProject {
+  return {
+    ...project,
+    updatedAt: new Date().toISOString(),
+    ending: normalizeGiftEndingConfig({
+      ...normalizeGiftEndingConfig(project.ending),
+      ...patch,
+    }),
+  };
+}
+
+export function updateMemoryUniverseInProject(
+  project: GiftProject,
+  updater:
+    | Partial<MemoryUniverseConfig>
+    | ((prev: MemoryUniverseConfig) => MemoryUniverseConfig)
+): GiftProject {
+  const current = normalizeMemoryUniverseConfig(project.memoryUniverse);
+  const next =
+    typeof updater === 'function'
+      ? updater(current)
+      : { ...current, ...updater };
+  return {
+    ...project,
+    updatedAt: new Date().toISOString(),
+    memoryUniverse: normalizeMemoryUniverseConfig(next),
+  };
+}
+
 export function normalizeGiftProject(raw: GiftProject): GiftProject {
   const validModes: OpeningMode[] = ['classic', 'interactive', 'cinematic'];
   const fallbackMode: OpeningMode = validModes.includes(raw.openingMode)
@@ -1157,15 +1361,27 @@ export function normalizeGiftProject(raw: GiftProject): GiftProject {
   const openingMode = getModeForVariant(openingVariant);
 
   const lockLength = resolvePasscodeLength(raw.lock);
+  const lockStyle: LockVisualStyle =
+    raw.lock?.style === 'heart_keypad' ? 'heart_keypad' : 'classic';
+  const lockPlacement: LockPlacement =
+    raw.lock?.placement === 'mid_gift' ? 'mid_gift' : 'before_open';
   const lock: GiftLock = {
     enabled: Boolean(raw.lock?.enabled),
     code: raw.lock?.code ?? '',
     hint: raw.lock?.hint ?? '',
     length: lockLength,
+    style: lockStyle,
+    placement: lockPlacement,
+    photoUrl: typeof raw.lock?.photoUrl === 'string' ? raw.lock.photoUrl : '',
   };
 
+  const mascot: PopupMascotKind =
+    raw.yesNoGate?.mascot === 'kitten' ? 'kitten' : 'bear';
   const yesNoGate: YesNoGateConfig = {
-    enabled: Boolean(raw.yesNoGate?.enabled),
+    enabled:
+      typeof raw.yesNoGate?.enabled === 'boolean'
+        ? raw.yesNoGate.enabled
+        : DEFAULT_YES_NO_GATE.enabled,
     question:
       typeof raw.yesNoGate?.question === 'string'
         ? raw.yesNoGate.question
@@ -1174,6 +1390,11 @@ export function normalizeGiftProject(raw: GiftProject): GiftProject {
       typeof raw.yesNoGate?.noReaction === 'string'
         ? raw.yesNoGate.noReaction
         : DEFAULT_YES_NO_GATE.noReaction,
+    mascot,
+    customGifUrl:
+      typeof raw.yesNoGate?.customGifUrl === 'string'
+        ? raw.yesNoGate.customGifUrl
+        : '',
   };
 
   const revealFlow = normalizeRevealFlow(raw.revealFlow);
@@ -1236,6 +1457,13 @@ export function normalizeGiftProject(raw: GiftProject): GiftProject {
             data: normalizeScratchCardData(ch.data),
           };
         }
+        if (ch.type === 'open_when') {
+          return {
+            id: ch.id,
+            type: 'open_when',
+            data: normalizeOpenWhenData(ch.data),
+          };
+        }
         return ch;
       })
     : [];
@@ -1245,10 +1473,19 @@ export function normalizeGiftProject(raw: GiftProject): GiftProject {
     openingMode,
     openingVariant,
     keepsakeBox: normalizeKeepsakeBoxConfig(raw.keepsakeBox),
+    backgroundPreset: normalizeGiftBackgroundPreset(
+      raw.backgroundPreset,
+      raw.mood
+    ),
     openingEffect: normalizeOpeningEffect(raw.openingEffect),
+    curtainTheme: normalizeFlowerCurtainTheme(raw.curtainTheme),
     lock,
     yesNoGate,
     revealFlow,
+    openingQuote: normalizeOpeningQuoteConfig(raw.openingQuote),
+    digicamCover: normalizeDigicamCoverConfig(raw.digicamCover),
+    ending: normalizeGiftEndingConfig(raw.ending),
+    memoryUniverse: normalizeMemoryUniverseConfig(raw.memoryUniverse),
     chapters: normalizedChapters,
   };
 }

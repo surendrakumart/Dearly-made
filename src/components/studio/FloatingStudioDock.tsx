@@ -8,6 +8,7 @@ import {
   Layers,
   Loader2,
   Mail,
+  MailOpen,
   Music2,
   Pencil,
   Plus,
@@ -107,6 +108,7 @@ const DOCK_META: Record<
   { label: string; icon: typeof Mail }
 > = {
   letter: { label: 'Letter', icon: Mail },
+  open_when: { label: 'Open When', icon: MailOpen },
   bouquet: { label: 'Bouquet', icon: Flower2 },
   polaroids: { label: 'Polaroids', icon: Camera },
   music: { label: 'Music', icon: Music2 },

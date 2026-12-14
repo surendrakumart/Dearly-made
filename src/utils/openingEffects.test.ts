@@ -2,38 +2,105 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BOTANICAL_EFFECT_ASSETS,
+  DEFAULT_FLOWER_CURTAIN_THEME,
   DEFAULT_OPENING_EFFECT,
+  FLOWER_CURTAIN_THEMES,
   OPENING_EFFECT_OPTIONS,
   generateBotanicalParticles,
+  generateButterflyCurtainSpecs,
   generateButterflyFlights,
+  generateFloralCurtainSpecs,
+  generateSparkleCurtainParticles,
   generateSparkleParticles,
+  normalizeFlowerCurtainTheme,
   normalizeOpeningEffect,
 } from './openingEffects';
 
-test('opening effect options expose Flowers, Sparkles, Butterflies, None without emojis', () => {
+test('opening effect options and 3 flower curtain themes expose zero Unicode emojis', () => {
   assert.deepEqual(
     OPENING_EFFECT_OPTIONS.map((o) => o.id),
     ['flowers', 'sparkles', 'butterflies', 'none']
   );
 
-  // Ensure zero Unicode emoji codepoints appear in labels or descriptions
+  assert.deepEqual(
+    FLOWER_CURTAIN_THEMES.map((t) => t.id),
+    ['lush_garden', 'velvet_crimson_gold', 'blush_white']
+  );
+
+  // Strictly zero Unicode emoji codepoints in labels or descriptions
   const emojiRegex = /\p{Extended_Pictographic}/u;
   for (const opt of OPENING_EFFECT_OPTIONS) {
     assert.equal(emojiRegex.test(opt.label), false);
     assert.equal(emojiRegex.test(opt.description), false);
   }
+  for (const theme of FLOWER_CURTAIN_THEMES) {
+    assert.equal(emojiRegex.test(theme.label), false);
+    assert.equal(emojiRegex.test(theme.description), false);
+    assert.ok(theme.assets.length >= 4);
+    for (const src of theme.assets) {
+      assert.ok(src.startsWith('/effects/') && src.endsWith('.png'));
+    }
+  }
 });
 
-test('normalizeOpeningEffect falls back to flowers for legacy or unknown values', () => {
+test('normalizeOpeningEffect and normalizeFlowerCurtainTheme fall back safely', () => {
   assert.equal(normalizeOpeningEffect(undefined), DEFAULT_OPENING_EFFECT);
   assert.equal(normalizeOpeningEffect('confetti'), DEFAULT_OPENING_EFFECT);
   assert.equal(normalizeOpeningEffect('sparkles'), 'sparkles');
   assert.equal(normalizeOpeningEffect('butterflies'), 'butterflies');
   assert.equal(normalizeOpeningEffect('none'), 'none');
+
+  assert.equal(
+    normalizeFlowerCurtainTheme(undefined),
+    DEFAULT_FLOWER_CURTAIN_THEME
+  );
+  assert.equal(
+    normalizeFlowerCurtainTheme('invalid'),
+    DEFAULT_FLOWER_CURTAIN_THEME
+  );
+  assert.equal(
+    normalizeFlowerCurtainTheme('velvet_crimson_gold'),
+    'velvet_crimson_gold'
+  );
+  assert.equal(normalizeFlowerCurtainTheme('blush_white'), 'blush_white');
+});
+
+test('generateFloralCurtainSpecs populates balanced left and right curtain halves for every theme', () => {
+  for (const theme of FLOWER_CURTAIN_THEMES) {
+    const specs = generateFloralCurtainSpecs(theme.id, 18);
+    assert.equal(specs.length, 36);
+    const leftCount = specs.filter((s) => s.side === 'left').length;
+    const rightCount = specs.filter((s) => s.side === 'right').length;
+    assert.equal(leftCount, 18);
+    assert.equal(rightCount, 18);
+    for (const spec of specs) {
+      assert.ok(theme.assets.includes(spec.assetSrc));
+      assert.ok(spec.sizePx >= 70);
+      if (spec.side === 'left') {
+        assert.ok(spec.partExtraXvw < 0);
+      } else {
+        assert.ok(spec.partExtraXvw > 0);
+      }
+    }
+  }
+});
+
+test('generateButterflyCurtainSpecs and generateSparkleCurtainParticles split cleanly left/right', () => {
+  const butterflies = generateButterflyCurtainSpecs(12);
+  assert.equal(butterflies.length, 24);
+  assert.equal(butterflies.filter((b) => b.side === 'left').length, 12);
+  assert.equal(butterflies.filter((b) => b.side === 'right').length, 12);
+  assert.ok(butterflies.filter((b) => b.side === 'left').every((b) => b.exitXPct < 0));
+  assert.ok(butterflies.filter((b) => b.side === 'right').every((b) => b.exitXPct > 100));
+
+  const sparkles = generateSparkleCurtainParticles(60);
+  assert.equal(sparkles.length, 60);
+  assert.equal(sparkles.filter((s) => s.side === 'left').length, 30);
+  assert.equal(sparkles.filter((s) => s.side === 'right').length, 30);
 });
 
 test('generateBotanicalParticles uses photorealistic /effects PNGs across depth layers', () => {
-  const petals = generateBotanicalParticles(20);
+  const petals = generateBotanicalParticles(20, 4201, 'velvet_crimson_gold');
   assert.equal(petals.length, 20);
 
   const depths = new Set(petals.map((p) => p.depth));

@@ -38,6 +38,8 @@ import {
   isDarkPhotoFrame,
 } from './PolaroidFrameParts';
 import { PolaroidLayoutSelector } from './PolaroidLayoutSelector';
+import { PhotoBoothFilmStrip } from './PhotoBoothFilmStrip';
+import { CutoutScrapbookTitle } from '../stationery/CutoutScrapbookTitle';
 
 interface PolaroidsStudioCanvasProps {
   data: PolaroidsChapterData;
@@ -443,6 +445,192 @@ export function PolaroidsStudioCanvas({
             <Camera className="h-4 w-4" aria-hidden="true" />
             <span>Upload Photos</span>
           </button>
+        </div>
+      ) : layoutStyle === 'scattered_wall' ? (
+        /* LAYOUT: SCATTERED POLAROID WALL + OPTIONAL CUTOUT SCRAPBOOK TITLE */
+        <div
+          data-testid="polaroids-scattered-wall-layout"
+          className="flex w-full flex-col items-center gap-5"
+        >
+          <div className="flex w-full max-w-2xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D8C39E] bg-[#FAF7F0] px-4 py-3 shadow-2xs">
+            <div className="flex-1 min-w-[200px]">
+              <label
+                htmlFor="scrapbook-headline-input"
+                className="block text-[11px] font-semibold text-[#2C2627]"
+              >
+                Cutout Scrapbook Title
+              </label>
+              <input
+                id="scrapbook-headline-input"
+                type="text"
+                maxLength={44}
+                value={data.scrapbookHeadline ?? ''}
+                onChange={(e) =>
+                  onUpdatePolaroids((prev) => ({
+                    ...prev,
+                    scrapbookHeadline: e.target.value,
+                    cutoutHeadlineEnabled: true,
+                  }))
+                }
+                placeholder="e.g. OUR FAVORITE DAYS"
+                className="mt-1 w-full rounded-xl border border-[#D8C39E] bg-white px-3 py-1.5 text-xs text-[#2C2627] focus:border-[#2C3B31] focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(data.cutoutHeadlineEnabled)}
+              onClick={() =>
+                onUpdatePolaroids((prev) => ({
+                  ...prev,
+                  cutoutHeadlineEnabled: !prev.cutoutHeadlineEnabled,
+                  scrapbookHeadline:
+                    prev.scrapbookHeadline?.trim() || 'OUR MEMORIES',
+                }))
+              }
+              className={`min-h-[34px] rounded-full border px-3.5 text-xs font-semibold transition-colors ${
+                data.cutoutHeadlineEnabled
+                  ? 'border-[#2C3B31] bg-[#2C3B31] text-[#FAF7F0]'
+                  : 'border-[#D8C39E] bg-white text-[#5C534E]'
+              }`}
+            >
+              {data.cutoutHeadlineEnabled ? 'Cutout Title On' : 'Show Cutout Title'}
+            </button>
+          </div>
+
+          {data.cutoutHeadlineEnabled && (data.scrapbookHeadline || '').trim() && (
+            <CutoutScrapbookTitle title={data.scrapbookHeadline || ''} size="md" />
+          )}
+
+          <div className="relative flex w-full flex-wrap items-center justify-center px-3 py-4">
+            {data.photos.map((photo, index) => {
+              const isSelected = activePhoto?.id === photo.id;
+              const isAdjusting = adjustingPhotoId === photo.id;
+              const scatterAngles = [-7.5, 6.2, -4.8, 8.1, -6.4, 5.1, -8.2, 4.4];
+              const scatterOffsets = [0, 18, -10, 22, -6, 14, -12, 10];
+              const angle = scatterAngles[index % scatterAngles.length];
+              const yOffset = scatterOffsets[index % scatterOffsets.length];
+
+              return (
+                <div
+                  key={photo.id}
+                  style={{
+                    marginTop: isAdjusting ? 0 : yOffset,
+                  }}
+                  className="relative -mx-2 my-2 flex w-full max-w-[248px] flex-col items-center sm:-mx-4"
+                >
+                  <article
+                    data-testid={`studio-polaroid-${index}`}
+                    onClick={() => setSelectedPhotoId(photo.id)}
+                    style={{
+                      transform: isAdjusting ? 'rotate(0deg)' : `rotate(${angle}deg)`,
+                    }}
+                    className={`relative w-full cursor-pointer transition-all duration-200 ${
+                      isAdjusting
+                        ? 'z-40'
+                        : isSelected
+                          ? 'z-30 shadow-xl'
+                          : 'z-10 hover:z-30 hover:rotate-0 hover:scale-[1.03]'
+                    }`}
+                  >
+                    <PhotoStyledFrameSurface
+                      frameStyle={photo.frameStyle}
+                      index={index}
+                      selected={isSelected}
+                      topDecoration={
+                        <span
+                          aria-hidden="true"
+                          className={`washi-strip pointer-events-none absolute -top-2.5 left-1/2 z-30 h-5 w-16 -translate-x-1/2 ${
+                            index % 2 === 0 ? '-rotate-6' : 'rotate-6'
+                          } ${WASHI_CLASS[photo.washiTone]}`}
+                        />
+                      }
+                      imageSlot={
+                        <div className="relative">
+                          {renderAdjustButton(photo, index)}
+                          <CroppedPhotoViewport
+                            src={photo.imageUrl}
+                            alt={photo.caption || `Polaroid memory ${index + 1}`}
+                            crop={photo.crop}
+                            adjusting={isAdjusting}
+                            onChangeCrop={(next) => handleUpdateCrop(photo.id, next)}
+                            testId={`studio-photo-viewport-${index}`}
+                          />
+                        </div>
+                      }
+                      captionSlot={renderEditableCaption(photo, index)}
+                    />
+                  </article>
+
+                  {renderAdjustToolbar(photo)}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : layoutStyle === 'photo_booth_strip' ? (
+        /* LAYOUT 4: ANIMATED PHOTO-BOOTH FILM STRIP DISPENSER */
+        <div
+          data-testid="polaroids-film-strip-layout"
+          className="flex w-full flex-col items-center gap-4"
+        >
+          <div className="grid w-full max-w-xl gap-2.5 rounded-2xl border border-[#D8C39E] bg-[#FAF7F0] p-3.5 shadow-2xs sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="film-strip-caption-input"
+                className="block text-[11px] font-semibold text-ink"
+              >
+                Film Strip Bottom Caption
+              </label>
+              <input
+                id="film-strip-caption-input"
+                data-testid="film-strip-caption-input"
+                type="text"
+                maxLength={64}
+                value={data.stripCaption ?? ''}
+                onChange={(e) =>
+                  onUpdatePolaroids((prev) => ({
+                    ...prev,
+                    stripCaption: e.target.value,
+                  }))
+                }
+                placeholder="Captured moments, kept forever"
+                className="mt-1 w-full rounded-xl border border-[#D8C39E] bg-white px-3 py-1.5 text-xs text-ink focus:border-[#233529] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="film-strip-date-input"
+                className="block text-[11px] font-semibold text-ink"
+              >
+                Date Stamp
+              </label>
+              <input
+                id="film-strip-date-input"
+                data-testid="film-strip-date-input"
+                type="text"
+                maxLength={32}
+                value={data.stripDate ?? ''}
+                onChange={(e) =>
+                  onUpdatePolaroids((prev) => ({
+                    ...prev,
+                    stripDate: e.target.value,
+                  }))
+                }
+                placeholder="e.g. OCT 14, 2026"
+                className="mt-1 w-full rounded-xl border border-[#D8C39E] bg-white px-3 py-1.5 text-xs text-ink focus:border-[#233529] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <PhotoBoothFilmStrip
+            photos={data.photos}
+            stripCaption={data.stripCaption}
+            stripDate={data.stripDate}
+            interactiveMode="studio"
+            onSelectPhoto={(photo) => setSelectedPhotoId(photo.id)}
+          />
         </div>
       ) : layoutStyle === 'clothesline' ? (
         /* LAYOUT 2: FAIRY-LIGHT CLOTHESLINE STRING */

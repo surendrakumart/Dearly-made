@@ -203,6 +203,26 @@ function PickerWatercolorIcon({ id }: { id: StudioItemId }) {
           <rect x="26" y="26" width="2.5" height="2" rx="0.5" transform="rotate(-18 26 26)" fill="#FFF8E8" />
         </svg>
       );
+
+    case 'open_when':
+      return (
+        <svg viewBox="0 0 88 72" fill="none" aria-hidden="true" className="h-14 w-16 sm:h-16 sm:w-20">
+          <ellipse cx="44" cy="40" rx="34" ry="21" fill="#F5ECD9" fillOpacity="0.9" />
+          <g transform="rotate(-10 34 40)">
+            <rect x="13" y="18" width="46" height="31" rx="4" fill="#EFE4CE" stroke="#C4AA83" strokeWidth="1.2" />
+            <path d="M14 20L36 35L58 20" stroke="#C4AA83" strokeWidth="1.1" />
+          </g>
+          <g transform="rotate(9 54 40)">
+            <rect x="29" y="18" width="46" height="31" rx="4" fill="#F7EFE0" stroke="#C4AA83" strokeWidth="1.2" />
+            <path d="M30 20L52 35L74 20" stroke="#C4AA83" strokeWidth="1.1" />
+          </g>
+          <rect x="20" y="23" width="48" height="33" rx="4.5" fill="#FFFDF8" stroke="#B99C72" strokeWidth="1.4" />
+          <path d="M21 25L44 41L67 25" fill="#FAF2E2" stroke="#B99C72" strokeWidth="1.2" />
+          <line x1="20" y1="39" x2="68" y2="39" stroke="#A63A50" strokeWidth="2.2" strokeOpacity="0.82" />
+          <circle cx="44" cy="39" r="6" fill="#A63A50" />
+          <circle cx="44" cy="39" r="2.2" fill="#F5DFA8" />
+        </svg>
+      );
   }
 }
 

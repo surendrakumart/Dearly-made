@@ -36,6 +36,44 @@ function LayoutMiniIcon({ id }: { id: PolaroidLayoutStyle }) {
       </svg>
     );
   }
+  if (id === 'photo_booth_strip') {
+    return (
+      <svg viewBox="0 0 28 20" fill="none" className="h-4 w-5 shrink-0" aria-hidden="true">
+        <rect x="9" y="1.5" width="10" height="17" rx="1.2" stroke="currentColor" strokeWidth="1.3" />
+        <rect x="11.2" y="3.5" width="5.6" height="3.2" fill="currentColor" opacity="0.65" />
+        <rect x="11.2" y="8.2" width="5.6" height="3.2" fill="currentColor" opacity="0.65" />
+        <rect x="11.2" y="12.9" width="5.6" height="3.2" fill="currentColor" opacity="0.65" />
+      </svg>
+    );
+  }
+  if (id === 'scattered_wall') {
+    return (
+      <svg viewBox="0 0 28 20" fill="none" className="h-4 w-5 shrink-0" aria-hidden="true">
+        <rect
+          x="3.5"
+          y="4"
+          width="11"
+          height="12"
+          rx="1.2"
+          transform="rotate(-11 9 10)"
+          stroke="currentColor"
+          strokeWidth="1.2"
+        />
+        <rect
+          x="13"
+          y="3.5"
+          width="11"
+          height="12"
+          rx="1.2"
+          transform="rotate(9 18.5 9.5)"
+          fill="#FAF7F0"
+          stroke="currentColor"
+          strokeWidth="1.2"
+        />
+        <rect x="15.5" y="1.8" width="6" height="2" rx="0.5" fill="#C99B53" />
+      </svg>
+    );
+  }
   return (
     <svg viewBox="0 0 28 20" fill="none" className="h-4 w-5 shrink-0" aria-hidden="true">
       <rect
@@ -67,7 +105,7 @@ export function PolaroidLayoutSelector({
       aria-label="Photo display layout"
       className={
         variant === 'popover'
-          ? 'grid grid-cols-3 gap-1.5'
+          ? 'grid grid-cols-2 gap-1.5'
           : 'inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory/92 p-1 shadow-xs'
       }
     >

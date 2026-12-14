@@ -134,6 +134,28 @@ export function extractProjectPhotos(project: GiftProject): ProjectPhotoChoice[]
           label: 'Locket Photo',
         });
       }
+    } else if (chapter.type === 'open_when') {
+      chapter.data.envelopes.forEach((env, idx) => {
+        const url = env.photoUrl?.trim();
+        if (!url || seen.has(url)) return;
+        seen.add(url);
+        photos.push({
+          id: `${env.id}-photo-${idx}`,
+          url,
+          label: env.label?.trim() || `Envelope ${idx + 1}`,
+        });
+      });
+    } else if (chapter.type === 'bouquet' && Array.isArray(chapter.data.photoPetals)) {
+      chapter.data.photoPetals.forEach((petalUrl, idx) => {
+        const url = typeof petalUrl === 'string' ? petalUrl.trim() : '';
+        if (!url || seen.has(url)) return;
+        seen.add(url);
+        photos.push({
+          id: `${chapter.id}-petal-${idx + 1}`,
+          url,
+          label: `Flower Photo ${idx + 1}`,
+        });
+      });
     }
   }
 

@@ -83,6 +83,41 @@ describe('AudioCoordinator — strict single-audio mutual exclusion', () => {
     unreg1();
     assert.equal(coord.getRegisteredSpotifyCount(), 1);
   });
+
+  it('enforces strict single-audio lock between YouTube, Spotify, and Ambient BGM', () => {
+    const coord = createAudioCoordinator();
+    let bgmPaused = 0;
+    let spotifyPaused = 0;
+    let yt1Paused = 0;
+    let yt2Paused = 0;
+
+    coord.registerBgm({ pause: () => (bgmPaused += 1) });
+    coord.registerSpotify('sp-1', { pause: () => (spotifyPaused += 1) });
+    coord.registerYouTube('yt-1', { pause: () => (yt1Paused += 1) });
+    coord.registerYouTube('yt-2', { pause: () => (yt2Paused += 1) });
+
+    // Playing YouTube #1 immediately pauses BGM, Spotify, and YouTube #2
+    coord.notifyYouTubePlaying('yt-1');
+    assert.equal(bgmPaused, 1);
+    assert.equal(spotifyPaused, 1);
+    assert.equal(yt1Paused, 0);
+    assert.equal(yt2Paused, 1);
+    assert.equal(coord.getActiveYouTubeId(), 'yt-1');
+
+    // Playing Spotify immediately pauses YouTube #1 & BGM
+    coord.notifySpotifyPlaying('sp-1');
+    assert.equal(yt1Paused, 1);
+    assert.equal(bgmPaused, 2);
+    assert.equal(coord.getActiveYouTubeId(), null);
+    assert.equal(coord.getActiveSpotifyId(), 'sp-1');
+
+    // Restarting BGM pauses both Spotify and YouTube
+    coord.notifyYouTubePlaying('yt-2');
+    coord.notifyBgmStarted();
+    assert.equal(coord.getActiveYouTubeId(), null);
+    assert.equal(coord.getActiveSpotifyId(), null);
+    assert.equal(yt2Paused, 3);
+  });
 });
 
 describe('Ambient BGM library & backward-compatible music normalization', () => {

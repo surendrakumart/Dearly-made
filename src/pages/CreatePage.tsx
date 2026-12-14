@@ -14,12 +14,16 @@ import {
   updateLetterChapterInProject,
   updateLoveNotesChapterInProject,
   updateMusicChapterInProject,
+  updateOpenWhenChapterInProject,
+  updateOpeningQuoteInProject,
   updatePolaroidsChapterInProject,
   updateScratchCardChapterInProject,
   type GiftProject,
   type LetterChapterData,
+  type OpeningQuoteConfig,
   type ScratchCardChapterData,
 } from '../utils/giftProject';
+import type { OpenWhenChapterData } from '../utils/openWhen';
 import type { BouquetChapterData } from '../utils/bouquet';
 import type {
   FinaleChapterData,
@@ -57,6 +61,7 @@ import { DrawingStudioCanvas } from '../components/drawing/DrawingStudioCanvas';
 import { BalloonsStudioCanvas } from '../components/balloons/BalloonsStudioCanvas';
 import { LoveNotesStudioCanvas } from '../components/loveNotes/LoveNotesStudioCanvas';
 import { ScratchCardStudioCanvas } from '../components/scratch/ScratchCardStudioCanvas';
+import { OpenWhenStudioCanvas } from '../components/openWhen/OpenWhenStudioCanvas';
 import { FinaleStage } from '../components/finale/FinaleStage';
 import {
   FloatingStudioDock,
@@ -246,8 +251,9 @@ export function CreatePage() {
     if (tabId !== 'bouquet') {
       setSelectedStemUid(null);
     }
-    // Doodles, Balloons, Little Notes, and Scratch Card edit directly on canvas without a floating popover
+    // Open When, Doodles, Balloons, Little Notes, and Scratch Card edit directly on canvas without a floating popover
     if (
+      tabId === 'open_when' ||
       tabId === 'drawing' ||
       tabId === 'balloons' ||
       tabId === 'love_notes' ||
@@ -274,6 +280,7 @@ export function CreatePage() {
   };
 
   const letterChapter = project.chapters.find((ch) => ch.type === 'letter') ?? null;
+  const openWhenChapter = project.chapters.find((ch) => ch.type === 'open_when') ?? null;
   const bouquetChapter = project.chapters.find((ch) => ch.type === 'bouquet') ?? null;
   const polaroidsChapter = project.chapters.find((ch) => ch.type === 'polaroids') ?? null;
   const musicChapter = project.chapters.find((ch) => ch.type === 'spotify_songs') ?? null;
@@ -287,6 +294,15 @@ export function CreatePage() {
   const handleUpdateLetter = (patch: Partial<LetterChapterData>) => {
     if (!letterChapter) return;
     setProject((prev) => updateLetterChapterInProject(prev, letterChapter.id, patch));
+  };
+
+  const handleUpdateOpenWhen = (
+    updater: (prev: OpenWhenChapterData) => OpenWhenChapterData
+  ) => {
+    if (!openWhenChapter) return;
+    setProject((prev) =>
+      updateOpenWhenChapterInProject(prev, openWhenChapter.id, updater)
+    );
   };
 
   const handleUpdateBouquet = (
@@ -524,6 +540,15 @@ export function CreatePage() {
             typewriterReplaySeed={typewriterReplaySeed}
             onChange={handleUpdateLetter}
             onReplayTypewriter={() => setTypewriterReplaySeed((s) => s + 1)}
+            openingQuote={project.openingQuote}
+            onChangeOpeningQuote={(patch: Partial<OpeningQuoteConfig>) =>
+              setProject((prev) => updateOpeningQuoteInProject(prev, patch))
+            }
+          />
+        ) : activeCanvasTab === 'open_when' && openWhenChapter ? (
+          <OpenWhenStudioCanvas
+            data={openWhenChapter.data}
+            onChange={handleUpdateOpenWhen}
           />
         ) : activeCanvasTab === 'bouquet' && bouquetChapter ? (
           <BouquetStudioCanvas

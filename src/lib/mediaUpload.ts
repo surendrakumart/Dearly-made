@@ -400,10 +400,14 @@ export async function prepareLocalImageMedia(
     throw new Error('Please choose a valid image file.');
   }
 
-  const compressed = await compressImageToWebP(file);
-  const sizeKb = Math.max(1, Math.round(compressed.size / 1024));
-  const mimeType = compressed.type || file.type || 'image/webp';
-  const dataUrl = await blobToDataUrl(compressed);
+  const isAnimatedGif =
+    file.type === 'image/gif' || fileName.toLowerCase().endsWith('.gif');
+  const prepared = isAnimatedGif ? file : await compressImageToWebP(file);
+  const sizeKb = Math.max(1, Math.round(prepared.size / 1024));
+  const mimeType = isAnimatedGif
+    ? 'image/gif'
+    : prepared.type || file.type || 'image/webp';
+  const dataUrl = await blobToDataUrl(prepared);
 
   return {
     url: dataUrl,
@@ -558,7 +562,14 @@ export async function uploadDataUrlImage(
   const blob = dataUrlToBlob(dataUrl);
   const sizeKb = Math.max(1, Math.round(blob.size / 1024));
   const mimeType = blob.type || 'image/png';
-  const ext = mimeType === 'image/webp' ? 'webp' : 'png';
+  const ext =
+    mimeType === 'image/gif'
+      ? 'gif'
+      : mimeType === 'image/webp'
+        ? 'webp'
+        : mimeType === 'image/jpeg'
+          ? 'jpg'
+          : 'png';
   const cleanName = fileName.replace(/\.[^.]+$/, '') + `.${ext}`;
 
   const config =

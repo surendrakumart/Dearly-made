@@ -23,9 +23,13 @@ import {
   moveChapterInProject,
   normalizeGiftProject,
   removeChapterFromProject,
+  resolveInitialOpeningStage,
+  resolveStageAfterPopup,
   sanitizePasscodeInput,
   saveDraftToStorage,
   setActiveDraftFromStorage,
+  updateBackgroundPresetInProject,
+  updateFlowerCurtainThemeInProject,
   updateLetterChapterInProject,
   updateYesNoGateInProject,
   type GiftProject,
@@ -132,20 +136,58 @@ test('mood configs expose 4 distinct moods, particle types, and speeds', () => {
   assert.ok(getMoodConfig('playful').speedMultiplier < getMoodConfig('dramatic').speedMultiplier);
 });
 
-test('supports playful Yes/No gate defaults and updates cleanly', () => {
+test('supports cute reactive Yes/No popup first before Lock, plus background & curtain presets', () => {
   let project = createProjectFromScratch();
-  assert.equal(project.yesNoGate?.enabled, false);
+  assert.equal(project.yesNoGate?.enabled, true);
+  assert.equal(project.yesNoGate?.mascot, 'bear');
+  assert.equal(project.backgroundPreset, 'classic_botanical_sage');
+  assert.equal(project.curtainTheme, 'lush_garden');
   assert.ok((project.yesNoGate?.question ?? '').length > 0);
+
+  // Strict opening order: Popup FIRST -> Lock SECOND -> Opening THIRD
+  assert.equal(
+    resolveInitialOpeningStage({ hasPopup: true, hasPasscode: true }),
+    'yesno'
+  );
+  assert.equal(resolveStageAfterPopup(true), 'locked');
+  assert.equal(resolveStageAfterPopup(false), 'opening');
+  assert.equal(
+    resolveInitialOpeningStage({ hasPopup: false, hasPasscode: true }),
+    'locked'
+  );
+  assert.equal(
+    resolveInitialOpeningStage({ hasPopup: false, hasPasscode: false }),
+    'opening'
+  );
 
   project = updateYesNoGateInProject(project, {
     enabled: true,
     question: 'Ready for a small surprise?',
     noReaction: 'Try again, friend!',
+    mascot: 'kitten',
   });
+  project = updateBackgroundPresetInProject(project, 'velvet_crimson');
+  project = updateFlowerCurtainThemeInProject(project, 'velvet_crimson_gold');
+  project = {
+    ...project,
+    lock: {
+      ...project.lock,
+      enabled: true,
+      code: '0412',
+      style: 'heart_keypad',
+      photoUrl: 'https://example.com/photo.jpg',
+    },
+  };
+
   const normalized = normalizeGiftProject(project);
   assert.equal(normalized.yesNoGate?.enabled, true);
   assert.equal(normalized.yesNoGate?.question, 'Ready for a small surprise?');
   assert.equal(normalized.yesNoGate?.noReaction, 'Try again, friend!');
+  assert.equal(normalized.yesNoGate?.mascot, 'kitten');
+  assert.equal(normalized.backgroundPreset, 'velvet_crimson');
+  assert.equal(normalized.curtainTheme, 'velvet_crimson_gold');
+  assert.equal(normalized.lock.style, 'heart_keypad');
+  assert.equal(normalized.lock.photoUrl, 'https://example.com/photo.jpg');
 });
 
 test('template pre-fills chapters, new tactile openingVariant, and styling accurately', () => {

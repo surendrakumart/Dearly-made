@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
+  DEFAULT_FLOWER_CURTAIN_THEME,
   generateBotanicalParticles,
   generateButterflyFlights,
   generateSparkleParticles,
+  normalizeFlowerCurtainTheme,
   normalizeOpeningEffect,
   type ButterflySpecies,
+  type FlowerCurtainThemeId,
   type OpeningEffectId,
   type SparkleParticleState,
 } from '../../utils/openingEffects';
 
 interface OpeningCelebrationOverlayProps {
   effect?: OpeningEffectId;
+  curtainTheme?: FlowerCurtainThemeId;
   active: boolean;
   darkMood?: boolean;
   density?: 'full' | 'preview';
@@ -22,17 +26,24 @@ interface OpeningCelebrationOverlayProps {
  * ============================================================================ */
 
 function BotanicalFallLayer({
+  curtainTheme,
   darkMood,
   density,
   reducedMotion,
 }: {
+  curtainTheme: FlowerCurtainThemeId;
   darkMood: boolean;
   density: 'full' | 'preview';
   reducedMotion: boolean;
 }) {
   const petals = useMemo(
-    () => generateBotanicalParticles(density === 'preview' ? 12 : 22, 4201),
-    [density]
+    () =>
+      generateBotanicalParticles(
+        density === 'preview' ? 12 : 22,
+        4201,
+        curtainTheme
+      ),
+    [curtainTheme, density]
   );
 
   if (reducedMotion) {
@@ -409,7 +420,7 @@ function OpticalSparklesCanvas({
  * 3. REALISTIC 3D-WINGED FLUTTERING BOTANICAL BUTTERFLIES
  * ============================================================================ */
 
-function ButterflyWingHalf({
+export function ButterflyWingHalf({
   species,
   uid,
   side,
@@ -766,12 +777,14 @@ function BotanicalButterfliesLayer({
 
 export function OpeningCelebrationOverlay({
   effect,
+  curtainTheme = DEFAULT_FLOWER_CURTAIN_THEME,
   active,
   darkMood = false,
   density = 'full',
 }: OpeningCelebrationOverlayProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const normalized = normalizeOpeningEffect(effect);
+  const normalizedTheme = normalizeFlowerCurtainTheme(curtainTheme);
 
   if (!active || normalized === 'none') {
     return null;
@@ -781,11 +794,13 @@ export function OpeningCelebrationOverlay({
     <div
       data-testid="opening-celebration-overlay"
       data-opening-effect={normalized}
+      data-curtain-theme={normalizedTheme}
       className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
       aria-hidden="true"
     >
       {normalized === 'flowers' && (
         <BotanicalFallLayer
+          curtainTheme={normalizedTheme}
           darkMood={darkMood}
           density={density}
           reducedMotion={prefersReducedMotion}

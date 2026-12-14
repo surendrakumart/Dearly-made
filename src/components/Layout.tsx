@@ -22,7 +22,8 @@ export function Layout() {
     pathname.startsWith('/gift/') ||
     pathname === '/preview' ||
     pathname.startsWith('/preview/');
-  const hideNavbar = pathname === '/create' || pathname === '/login';
+  const hideNavbar =
+    pathname === '/create' || pathname === '/login' || isGiftOrPreview;
   const hideFooter = hideNavbar || isGiftOrPreview;
 
   return (

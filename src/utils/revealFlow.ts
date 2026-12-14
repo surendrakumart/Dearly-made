@@ -3,7 +3,9 @@ import type { ChapterType, GiftChapter } from './giftProject';
 export type RevealPacing =
   | 'keepsake_stack'
   | 'gift_box_hub'
-  | 'scroll_story';
+  | 'scroll_story'
+  | 'story_chapters'
+  | 'memory_universe';
 
 export type RevealTransition = 'fade_rise' | 'paper_unfold' | 'petal_drift';
 
@@ -46,15 +48,27 @@ export const REVEAL_PACING_OPTIONS: RevealPacingOption[] = [
   },
   {
     id: 'gift_box_hub',
-    label: 'Wrapped Keepsake Table',
+    label: 'Gift-Box Hub ("Made Just For You")',
     description:
-      'Wrapped mini parcels with handwritten tags let your recipient open each piece in any order.',
+      'Illustrated heirloom gift tiles let your recipient unwrap each chapter in any order they choose.',
   },
   {
     id: 'scroll_story',
-    label: 'Craft Table Scroll',
+    label: 'Classic Scroll',
     description:
-      'Pieces appear smoothly one below another as your recipient scrolls down the craft table.',
+      'Pieces appear smoothly one below another as your recipient scrolls down the keepsake.',
+  },
+  {
+    id: 'story_chapters',
+    label: 'Story Chapters (Next >> / ← Back)',
+    description:
+      'Steps your recipient through calm, focused screens—Cover, Memories, Letters, Surprises, and Ending.',
+  },
+  {
+    id: 'memory_universe',
+    label: 'Memory Universe (3D Star Galaxy)',
+    description:
+      'Constellation press-and-hold unlock, 3D particle heart, and an interactive orbiting star galaxy of photos & milestones.',
   },
 ];
 
@@ -80,6 +94,8 @@ const VALID_PACINGS: RevealPacing[] = [
   'keepsake_stack',
   'gift_box_hub',
   'scroll_story',
+  'story_chapters',
+  'memory_universe',
 ];
 
 const LEGACY_PACING_MAP: Record<string, RevealPacing> = {
@@ -128,6 +144,14 @@ export function getChapterFlowMeta(chapter: Pick<GiftChapter, 'type'>): ChapterF
         shortLabel: 'Letter',
         parcelTag: 'Read Me',
         emoji: '💌',
+      };
+    case 'open_when':
+      return {
+        type: 'open_when',
+        label: 'Open When… Envelopes',
+        shortLabel: 'Open When',
+        parcelTag: 'Open When',
+        emoji: '✉',
       };
     case 'bouquet':
       return {

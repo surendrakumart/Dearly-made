@@ -18,6 +18,8 @@ import {
   WoodenClothespin,
   isDarkPhotoFrame,
 } from './PolaroidFrameParts';
+import { PhotoBoothFilmStrip } from './PhotoBoothFilmStrip';
+import { CutoutScrapbookTitle } from '../stationery/CutoutScrapbookTitle';
 
 interface RecipientPolaroidsChapterProps {
   data: PolaroidsChapterData;
@@ -100,6 +102,88 @@ export function RecipientPolaroidsChapter({
       </div>
 
       {/* Photo Layouts */}
+      {data.photos.length > 0 && layoutStyle === 'scattered_wall' && (
+        <div data-testid="recipient-polaroids-scattered-wall" className="py-2">
+          {data.cutoutHeadlineEnabled && (data.scrapbookHeadline || '').trim() && (
+            <div className="mb-6">
+              <CutoutScrapbookTitle title={data.scrapbookHeadline || ''} size="md" />
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-center px-2 py-3">
+            {data.photos.map((photo, idx) => {
+              const scatterAngles = [-7.5, 6.2, -4.8, 8.1, -6.4, 5.1, -8.2, 4.4];
+              const scatterOffsets = [0, 16, -8, 20, -6, 12, -10, 8];
+              const angle = scatterAngles[idx % scatterAngles.length];
+              const yOffset = scatterOffsets[idx % scatterOffsets.length];
+
+              return (
+                <motion.button
+                  key={photo.id}
+                  type="button"
+                  data-testid={`recipient-polaroid-${idx}`}
+                  onClick={() => setEnlargedState({ photo, index: idx })}
+                  aria-label={`Enlarge photo: ${photo.caption.trim() || `Memory ${idx + 1}`}`}
+                  style={{ marginTop: yOffset }}
+                  initial={
+                    prefersReducedMotion
+                      ? { opacity: 1 }
+                      : { opacity: 0, y: 18, rotate: angle * 1.2 }
+                  }
+                  whileInView={{ opacity: 1, y: 0, rotate: angle }}
+                  viewport={{ once: true, amount: 0.15 }}
+                  whileHover={
+                    prefersReducedMotion
+                      ? undefined
+                      : { scale: 1.05, rotate: 0, zIndex: 30 }
+                  }
+                  transition={{
+                    duration: prefersReducedMotion ? 0 : 0.42,
+                    delay: prefersReducedMotion ? 0 : Math.min(idx * 0.07, 0.35),
+                    ease: [0.16, 1, 0.3, 1],
+                  }}
+                  className="relative -mx-2 my-2 w-full max-w-[242px] text-center shadow-[0_14px_28px_-14px_rgba(44,38,39,0.34)] hover:z-30 focus-visible:outline-2 focus-visible:outline-teal sm:-mx-4"
+                >
+                  <PhotoStyledFrameSurface
+                    frameStyle={photo.frameStyle}
+                    index={idx}
+                    topDecoration={
+                      <span
+                        aria-hidden="true"
+                        className={`washi-strip pointer-events-none absolute -top-2.5 left-1/2 z-30 h-5 w-16 -translate-x-1/2 ${
+                          idx % 2 === 0 ? '-rotate-6' : 'rotate-6'
+                        } ${WASHI_CLASS[photo.washiTone]}`}
+                      />
+                    }
+                    imageSlot={
+                      <CroppedPhotoViewport
+                        src={photo.imageUrl}
+                        alt={photo.caption || `Memory ${idx + 1}`}
+                        crop={photo.crop}
+                        testId={`recipient-photo-viewport-${idx}`}
+                      />
+                    }
+                    captionSlot={renderCaptionBlock(photo)}
+                  />
+                </motion.button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {data.photos.length > 0 && layoutStyle === 'photo_booth_strip' && (
+        <div data-testid="recipient-polaroids-film-strip" className="py-2">
+          <PhotoBoothFilmStrip
+            photos={data.photos}
+            stripCaption={data.stripCaption}
+            stripDate={data.stripDate}
+            interactiveMode="recipient"
+            onSelectPhoto={(photo, idx) => setEnlargedState({ photo, index: idx })}
+          />
+        </div>
+      )}
+
       {data.photos.length > 0 && layoutStyle === 'clothesline' && (
         <div
           data-testid="recipient-polaroids-clothesline"

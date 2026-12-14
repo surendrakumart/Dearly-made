@@ -6,8 +6,10 @@ import {
   loadGiftByIdFromStorage,
   normalizeGiftProject,
   saveDraftToStorage,
+  updateBouquetChapterInProject,
   updateDrawingChapterInProject,
   updateMusicChapterInProject,
+  updateOpenWhenChapterInProject,
   updatePolaroidsChapterInProject,
   type GiftChapter,
   type GiftProject,
@@ -368,6 +370,138 @@ export async function syncLocalMediaToCloudinary(
       } catch {
         // Keep local audio URL cleanly
       }
+    }
+
+    if (chapter.type === 'open_when') {
+      for (const envelope of chapter.data.envelopes) {
+        if (!isBase64DataUrl(envelope.photoUrl)) continue;
+        try {
+          const res = await uploadDataUrlImage(
+            envelope.photoUrl,
+            `dearly-open-when-${envelope.id}.webp`
+          );
+          if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+            updated = updateOpenWhenChapterInProject(updated, chapter.id, (prev) => ({
+              ...prev,
+              envelopes: prev.envelopes.map((env) =>
+                env.id === envelope.id ? { ...env, photoUrl: res.url } : env
+              ),
+            }));
+          }
+        } catch {
+          // Keep local envelope photo URL cleanly
+        }
+      }
+    }
+
+    if (chapter.type === 'bouquet' && Array.isArray(chapter.data.photoPetals)) {
+      const nextPetals = [...chapter.data.photoPetals];
+      let changed = false;
+      for (let i = 0; i < nextPetals.length; i += 1) {
+        if (!isBase64DataUrl(nextPetals[i])) continue;
+        try {
+          const res = await uploadDataUrlImage(
+            nextPetals[i],
+            `dearly-photo-petal-${chapter.id}-${i}.webp`
+          );
+          if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+            nextPetals[i] = res.url;
+            changed = true;
+          }
+        } catch {
+          // Keep local petal photo cleanly
+        }
+      }
+      if (changed) {
+        updated = updateBouquetChapterInProject(updated, chapter.id, (prev) => ({
+          ...prev,
+          photoPetals: nextPetals,
+        }));
+      }
+    }
+  }
+
+  // Upload optional custom opening popup GIF when publishing
+  if (isBase64DataUrl(updated.yesNoGate?.customGifUrl)) {
+    try {
+      const res = await uploadDataUrlImage(
+        updated.yesNoGate!.customGifUrl!,
+        `dearly-popup-${updated.id}.gif`
+      );
+      if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+        updated = {
+          ...updated,
+          yesNoGate: {
+            ...updated.yesNoGate!,
+            customGifUrl: res.url,
+          },
+        };
+      }
+    } catch {
+      // Keep local popup GIF cleanly
+    }
+  }
+
+  // Upload optional Heart-Photo Keypad Lock portrait when publishing
+  if (isBase64DataUrl(updated.lock?.photoUrl)) {
+    try {
+      const res = await uploadDataUrlImage(
+        updated.lock.photoUrl!,
+        `dearly-lock-photo-${updated.id}.webp`
+      );
+      if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+        updated = {
+          ...updated,
+          lock: {
+            ...updated.lock,
+            photoUrl: res.url,
+          },
+        };
+      }
+    } catch {
+      // Keep local lock photo cleanly
+    }
+  }
+
+  // Upload optional Retro Digicam Cover photo when publishing
+  if (isBase64DataUrl(updated.digicamCover?.photoUrl)) {
+    try {
+      const res = await uploadDataUrlImage(
+        updated.digicamCover!.photoUrl,
+        `dearly-digicam-cover-${updated.id}.webp`
+      );
+      if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+        updated = {
+          ...updated,
+          digicamCover: {
+            ...updated.digicamCover!,
+            photoUrl: res.url,
+          },
+        };
+      }
+    } catch {
+      // Keep local digicam cover photo cleanly
+    }
+  }
+
+  // Upload optional Keepsake Stamp Cover Avatar when publishing
+  if (isBase64DataUrl(updated.ending?.coverAvatarUrl)) {
+    try {
+      const res = await uploadDataUrlImage(
+        updated.ending!.coverAvatarUrl,
+        `dearly-stamp-avatar-${updated.id}.webp`
+      );
+      if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+        updated = {
+          ...updated,
+          ending: {
+            ...updated.ending!,
+            coverAvatarUrl: res.url,
+          },
+        };
+      }
+    } catch {
+      // Keep local stamp avatar cleanly
     }
   }
 

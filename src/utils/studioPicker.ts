@@ -6,6 +6,7 @@ import {
   createLetterChapter,
   createLoveNotesChapter,
   createMusicChapter,
+  createOpenWhenChapter,
   createPolaroidsChapter,
   createProjectFromScratch,
   createProjectFromTemplate,
@@ -20,6 +21,7 @@ import { createEditableProjectFromDemo, findDemoGiftById } from './demoGifts';
 
 export type DockCanvasTab =
   | 'letter'
+  | 'open_when'
   | 'bouquet'
   | 'polaroids'
   | 'music'
@@ -48,6 +50,14 @@ export const STUDIO_PICKER_ITEMS: StudioPickerItem[] = [
     title: 'Letter',
     dockLabel: 'Letter',
     description: 'Wax-sealed handwritten note',
+    selectable: true,
+    isContent: true,
+  },
+  {
+    id: 'open_when',
+    title: 'Open When… Envelopes',
+    dockLabel: 'Open When',
+    description: 'Sealed envelope library for every mood & moment',
     selectable: true,
     isContent: true,
   },
@@ -135,6 +145,7 @@ export const STUDIO_PICKER_ITEMS: StudioPickerItem[] = [
 
 export const CONTENT_CANVAS_ORDER: DockCanvasTab[] = [
   'letter',
+  'open_when',
   'bouquet',
   'polaroids',
   'music',
@@ -147,6 +158,7 @@ export const CONTENT_CANVAS_ORDER: DockCanvasTab[] = [
 
 export const SELECTABLE_ITEM_ORDER: SelectableStudioItemId[] = [
   'letter',
+  'open_when',
   'bouquet',
   'polaroids',
   'music',
@@ -205,8 +217,12 @@ export function parseStudioPreset(raw?: string | null): StudioPreset | null {
   if (normalized === 'scratch' || normalized === 'scratchcard') {
     return 'scratch_card';
   }
+  if (normalized === 'openwhen' || normalized === 'open-when' || normalized === 'envelopes') {
+    return 'open_when';
+  }
   if (
     normalized === 'letter' ||
+    normalized === 'open_when' ||
     normalized === 'bouquet' ||
     normalized === 'polaroids' ||
     normalized === 'music' ||
@@ -344,6 +360,8 @@ function createChapterForTab(tab: DockCanvasTab): GiftChapter {
   switch (tab) {
     case 'letter':
       return createLetterChapter();
+    case 'open_when':
+      return createOpenWhenChapter();
     case 'bouquet':
       return createBouquetChapter();
     case 'polaroids':
@@ -464,6 +482,9 @@ export function deriveItemsFromProject(project: GiftProject): SelectableStudioIt
   const items: SelectableStudioItemId[] = [];
   if (project.chapters.some((ch) => ch.type === 'letter')) {
     items.push('letter');
+  }
+  if (project.chapters.some((ch) => ch.type === 'open_when')) {
+    items.push('open_when');
   }
   if (project.chapters.some((ch) => ch.type === 'bouquet')) {
     items.push('bouquet');

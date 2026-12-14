@@ -2,11 +2,16 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   GOOGLE_IFRAME_BLOCKED_MESSAGE,
+  PASSWORD_REQUIREMENT_HINT,
+  PASSWORD_STRENGTH_REGEX,
   applyOtpDigitAt,
+  getPasswordStrengthChecks,
   getUserAvatarUrl,
   getUserDisplayName,
   getUserInitials,
+  isAlreadyRegisteredSignUpResult,
   isEmbeddedIframe,
+  isSignInUnregisteredCandidateError,
   mapSupabaseAuthError,
   sanitizeOtpInput,
   validateAuthPassword,
@@ -29,14 +34,52 @@ describe('authHelpers', () => {
     assert.equal(validateEmailAddress('clara@dearlymade.com'), null);
   });
 
-  it('validates passwords for signin and signup modes', () => {
+  it('enforces 6+ chars, at least 1 letter and 1 number on signup passwords', () => {
+    assert.equal(
+      PASSWORD_REQUIREMENT_HINT,
+      'At least 6 characters, with at least 1 letter and 1 number'
+    );
     assert.equal(validateAuthPassword('', 'signin'), 'Please enter your password.');
     assert.equal(validateAuthPassword('12345', 'signin'), null);
-    assert.equal(
-      validateAuthPassword('12345', 'signup'),
-      'Password must be at least 6 characters.'
-    );
+
+    // Too short
+    assert.ok(validateAuthPassword('a1b2c', 'signup')?.includes('at least 6 characters'));
+    // Letters only (no number)
+    assert.ok(validateAuthPassword('abcdef', 'signup')?.includes('1 letter and 1 number'));
+    // Numbers only (no letter)
+    assert.ok(validateAuthPassword('123456', 'signup')?.includes('1 letter and 1 number'));
+    // Valid combination
     assert.equal(validateAuthPassword('keepsake42', 'signup'), null);
+    assert.equal(PASSWORD_STRENGTH_REGEX.test('abc123'), true);
+
+    const partialChecks = getPasswordStrengthChecks('abcde');
+    assert.deepEqual(partialChecks, {
+      hasMinLength: false,
+      hasLetter: true,
+      hasNumber: false,
+      isValid: false,
+    });
+
+    const fullChecks = getPasswordStrengthChecks('abcde9');
+    assert.deepEqual(fullChecks, {
+      hasMinLength: true,
+      hasLetter: true,
+      hasNumber: true,
+      isValid: true,
+    });
+  });
+
+  it('detects unregistered sign-in errors and existing-account signup responses accurately', () => {
+    assert.equal(isSignInUnregisteredCandidateError('Invalid login credentials'), true);
+    assert.equal(isSignInUnregisteredCandidateError('User not found'), true);
+    assert.equal(isSignInUnregisteredCandidateError('Email not confirmed'), false);
+
+    assert.equal(isAlreadyRegisteredSignUpResult('User already registered', null), true);
+    assert.equal(isAlreadyRegisteredSignUpResult(null, { identities: [] }), true);
+    assert.equal(
+      isAlreadyRegisteredSignUpResult(null, { identities: [{ id: 'ident-1' }] }),
+      false
+    );
   });
 
   it('sanitizes, distributes, pastes, and validates 6-digit OTP codes', () => {

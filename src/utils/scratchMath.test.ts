@@ -1,9 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_SCRATCH_COVER_PROMPT,
+  SCRATCH_MESSAGE_MAX_CHARS,
   SCRATCH_REVEAL_THRESHOLD,
   calculateClearedRatio,
+  clampScratchMessage,
+  createDefaultScratchCardData,
   hasReachedScratchThreshold,
+  normalizeScratchCardData,
+  resolveScratchDisplayPrompt,
 } from './scratchMath';
 
 test('calculateClearedRatio returns 0 for fully opaque foil and 1 for fully cleared foil', () => {
@@ -35,4 +41,28 @@ test('hasReachedScratchThreshold triggers at 55% cleared', () => {
   assert.equal(ratio, 0.55);
   assert.equal(hasReachedScratchThreshold(ratio), true);
   assert.equal(hasReachedScratchThreshold(SCRATCH_REVEAL_THRESHOLD - 0.01), false);
+});
+
+test('scratch card data clamps secret message to 220 chars and preserves default cover prompt', () => {
+  const longText = 'A'.repeat(260);
+  assert.equal(clampScratchMessage(longText).length, SCRATCH_MESSAGE_MAX_CHARS);
+
+  const defaults = createDefaultScratchCardData();
+  assert.equal(defaults.coverPrompt, DEFAULT_SCRATCH_COVER_PROMPT);
+  assert.ok(defaults.secretMessage.length > 0 && defaults.secretMessage.length <= 220);
+
+  const normalized = normalizeScratchCardData({
+    secretMessage: longText,
+    coverPrompt: '',
+  });
+  assert.equal(normalized.secretMessage.length, 220);
+  assert.equal(normalized.coverPrompt, '');
+  assert.equal(
+    resolveScratchDisplayPrompt(normalized.coverPrompt),
+    DEFAULT_SCRATCH_COVER_PROMPT
+  );
+  assert.equal(
+    resolveScratchDisplayPrompt('Rub the gold foil gently'),
+    'Rub the gold foil gently'
+  );
 });

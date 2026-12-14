@@ -1,3 +1,8 @@
+import {
+  isValidAmbientTrackId,
+  type AmbientBgmTrackId,
+} from './ambientChime';
+
 export const MAX_POLAROIDS = 8;
 export const MAX_SPOTIFY_TRACKS = 6;
 export const MAX_VOICE_SECONDS = 30;
@@ -363,6 +368,7 @@ export interface MusicChapterData {
   voiceNote: VoiceNoteData | null;
   tracks: SpotifyTrackItem[];
   ambientEnabled: boolean;
+  ambientTrack?: AmbientBgmTrackId;
 }
 
 export interface FinaleChapterData {
@@ -620,15 +626,29 @@ export function buildSpotifyEmbedUrl(trackId: string): string {
   )}?utm_source=generator&theme=0`;
 }
 
+export function resolveAmbientTrack(
+  data?: Partial<MusicChapterData> | null
+): AmbientBgmTrackId {
+  if (data && isValidAmbientTrackId(data.ambientTrack)) {
+    return data.ambientTrack;
+  }
+  return data?.ambientEnabled ? 'personal_chime' : 'none';
+}
+
 export function createDefaultMusicData(
   overrides: Partial<MusicChapterData> = {}
 ): MusicChapterData {
-  return {
+  const ambientTrack = resolveAmbientTrack(overrides);
+  const base: MusicChapterData = {
     voiceNote: null,
     tracks: [],
-    ambientEnabled: false,
     ...overrides,
+    ambientEnabled: ambientTrack !== 'none',
   };
+  if (overrides.ambientTrack !== undefined || ambientTrack !== 'none') {
+    base.ambientTrack = ambientTrack;
+  }
+  return base;
 }
 
 export function normalizeMusicData(raw: unknown): MusicChapterData {
@@ -686,10 +706,13 @@ export function normalizeMusicData(raw: unknown): MusicChapterData {
     };
   }
 
+  const ambientTrack = resolveAmbientTrack(candidate);
+
   return {
     voiceNote,
     tracks,
-    ambientEnabled: Boolean(candidate.ambientEnabled),
+    ambientTrack,
+    ambientEnabled: ambientTrack !== 'none',
   };
 }
 

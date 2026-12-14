@@ -168,10 +168,10 @@ export function RecipientBalloonsChapter({
         </p>
       </div>
 
-      {/* Floating Watercolor Balloons Stage */}
+      {/* Floating Watercolor Balloons Stage — each hidden note sits directly behind its balloon */}
       <div
         data-testid="balloons-stage"
-        className="relative z-10 mt-5 flex min-h-[148px] flex-wrap items-end justify-center gap-2.5 px-2 py-2 sm:gap-4"
+        className="relative z-10 mt-4 flex min-h-[144px] flex-wrap items-center justify-center gap-2 px-1 py-1.5 sm:gap-3"
       >
         {chunks.map((chunk, idx) => {
           const isPopped = validPoppedIndices.includes(idx);
@@ -183,15 +183,46 @@ export function RecipientBalloonsChapter({
           return (
             <div
               key={`${idx}-${chunk}`}
-              className="relative flex h-28 w-12 items-center justify-center sm:h-32 sm:w-14"
+              data-testid={`balloon-slot-container-${idx}`}
+              className="relative flex h-24 w-[84px] items-center justify-center sm:h-28 sm:w-[98px]"
               style={{ transform: `translateY(${baseOffset}px)` }}
             >
-              {/* Tiny watercolor confetti burst on pop */}
+              {/* Layer 1: Hidden message note positioned at exact center behind the balloon */}
+              <AnimatePresence>
+                {isPopped && (
+                  <motion.div
+                    key={`revealed-note-${idx}`}
+                    data-testid={`balloon-word-slot-${idx}`}
+                    initial={
+                      prefersReducedMotion
+                        ? { opacity: 1, scale: 1 }
+                        : { opacity: 0, scale: 0.85 }
+                    }
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.85 }}
+                    transition={{
+                      duration: prefersReducedMotion ? 0 : 0.28,
+                      ease: [0.16, 1, 0.3, 1],
+                    }}
+                    className={`pointer-events-auto absolute inset-0 z-10 m-auto flex h-fit max-h-[96px] min-h-[50px] w-full items-center justify-center rounded-2xl border px-2 py-1.5 text-center transition-colors ${
+                      allPopped
+                        ? 'border-gold/75 bg-gradient-to-b from-[#FFFDF7] to-[#FCF3DF] shadow-[0_10px_22px_rgba(196,164,104,0.22)]'
+                        : 'border-[#D8C39E] bg-[#FAF7F0] shadow-[0_8px_18px_rgba(35,51,41,0.1)]'
+                    }`}
+                  >
+                    <span className="break-words font-serif text-xs font-semibold leading-snug text-ink sm:text-sm">
+                      {chunk}
+                    </span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Layer 2: Tiny watercolor confetti burst radiating from exact balloon center */}
               <AnimatePresence>
                 {isBursting && !prefersReducedMotion && (
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                    className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
                   >
                     {BURST_VECTORS.map((vec, vIdx) => (
                       <motion.span
@@ -219,6 +250,7 @@ export function RecipientBalloonsChapter({
                 )}
               </AnimatePresence>
 
+              {/* Layer 3: Interactive floating watercolor balloon layered directly over the note */}
               <AnimatePresence>
                 {!isPopped && (
                   <button
@@ -230,7 +262,7 @@ export function RecipientBalloonsChapter({
                       e.stopPropagation();
                       handlePopBalloon(idx);
                     }}
-                    className="group relative flex h-28 w-12 cursor-pointer items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-teal sm:h-32 sm:w-14"
+                    className="group absolute inset-0 z-20 m-auto flex h-28 w-14 cursor-pointer items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-teal sm:h-32 sm:w-16"
                   >
                     <motion.div
                       initial={
@@ -298,64 +330,26 @@ export function RecipientBalloonsChapter({
         })}
       </div>
 
-      {/* Revealed Secret Message Slots */}
-      <div
-        data-testid="balloons-revealed-slots"
-        className={`relative z-10 mt-5 rounded-2xl border p-4 transition-all duration-500 sm:p-5 ${
-          allPopped
-            ? 'border-gold/75 bg-gradient-to-b from-[#FFFDF7] to-[#FCF3DF] shadow-[0_8px_24px_rgba(201,155,83,0.16)]'
-            : 'border-hairline/85 bg-parchment/55'
-        }`}
-      >
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          {chunks.map((chunk, idx) => {
-            const revealed = validPoppedIndices.includes(idx);
-            return (
-              <motion.span
-                key={`slot-${idx}-${chunk}`}
-                data-testid={`balloon-word-slot-${idx}`}
-                initial={false}
-                animate={
-                  revealed && !prefersReducedMotion
-                    ? { scale: [0.9, 1.06, 1], opacity: 1 }
-                    : { scale: 1, opacity: 1 }
-                }
-                transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-                className={`inline-flex min-h-[34px] min-w-[46px] items-center justify-center rounded-xl border px-3 py-1 transition-colors ${
-                  revealed
-                    ? allPopped
-                      ? 'border-gold/55 bg-ivory font-serif text-lg font-semibold text-ink shadow-2xs sm:text-xl'
-                      : 'border-rose/45 bg-ivory font-serif text-base font-semibold text-ink shadow-2xs sm:text-lg'
-                    : 'border-dashed border-hairline bg-ivory/60 font-serif text-sm text-ink-subtle/60'
-                }`}
-              >
-                {revealed ? chunk : '···'}
-              </motion.span>
-            );
-          })}
-        </div>
-
-        {/* Bonus Handwritten Closing Note revealed once ALL balloons are popped */}
-        <AnimatePresence>
-          {allPopped && normalized.closingNote?.trim() && (
-            <motion.div
-              data-testid="balloons-closing-note"
-              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: prefersReducedMotion ? 0 : 0.45 }}
-              className="mt-4 flex flex-col items-center border-t border-gold/35 pt-3.5 text-center"
-            >
-              <div className="inline-flex items-center gap-1.5 text-rose-deep">
-                <Sparkles className="h-3.5 w-3.5 text-gold-deep" aria-hidden="true" />
-                <p className="font-hand text-2xl font-medium text-ink">
-                  {normalized.closingNote}
-                </p>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+      {/* Bonus Handwritten Closing Note revealed once ALL balloons are popped */}
+      <AnimatePresence>
+        {allPopped && normalized.closingNote?.trim() && (
+          <motion.div
+            data-testid="balloons-closing-note"
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.45 }}
+            className="relative z-10 mt-5 flex flex-col items-center rounded-2xl border border-gold/55 bg-gradient-to-b from-[#FFFDF7] to-[#FCF3DF] px-4 py-3.5 text-center shadow-[0_8px_22px_rgba(196,164,104,0.14)]"
+          >
+            <div className="inline-flex items-center gap-1.5 text-rose-deep">
+              <Sparkles className="h-3.5 w-3.5 text-gold-deep" aria-hidden="true" />
+              <p className="font-hand text-2xl font-medium text-ink">
+                {normalized.closingNote}
+              </p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Subtle Reset control once at least one balloon is popped */}
       {validPoppedIndices.length > 0 && (

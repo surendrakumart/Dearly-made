@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   type FormEvent,
   type MouseEvent,
@@ -11,6 +12,7 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Check,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -24,9 +26,12 @@ import { useAuth } from '../lib/auth';
 import {
   OTP_LENGTH,
   OTP_RESEND_COOLDOWN_SEC,
+  PASSWORD_REQUIREMENT_HINT,
+  getPasswordStrengthChecks,
   getUserAvatarUrl,
   getUserDisplayName,
   getUserInitials,
+  validateAuthPassword,
   type OtpVerificationFlow,
 } from '../lib/authHelpers';
 import { LoginDeskCollage } from '../components/auth/LoginDeskCollage';
@@ -153,6 +158,8 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const passwordInputRef = useRef<HTMLInputElement | null>(null);
+  const passwordChecks = getPasswordStrengthChecks(password);
 
   // 6-digit OTP verification state
   const [otpEmail, setOtpEmail] = useState('');
@@ -238,12 +245,40 @@ export function LoginPage() {
         return;
       }
 
+      // Client-side validation guard for Create Account password rule
+      if (mode === 'signup') {
+        const passValidationErr = validateAuthPassword(password, 'signup');
+        if (passValidationErr) {
+          setFeedback({
+            tone: 'error',
+            text: passValidationErr,
+          });
+          passwordInputRef.current?.focus();
+          return;
+        }
+      }
+
       const result =
         mode === 'signin'
           ? await signInWithEmail(email, password)
           : await signUpWithEmail(email, password);
 
       if (!result.ok) {
+        if (result.shouldSwitchToSignUp) {
+          setMode('signup');
+          setUseEmailOtpSignIn(false);
+          setFeedback({
+            tone: 'info',
+            text:
+              result.message ||
+              'Create your account — choose a password with at least 6 characters, 1 letter, and 1 number.',
+          });
+          window.requestAnimationFrame(() => {
+            passwordInputRef.current?.focus();
+          });
+          return;
+        }
+
         setFeedback({
           tone: 'error',
           text: result.message || 'Unable to authenticate. Please try again.',
@@ -763,6 +798,7 @@ export function LoginPage() {
 
                           <div className="relative mt-1.5">
                             <input
+                              ref={passwordInputRef}
                               id="login-password-input"
                               data-testid="login-password-input"
                               type={showPassword ? 'text' : 'password'}
@@ -771,12 +807,17 @@ export function LoginPage() {
                                   ? 'current-password'
                                   : 'new-password'
                               }
+                              aria-describedby={
+                                mode === 'signup'
+                                  ? 'login-password-requirements'
+                                  : undefined
+                              }
                               value={password}
                               onChange={(e) => setPassword(e.target.value)}
                               placeholder={
                                 mode === 'signin'
                                   ? 'Enter your password'
-                                  : 'At least 6 characters'
+                                  : 'Create a password'
                               }
                               className="min-h-[44px] w-full rounded-xl border border-[#CFD7CE] bg-[#FCF9F2] pl-3.5 pr-11 py-2.5 text-sm text-ink placeholder:text-ink-subtle/75 transition-colors focus:border-[#233529] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#D8C39E]/50"
                             />
@@ -796,6 +837,75 @@ export function LoginPage() {
                               )}
                             </button>
                           </div>
+
+                          {/* Password requirement hint & subtle live inline indicator on Create Account */}
+                          {mode === 'signup' && (
+                            <div
+                              id="login-password-requirements"
+                              data-testid="password-requirement-hint"
+                              data-valid={passwordChecks.isValid ? 'true' : 'false'}
+                              className="mt-2 space-y-1.5"
+                            >
+                              <p
+                                className={`text-[11px] leading-snug transition-colors ${
+                                  password.length === 0
+                                    ? 'text-ink-muted'
+                                    : passwordChecks.isValid
+                                      ? 'font-medium text-[#233329]'
+                                      : 'text-ink-muted'
+                                }`}
+                              >
+                                {PASSWORD_REQUIREMENT_HINT}
+                              </p>
+                              <div
+                                aria-live="polite"
+                                className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]"
+                              >
+                                {(
+                                  [
+                                    {
+                                      id: 'len',
+                                      label: '6+ characters',
+                                      met: passwordChecks.hasMinLength,
+                                    },
+                                    {
+                                      id: 'letter',
+                                      label: '1 letter',
+                                      met: passwordChecks.hasLetter,
+                                    },
+                                    {
+                                      id: 'number',
+                                      label: '1 number',
+                                      met: passwordChecks.hasNumber,
+                                    },
+                                  ] as const
+                                ).map((req) => (
+                                  <span
+                                    key={req.id}
+                                    data-testid={`password-check-${req.id}`}
+                                    data-met={req.met ? 'true' : 'false'}
+                                    className={`inline-flex items-center gap-1 transition-colors ${
+                                      req.met
+                                        ? 'font-semibold text-[#233329]'
+                                        : 'text-ink-subtle'
+                                    }`}
+                                  >
+                                    <span
+                                      aria-hidden="true"
+                                      className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border ${
+                                        req.met
+                                          ? 'border-[#233329] bg-[#233329] text-[#FAF7F0]'
+                                          : 'border-[#CFD7CE] bg-transparent'
+                                      }`}
+                                    >
+                                      {req.met && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
+                                    </span>
+                                    <span>{req.label}</span>
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       )}
 

@@ -1,7 +1,70 @@
 /**
- * Pure canvas alpha math for Scratch-to-Reveal foil cards.
+ * Pure data helpers and canvas alpha math for Interactive Foil Scratch Cards.
  */
 export const SCRATCH_REVEAL_THRESHOLD = 0.55;
+export const SCRATCH_MESSAGE_MAX_CHARS = 220;
+export const SCRATCH_COVER_PROMPT_MAX_CHARS = 72;
+
+export const DEFAULT_SCRATCH_COVER_PROMPT =
+  'Scratch gently to reveal a secret note';
+
+export const DEFAULT_SCRATCH_SECRET_MESSAGE =
+  'There is a quiet warmth you bring to every ordinary day — thank you for being my favorite person.';
+
+export interface ScratchCardChapterData {
+  secretMessage: string;
+  coverPrompt: string;
+}
+
+export function clampScratchMessage(raw: string): string {
+  return raw.slice(0, SCRATCH_MESSAGE_MAX_CHARS);
+}
+
+export function clampScratchCoverPrompt(raw: string): string {
+  return raw.slice(0, SCRATCH_COVER_PROMPT_MAX_CHARS);
+}
+
+export function createDefaultScratchCardData(
+  overrides: Partial<ScratchCardChapterData> = {}
+): ScratchCardChapterData {
+  const secretMessage =
+    typeof overrides.secretMessage === 'string'
+      ? clampScratchMessage(overrides.secretMessage)
+      : DEFAULT_SCRATCH_SECRET_MESSAGE;
+  const coverPrompt =
+    typeof overrides.coverPrompt === 'string'
+      ? clampScratchCoverPrompt(overrides.coverPrompt)
+      : DEFAULT_SCRATCH_COVER_PROMPT;
+
+  return {
+    secretMessage,
+    coverPrompt,
+  };
+}
+
+export function normalizeScratchCardData(
+  raw?: Partial<ScratchCardChapterData> | null
+): ScratchCardChapterData {
+  if (!raw || typeof raw !== 'object') {
+    return createDefaultScratchCardData();
+  }
+
+  return {
+    secretMessage:
+      typeof raw.secretMessage === 'string'
+        ? clampScratchMessage(raw.secretMessage)
+        : DEFAULT_SCRATCH_SECRET_MESSAGE,
+    coverPrompt:
+      typeof raw.coverPrompt === 'string'
+        ? clampScratchCoverPrompt(raw.coverPrompt)
+        : DEFAULT_SCRATCH_COVER_PROMPT,
+  };
+}
+
+export function resolveScratchDisplayPrompt(prompt?: string | null): string {
+  const trimmed = typeof prompt === 'string' ? prompt.trim() : '';
+  return trimmed.length > 0 ? trimmed : DEFAULT_SCRATCH_COVER_PROMPT;
+}
 
 /**
  * Computes the fraction [0..1] of pixels whose alpha channel has been scratched

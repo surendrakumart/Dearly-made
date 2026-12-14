@@ -42,8 +42,25 @@ import {
   normalizeKeepsakeBoxConfig,
   type KeepsakeBoxConfig,
 } from './keepsakeBox';
+import {
+  createDefaultScratchCardData,
+  normalizeScratchCardData,
+  type ScratchCardChapterData,
+} from './scratchMath';
+import {
+  DEFAULT_OPENING_EFFECT,
+  normalizeOpeningEffect,
+  type OpeningEffectId,
+} from './openingEffects';
 
-export type { GiftRevealFlow, RevealPacing, RevealTransition, KeepsakeBoxConfig };
+export type {
+  GiftRevealFlow,
+  RevealPacing,
+  RevealTransition,
+  KeepsakeBoxConfig,
+  ScratchCardChapterData,
+  OpeningEffectId,
+};
 
 export type OpeningMode = 'classic' | 'interactive' | 'cinematic';
 export type OpeningVariant =
@@ -63,6 +80,7 @@ export type ChapterType =
   | 'spotify_songs'
   | 'balloons'
   | 'love_notes'
+  | 'scratch_card'
   | 'finale';
 
 export type PaperStyleId =
@@ -148,6 +166,12 @@ export interface LoveNotesGiftChapter {
   data: LoveNotesChapterData;
 }
 
+export interface ScratchCardGiftChapter {
+  id: string;
+  type: 'scratch_card';
+  data: ScratchCardChapterData;
+}
+
 export type GiftChapter =
   | LetterGiftChapter
   | BouquetGiftChapter
@@ -156,7 +180,8 @@ export type GiftChapter =
   | FinaleGiftChapter
   | DrawingGiftChapter
   | BalloonsGiftChapter
-  | LoveNotesGiftChapter;
+  | LoveNotesGiftChapter
+  | ScratchCardGiftChapter;
 
 export interface GiftLock {
   enabled: boolean;
@@ -180,6 +205,7 @@ export interface GiftProject {
   openingVariant: OpeningVariant;
   keepsakeBox?: KeepsakeBoxConfig;
   mood: GiftMood;
+  openingEffect?: OpeningEffectId;
   lock: GiftLock;
   yesNoGate?: YesNoGateConfig;
   revealFlow?: GiftRevealFlow;
@@ -647,6 +673,16 @@ export function createLoveNotesChapter(
   };
 }
 
+export function createScratchCardChapter(
+  overrides: Partial<ScratchCardChapterData> = {}
+): ScratchCardGiftChapter {
+  return {
+    id: generateId('ch-scratch'),
+    type: 'scratch_card',
+    data: createDefaultScratchCardData(overrides),
+  };
+}
+
 export function createProjectFromScratch(): GiftProject {
   const now = new Date().toISOString();
   return {
@@ -658,6 +694,7 @@ export function createProjectFromScratch(): GiftProject {
     openingVariant: 'gift_box_3tap',
     keepsakeBox: { ...DEFAULT_KEEPSAKE_BOX_CONFIG },
     mood: 'sweet',
+    openingEffect: DEFAULT_OPENING_EFFECT,
     lock: {
       enabled: false,
       code: '',
@@ -823,6 +860,7 @@ export function createProjectFromTemplate(templateId: TemplateId): GiftProject {
     openingMode: mode,
     openingVariant: variant,
     mood: preset?.mood ?? 'sweet',
+    openingEffect: DEFAULT_OPENING_EFFECT,
     lock: {
       enabled: false,
       code: '',
@@ -1022,6 +1060,33 @@ export function updateLoveNotesChapterInProject(
   };
 }
 
+export function updateScratchCardChapterInProject(
+  project: GiftProject,
+  chapterId: string,
+  updater: (prev: ScratchCardChapterData) => ScratchCardChapterData
+): GiftProject {
+  return {
+    ...project,
+    updatedAt: new Date().toISOString(),
+    chapters: project.chapters.map((ch) =>
+      ch.id === chapterId && ch.type === 'scratch_card'
+        ? { ...ch, data: normalizeScratchCardData(updater(normalizeScratchCardData(ch.data))) }
+        : ch
+    ),
+  };
+}
+
+export function updateOpeningEffectInProject(
+  project: GiftProject,
+  openingEffect: OpeningEffectId
+): GiftProject {
+  return {
+    ...project,
+    updatedAt: new Date().toISOString(),
+    openingEffect: normalizeOpeningEffect(openingEffect),
+  };
+}
+
 export function reorderChaptersInProject(
   project: GiftProject,
   fromIndex: number,
@@ -1164,6 +1229,13 @@ export function normalizeGiftProject(raw: GiftProject): GiftProject {
             data: normalizeLoveNotesData(ch.data),
           };
         }
+        if (ch.type === 'scratch_card') {
+          return {
+            id: ch.id,
+            type: 'scratch_card',
+            data: normalizeScratchCardData(ch.data),
+          };
+        }
         return ch;
       })
     : [];
@@ -1173,6 +1245,7 @@ export function normalizeGiftProject(raw: GiftProject): GiftProject {
     openingMode,
     openingVariant,
     keepsakeBox: normalizeKeepsakeBoxConfig(raw.keepsakeBox),
+    openingEffect: normalizeOpeningEffect(raw.openingEffect),
     lock,
     yesNoGate,
     revealFlow,

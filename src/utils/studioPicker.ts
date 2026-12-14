@@ -9,6 +9,7 @@ import {
   createPolaroidsChapter,
   createProjectFromScratch,
   createProjectFromTemplate,
+  createScratchCardChapter,
   normalizeGiftProject,
   type ChapterType,
   type GiftChapter,
@@ -25,6 +26,7 @@ export type DockCanvasTab =
   | 'drawing'
   | 'balloons'
   | 'love_notes'
+  | 'scratch_card'
   | 'finale';
 export type SelectableStudioItemId = DockCanvasTab | 'wrap' | 'lock';
 export type ComingSoonStudioItemId = never;
@@ -98,6 +100,14 @@ export const STUDIO_PICKER_ITEMS: StudioPickerItem[] = [
     isContent: true,
   },
   {
+    id: 'scratch_card',
+    title: 'Scratch Card',
+    dockLabel: 'Scratch Card',
+    description: 'Antique gold foil card hiding a secret note',
+    selectable: true,
+    isContent: true,
+  },
+  {
     id: 'finale',
     title: 'Finale Screen',
     dockLabel: 'Finale',
@@ -131,6 +141,7 @@ export const CONTENT_CANVAS_ORDER: DockCanvasTab[] = [
   'drawing',
   'balloons',
   'love_notes',
+  'scratch_card',
   'finale',
 ];
 
@@ -142,6 +153,7 @@ export const SELECTABLE_ITEM_ORDER: SelectableStudioItemId[] = [
   'drawing',
   'balloons',
   'love_notes',
+  'scratch_card',
   'finale',
   'wrap',
   'lock',
@@ -190,6 +202,9 @@ export function parseStudioPreset(raw?: string | null): StudioPreset | null {
   if (normalized === 'notes' || normalized === 'lovenotes') {
     return 'love_notes';
   }
+  if (normalized === 'scratch' || normalized === 'scratchcard') {
+    return 'scratch_card';
+  }
   if (
     normalized === 'letter' ||
     normalized === 'bouquet' ||
@@ -198,6 +213,7 @@ export function parseStudioPreset(raw?: string | null): StudioPreset | null {
     normalized === 'drawing' ||
     normalized === 'balloons' ||
     normalized === 'love_notes' ||
+    normalized === 'scratch_card' ||
     normalized === 'finale' ||
     normalized === 'wrap'
   ) {
@@ -340,6 +356,8 @@ function createChapterForTab(tab: DockCanvasTab): GiftChapter {
       return createBalloonsChapter();
     case 'love_notes':
       return createLoveNotesChapter();
+    case 'scratch_card':
+      return createScratchCardChapter();
     case 'finale':
       return createFinaleChapter();
   }
@@ -464,6 +482,9 @@ export function deriveItemsFromProject(project: GiftProject): SelectableStudioIt
   }
   if (project.chapters.some((ch) => ch.type === 'love_notes')) {
     items.push('love_notes');
+  }
+  if (project.chapters.some((ch) => ch.type === 'scratch_card')) {
+    items.push('scratch_card');
   }
   if (project.chapters.some((ch) => ch.type === 'finale')) {
     items.push('finale');

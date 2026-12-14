@@ -15,6 +15,14 @@ export const WRAP_ASSET_PATHS: readonly string[] = [
   '/wraps/champagne-front.png',
 ];
 
+export const EFFECT_ASSET_PATHS: readonly string[] = [
+  '/effects/blush-rose.png',
+  '/effects/white-wildflower.png',
+  '/effects/rose-petal.png',
+  '/effects/cream-petal.png',
+  '/effects/eucalyptus-leaf.png',
+];
+
 /**
  * Complete static inventory matching `/flowers/manifest.json` so background
  * preloading starts immediately without blocking on a manifest round-trip,
@@ -102,7 +110,11 @@ const decodedMemoryImages = new Map<string, HTMLImageElement>();
 let singletonPreloadPromise: Promise<PreloadResult> | null = null;
 
 export function isCacheableKeepsakeAsset(url: string): boolean {
-  return url.startsWith('/flowers/') || url.startsWith('/wraps/');
+  return (
+    url.startsWith('/flowers/') ||
+    url.startsWith('/wraps/') ||
+    url.startsWith('/effects/')
+  );
 }
 
 export function extractFlowerManifestPaths(
@@ -149,6 +161,7 @@ export function collectAllKeepsakeAssetPaths(
 ): string[] {
   const ordered = [
     ...WRAP_ASSET_PATHS,
+    ...EFFECT_ASSET_PATHS,
     ...STATIC_FLOWER_ASSET_PATHS,
     ...extractFlowerManifestPaths(manifest),
   ];

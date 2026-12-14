@@ -15,8 +15,11 @@ import {
   OTP_RESENT_MESSAGE,
   OTP_SENT_MESSAGE,
   PASSWORD_RESET_SENT_MESSAGE,
+  PASSWORD_STRENGTH_REGEX,
   SUPABASE_NOT_CONFIGURED_MESSAGE,
+  isAlreadyRegisteredSignUpResult,
   isEmbeddedIframe,
+  isSignInUnregisteredCandidateError,
   mapSupabaseAuthError,
   sanitizeOtpInput,
   validateAuthPassword,
@@ -30,6 +33,8 @@ export interface AuthActionResult {
   message?: string;
   needsEmailConfirmation?: boolean;
   isIframeBlocked?: boolean;
+  shouldSwitchToSignUp?: boolean;
+  autoSwitchedToSignUp?: boolean;
 }
 
 export interface AuthContextValue {
@@ -158,17 +163,90 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { ok: false, message: SUPABASE_NOT_CONFIGURED_MESSAGE };
       }
 
+      const cleanEmail = rawEmail.trim();
+
       try {
         const { data, error } = await client.auth.signInWithPassword({
-          email: rawEmail.trim(),
+          email: cleanEmail,
           password,
         });
-        if (error) {
-          return { ok: false, message: mapSupabaseAuthError(error.message) };
+
+        if (!error) {
+          setSession(data.session ?? null);
+          setUser(data.user ?? null);
+          return { ok: true };
         }
-        setSession(data.session ?? null);
-        setUser(data.user ?? null);
-        return { ok: true };
+
+        const lowerMsg = (error.message ?? '').toLowerCase();
+
+        // Account exists but still awaits 6-digit email verification: resend & open OTP screen
+        if (lowerMsg.includes('email not confirmed')) {
+          await client.auth.resend({ type: 'signup', email: cleanEmail }).catch(() => {});
+          return {
+            ok: true,
+            needsEmailConfirmation: true,
+            message: EMAIL_CONFIRMATION_MESSAGE,
+          };
+        }
+
+        // Email may not have an account yet — seamlessly transition to Create Account or auto-signUp + 6-digit OTP
+        if (isSignInUnregisteredCandidateError(error.message)) {
+          if (PASSWORD_STRENGTH_REGEX.test(password)) {
+            const emailRedirectTo =
+              typeof window !== 'undefined' ? window.location.origin : undefined;
+            const { data: signUpData, error: signUpError } =
+              await client.auth.signUp({
+                email: cleanEmail,
+                password,
+                options: {
+                  emailRedirectTo,
+                },
+              });
+
+            // Confirmed: account ALREADY exists and the password was wrong
+            if (
+              isAlreadyRegisteredSignUpResult(
+                signUpError?.message,
+                signUpData?.user
+              )
+            ) {
+              return {
+                ok: false,
+                message: mapSupabaseAuthError(error.message),
+              };
+            }
+
+            if (signUpError) {
+              return {
+                ok: false,
+                message: mapSupabaseAuthError(signUpError.message),
+              };
+            }
+
+            if (signUpData.session) {
+              setSession(signUpData.session);
+              setUser(signUpData.user ?? signUpData.session.user);
+              return { ok: true, autoSwitchedToSignUp: true };
+            }
+
+            return {
+              ok: true,
+              needsEmailConfirmation: true,
+              autoSwitchedToSignUp: true,
+              message: EMAIL_CONFIRMATION_MESSAGE,
+            };
+          }
+
+          // Password does not yet meet signup strength rule — transition smoothly to Create Account
+          return {
+            ok: false,
+            shouldSwitchToSignUp: true,
+            message:
+              'New here? Set a password with at least 6 characters, 1 letter, and 1 number to create your account.',
+          };
+        }
+
+        return { ok: false, message: mapSupabaseAuthError(error.message) };
       } catch (err) {
         console.error('[Dearly Made] Email sign-in error:', err);
         return {
@@ -202,6 +280,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             emailRedirectTo,
           },
         });
+        if (isAlreadyRegisteredSignUpResult(error?.message, data?.user)) {
+          return {
+            ok: false,
+            message:
+              'An account with this email already exists. Try signing in instead.',
+          };
+        }
         if (error) {
           return { ok: false, message: mapSupabaseAuthError(error.message) };
         }
@@ -209,13 +294,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setSession(data.session);
           setUser(data.user ?? data.session.user);
           return { ok: true };
-        }
-        if (data.user && !data.session) {
-          return {
-            ok: true,
-            needsEmailConfirmation: true,
-            message: EMAIL_CONFIRMATION_MESSAGE,
-          };
         }
         return {
           ok: true,

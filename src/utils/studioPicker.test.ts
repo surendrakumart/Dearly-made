@@ -11,7 +11,7 @@ import {
 } from './studioPicker';
 import { createProjectFromScratch } from './giftProject';
 
-test('defines all 10 selectable items including Doodles, Pop Balloons, and Little Notes with zero coming-soon items', () => {
+test('defines all 11 selectable items including Scratch Card, Doodles, Pop Balloons, and Little Notes with zero coming-soon items', () => {
   const selectable = STUDIO_PICKER_ITEMS.filter((i) => i.selectable).map((i) => i.id);
   const comingSoon = STUDIO_PICKER_ITEMS.filter((i) => !i.selectable).map((i) => i.id);
 
@@ -23,6 +23,7 @@ test('defines all 10 selectable items including Doodles, Pop Balloons, and Littl
     'drawing',
     'balloons',
     'love_notes',
+    'scratch_card',
     'finale',
     'wrap',
     'lock',
@@ -41,6 +42,7 @@ test('canOpenStudio requires at least one content chapter', () => {
   assert.equal(canOpenStudio(['drawing']), true);
   assert.equal(canOpenStudio(['balloons']), true);
   assert.equal(canOpenStudio(['love_notes']), true);
+  assert.equal(canOpenStudio(['scratch_card']), true);
   assert.equal(canOpenStudio(['finale']), true);
   assert.equal(formatSelectedItemsLabel(['lock', 'letter']), 'Letter, Secret Lock');
 });
@@ -83,6 +85,11 @@ test('resolves query params for templates and presets including polaroids, music
   assert.equal(presetLoveNotes.skipPicker, true);
   assert.deepEqual(presetLoveNotes.items, ['love_notes']);
   assert.equal(presetLoveNotes.initialCanvasTab, 'love_notes');
+
+  const presetScratch = resolveInitialStudioRoute(null, 'scratch_card');
+  assert.equal(presetScratch.skipPicker, true);
+  assert.deepEqual(presetScratch.items, ['scratch_card']);
+  assert.equal(presetScratch.initialCanvasTab, 'scratch_card');
 
   const presetWrap = resolveInitialStudioRoute(null, 'wrap');
   assert.equal(presetWrap.skipPicker, true);

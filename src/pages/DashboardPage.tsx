@@ -18,6 +18,7 @@ import {
   Plus,
   Sparkles,
   StickyNote,
+  Ticket,
   Trash2,
 } from 'lucide-react';
 import {
@@ -53,6 +54,7 @@ const CHAPTER_ICON_META: Record<
   drawing: { label: 'Doodles', icon: Pencil },
   balloons: { label: 'Pop Balloons', icon: Sparkles },
   love_notes: { label: 'Little Notes', icon: StickyNote },
+  scratch_card: { label: 'Scratch Card', icon: Ticket },
   finale: { label: 'Finale', icon: Heart },
 };
 

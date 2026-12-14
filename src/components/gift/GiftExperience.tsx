@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ArrowLeft, Check, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Check, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import {
   DEFAULT_YES_NO_GATE,
   getMoodConfig,
@@ -19,19 +19,23 @@ import {
 } from '../../utils/revealFlow';
 import {
   createAmbientChimeController,
+  getAmbientBgmOption,
   type AmbientChimeController,
 } from '../../utils/ambientChime';
+import { resolveAmbientTrack } from '../../utils/chaptersMedia';
+import { audioCoordinator } from '../../utils/audioCoordinator';
 import { BrandMark } from '../BrandMark';
 import { LetterPaperPreview } from '../letter/LetterPaperPreview';
 import { RecipientBouquetChapter } from '../bouquet/RecipientBouquetChapter';
 import { RecipientPolaroidsChapter } from '../polaroids/RecipientPolaroidsChapter';
 import { RecipientMusicChapter } from '../music/RecipientMusicChapter';
-import { FloatingMiniAudioBar } from '../music/FloatingMiniAudioBar';
 import { RecipientDrawingChapter } from '../drawing/RecipientDrawingChapter';
 import { RecipientBalloonsChapter } from '../balloons/RecipientBalloonsChapter';
 import { RecipientLoveNotesChapter } from '../loveNotes/RecipientLoveNotesChapter';
+import { RecipientScratchCardChapter } from '../scratch/RecipientScratchCardChapter';
 import { FinaleStage } from '../finale/FinaleStage';
 import { MoodBackdrop } from './MoodBackdrop';
+import { OpeningCelebrationOverlay } from './OpeningCelebrationOverlay';
 import { PasscodeGate } from './PasscodeGate';
 import { PlayfulYesNoGate } from './PlayfulYesNoGate';
 import { GiftBox3TapReveal } from './GiftBox3TapReveal';
@@ -79,89 +83,74 @@ export function GiftExperience({ project: rawProject, mode }: GiftExperienceProp
   const [hubActiveIndex, setHubActiveIndex] = useState<number | null>(null);
   const [hubOpenedIndices, setHubOpenedIndices] = useState<number[]>([]);
 
-  // Lifted continuous audio playback (persists across book page turns, stack swipes & hub parcels)
+  // Invisible background soundscape (persists across book page turns, stack swipes & hub parcels)
   const musicChapter = project.chapters.find(
     (ch) => ch.type === 'spotify_songs'
   )?.data;
-  const voiceNote = musicChapter?.voiceNote ?? null;
-  const ambientEnabled = Boolean(musicChapter?.ambientEnabled);
-  const hasPlayableAudio = Boolean(voiceNote?.audioUrl || ambientEnabled);
+  const ambientTrack = resolveAmbientTrack(musicChapter);
+  const ambientEnabled = ambientTrack !== 'none';
+  const ambientOption = getAmbientBgmOption(ambientTrack);
 
-  const rootAudioRef = useRef<HTMLAudioElement | null>(null);
   const rootChimeRef = useRef<AmbientChimeController | null>(null);
-  const [isVoicePlaying, setIsVoicePlaying] = useState(false);
-  const [voiceCurrentTime, setVoiceCurrentTime] = useState(0);
-  const [voiceDuration, setVoiceDuration] = useState<number>(
-    voiceNote?.durationSec ?? 0
-  );
   const [isChimePlaying, setIsChimePlaying] = useState(false);
 
   const stopAllAudio = () => {
-    if (rootAudioRef.current) {
-      rootAudioRef.current.pause();
-      rootAudioRef.current.currentTime = 0;
-    }
-    rootChimeRef.current?.stop();
-    setIsVoicePlaying(false);
-    setVoiceCurrentTime(0);
+    rootChimeRef.current?.fadeOutAndStop();
+    audioCoordinator.pauseAllSpotify();
     setIsChimePlaying(false);
   };
 
+  // Register BGM controller with global audioCoordinator so any Spotify play immediately fades out & pauses BGM
   useEffect(() => {
-    setIsVoicePlaying(false);
-    setVoiceCurrentTime(0);
-    setVoiceDuration(voiceNote?.durationSec ?? 0);
-  }, [voiceNote?.audioUrl, voiceNote?.durationSec]);
+    const unregister = audioCoordinator.registerBgm({
+      pause: () => {
+        rootChimeRef.current?.fadeOutAndStop();
+        setIsChimePlaying(false);
+      },
+    });
+    return () => {
+      unregister();
+    };
+  }, []);
 
   useEffect(() => {
     if (!ambientEnabled && rootChimeRef.current) {
-      rootChimeRef.current.stop();
+      rootChimeRef.current.fadeOutAndStop();
       setIsChimePlaying(false);
     }
   }, [ambientEnabled]);
 
   useEffect(() => {
     return () => {
-      rootAudioRef.current?.pause();
       rootChimeRef.current?.stop();
+      audioCoordinator.pauseAllSpotify();
     };
   }, []);
 
-  const handleToggleVoicePlay = async () => {
-    const audio = rootAudioRef.current;
-    if (!audio || !voiceNote?.audioUrl) return;
-    if (isVoicePlaying) {
-      audio.pause();
-      setIsVoicePlaying(false);
-    } else {
-      try {
-        await audio.play();
-        setIsVoicePlaying(true);
-      } catch {
-        setIsVoicePlaying(false);
-      }
+  const startAmbientBgm = () => {
+    if (!ambientEnabled) return;
+    if (!rootChimeRef.current) {
+      rootChimeRef.current = createAmbientChimeController();
+    }
+    audioCoordinator.notifyBgmStarted();
+    rootChimeRef.current.start(project.mood, ambientTrack);
+    setIsChimePlaying(true);
+  };
+
+  const handleGiftRevealed = () => {
+    setStage('revealed');
+    if (ambientEnabled) {
+      startAmbientBgm();
     }
   };
 
   const handleToggleChime = () => {
     if (!ambientEnabled) return;
-    if (!rootChimeRef.current) {
-      rootChimeRef.current = createAmbientChimeController();
-    }
     if (isChimePlaying) {
-      rootChimeRef.current.stop();
+      rootChimeRef.current?.fadeOutAndStop();
       setIsChimePlaying(false);
     } else {
-      rootChimeRef.current.start(project.mood);
-      setIsChimePlaying(true);
-    }
-  };
-
-  const handleToggleFloatingPrimary = () => {
-    if (voiceNote?.audioUrl) {
-      void handleToggleVoicePlay();
-    } else if (ambientEnabled) {
-      handleToggleChime();
+      startAmbientBgm();
     }
   };
 
@@ -246,14 +235,6 @@ export function GiftExperience({ project: rawProject, mode }: GiftExperienceProp
             data={chapter.data}
             mood={project.mood}
             chapterIndex={idx}
-            externalPlayback={{
-              isVoicePlaying,
-              isChimePlaying,
-              currentTime: voiceCurrentTime,
-              duration: voiceDuration,
-              onToggleVoicePlay: () => void handleToggleVoicePlay(),
-              onToggleChime: handleToggleChime,
-            }}
           />
         );
       case 'drawing':
@@ -267,6 +248,10 @@ export function GiftExperience({ project: rawProject, mode }: GiftExperienceProp
       case 'love_notes':
         return (
           <RecipientLoveNotesChapter data={chapter.data} chapterIndex={idx} />
+        );
+      case 'scratch_card':
+        return (
+          <RecipientScratchCardChapter data={chapter.data} chapterIndex={idx} />
         );
       case 'finale':
         return (
@@ -289,15 +274,9 @@ export function GiftExperience({ project: rawProject, mode }: GiftExperienceProp
         darkMood ? 'bg-[#121A2F] text-[#FAF4E8]' : 'paper-texture'
       } relative flex flex-col items-center justify-between overflow-hidden ${
         mode === 'standalone'
-          ? `min-h-[calc(100vh-12rem)] px-4 pt-5 sm:px-6 sm:pt-10 ${
-              stage === 'revealed' && hasPlayableAudio
-                ? 'pb-28 sm:pb-24'
-                : 'pb-10 sm:pb-16'
-            }`
-          : `min-h-[580px] rounded-3xl border px-4 pt-8 sm:px-8 sm:pt-10 ${
+          ? 'min-h-[calc(100vh-12rem)] px-4 pt-5 pb-12 sm:px-6 sm:pt-10 sm:pb-16'
+          : `min-h-[580px] rounded-3xl border px-4 pt-8 pb-8 sm:px-8 sm:pt-10 sm:pb-10 ${
               darkMood ? 'border-[#E8C988]/20' : 'border-hairline'
-            } ${
-              stage === 'revealed' && hasPlayableAudio ? 'pb-20 sm:pb-20' : 'pb-8 sm:pb-10'
             }`
       }`}
       data-testid="gift-experience"
@@ -307,30 +286,19 @@ export function GiftExperience({ project: rawProject, mode }: GiftExperienceProp
       data-theme={darkMood ? 'dark' : 'light'}
       data-pacing={revealFlow.pacing}
       data-transition={revealFlow.transition}
+      data-opening-effect={project.openingEffect}
     >
-      {/* Persistent root audio element so voice playback survives page/card navigation */}
-      {voiceNote?.audioUrl && (
-        <audio
-          ref={rootAudioRef}
-          data-testid="gift-root-audio"
-          src={voiceNote.audioUrl}
-          preload="metadata"
-          onLoadedMetadata={(e) => {
-            const d = e.currentTarget.duration;
-            if (Number.isFinite(d) && d > 0) setVoiceDuration(d);
-          }}
-          onTimeUpdate={(e) =>
-            setVoiceCurrentTime(e.currentTarget.currentTime)
-          }
-          onEnded={() => {
-            setIsVoicePlaying(false);
-            setVoiceCurrentTime(0);
-          }}
-        />
-      )}
+      {/* Soft mood-reactive ambient glow (without crude flat SVG particles) */}
+      <MoodBackdrop mood={project.mood} showAmbientParticles={false} />
 
-      {/* Mood-reactive glow + ambient petals / hearts / sparkles */}
-      <MoodBackdrop mood={project.mood} />
+      {/* Photorealistic Gift-Opening Celebration Effects (Flowers / Sparkles / Butterflies / None) */}
+      <OpeningCelebrationOverlay
+        key={`celebration-${project.openingEffect ?? 'flowers'}-${replaySeed}`}
+        effect={project.openingEffect}
+        active={stage === 'revealed'}
+        darkMood={darkMood}
+        density="full"
+      />
 
       {/* Non-overlapping Live Demo Action Bar (in-flow at top, never covers opening or bouquet on mobile) */}
       {isStandaloneDemo && (
@@ -431,7 +399,7 @@ export function GiftExperience({ project: rawProject, mode }: GiftExperienceProp
               config={project.keepsakeBox}
               isDarkTheme={darkMood}
               speedMultiplier={moodConfig.speedMultiplier}
-              onComplete={() => setStage('revealed')}
+              onComplete={handleGiftRevealed}
             />
           )}
 
@@ -443,7 +411,7 @@ export function GiftExperience({ project: rawProject, mode }: GiftExperienceProp
               firstChapterLabel={firstChapterLabel}
               mood={project.mood}
               speedMultiplier={moodConfig.speedMultiplier}
-              onComplete={() => setStage('revealed')}
+              onComplete={handleGiftRevealed}
             />
           )}
 
@@ -454,7 +422,7 @@ export function GiftExperience({ project: rawProject, mode }: GiftExperienceProp
               recipientPreview={firstLetter?.recipientName}
               isDarkTheme={darkMood}
               speedMultiplier={moodConfig.speedMultiplier}
-              onComplete={() => setStage('revealed')}
+              onComplete={handleGiftRevealed}
             />
           )}
 
@@ -465,7 +433,7 @@ export function GiftExperience({ project: rawProject, mode }: GiftExperienceProp
               recipientPreview={firstLetter?.recipientName}
               isDarkTheme={darkMood}
               speedMultiplier={moodConfig.speedMultiplier}
-              onComplete={() => setStage('revealed')}
+              onComplete={handleGiftRevealed}
             />
           )}
 
@@ -724,18 +692,42 @@ export function GiftExperience({ project: rawProject, mode }: GiftExperienceProp
         </button>
       </div>
 
-      {/* Persistent Floating Mini Vinyl / Cassette Pill (remains active across page flips & card swipes) */}
-      {stage === 'revealed' && hasPlayableAudio && (
-        <FloatingMiniAudioBar
-          voiceNote={voiceNote}
-          ambientEnabled={ambientEnabled}
-          isVoicePlaying={isVoicePlaying}
-          isChimePlaying={isChimePlaying}
-          currentTime={voiceCurrentTime}
-          duration={voiceDuration}
-          onTogglePlay={handleToggleFloatingPrimary}
-          onToggleChime={handleToggleChime}
-        />
+      {/* Tiny, unobtrusive corner mute/unmute icon for invisible ambient BGM */}
+      {stage === 'revealed' && ambientEnabled && (
+        <button
+          type="button"
+          data-testid="ambient-bgm-mute-toggle"
+          data-playing={isChimePlaying ? 'true' : 'false'}
+          data-ambient-track={ambientTrack}
+          aria-pressed={isChimePlaying}
+          aria-label={
+            isChimePlaying
+              ? `Mute ${ambientOption.label}`
+              : `Unmute ${ambientOption.label}`
+          }
+          title={
+            isChimePlaying
+              ? `${ambientOption.label} playing — tap to mute`
+              : `${ambientOption.label} muted — tap to play`
+          }
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={handleToggleChime}
+          className={`fixed bottom-4 right-4 z-50 inline-flex h-10 w-10 items-center justify-center rounded-full border shadow-[0_8px_20px_rgba(25,39,30,0.18)] backdrop-blur-md transition-colors sm:bottom-5 sm:right-5 ${
+            darkMood
+              ? isChimePlaying
+                ? 'border-[#E8C988]/55 bg-[#1B2642]/90 text-[#E8C988] hover:bg-[#243256]'
+                : 'border-[#FAF4E8]/20 bg-[#1B2642]/80 text-[#CBD5E1]/75 hover:text-[#FAF4E8]'
+              : isChimePlaying
+                ? 'border-[#233329]/35 bg-[#FAF7F0]/95 text-[#233329] hover:border-[#233329]'
+                : 'border-[#D8C39E] bg-[#FAF7F0]/90 text-ink-muted hover:text-ink'
+          }`}
+        >
+          {isChimePlaying ? (
+            <Volume2 className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <VolumeX className="h-4 w-4" aria-hidden="true" />
+          )}
+        </button>
       )}
     </div>
   );

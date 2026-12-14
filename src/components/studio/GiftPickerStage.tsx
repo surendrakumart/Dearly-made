@@ -180,6 +180,29 @@ function PickerWatercolorIcon({ id }: { id: StudioItemId }) {
           </g>
         </svg>
       );
+
+    case 'scratch_card':
+      return (
+        <svg viewBox="0 0 88 72" fill="none" aria-hidden="true" className="h-14 w-16 sm:h-16 sm:w-20">
+          <defs>
+            <linearGradient id="pickerFoilGrad" x1="16" y1="18" x2="72" y2="56" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#C3A97E" />
+              <stop offset="45%" stopColor="#E7D7B9" />
+              <stop offset="70%" stopColor="#D8C39E" />
+              <stop offset="100%" stopColor="#BA9B6C" />
+            </linearGradient>
+          </defs>
+          <ellipse cx="44" cy="40" rx="33" ry="20" fill="#F5ECDC" fillOpacity="0.9" />
+          <rect x="13" y="16" width="62" height="42" rx="6" fill="#FAF7F0" stroke="#C3A97E" strokeWidth="1.4" />
+          <rect x="18" y="21" width="52" height="32" rx="3.5" fill="url(#pickerFoilGrad)" />
+          {/* Revealed diagonal scratch ribbon showing Botanical Linen paper underneath */}
+          <path d="M23 43C31 37 42 35 55 29" stroke="#FAF7F0" strokeWidth="6.5" strokeLinecap="round" />
+          <path d="M35 37.5L47 33" stroke="#233329" strokeWidth="1.3" strokeLinecap="round" strokeOpacity="0.65" />
+          {/* Tiny shimmering foil flecks */}
+          <rect x="57" y="25" width="3" height="2" rx="0.5" transform="rotate(24 57 25)" fill="#FFF8E8" />
+          <rect x="26" y="26" width="2.5" height="2" rx="0.5" transform="rotate(-18 26 26)" fill="#FFF8E8" />
+        </svg>
+      );
   }
 }
 
@@ -197,7 +220,7 @@ export function GiftPickerStage({
   return (
     <div
       data-testid="gift-picker-stage"
-      className="craft-desk-dots flex min-h-screen flex-col pb-28"
+      className="craft-desk-dots flex min-h-screen flex-col pb-32"
     >
       {/* Slim Top Bar with Dearly Made logo and Back to Home */}
       <header className="sticky top-0 z-30 border-b border-hairline/85 bg-parchment/95">
@@ -256,9 +279,9 @@ export function GiftPickerStage({
           </p>
         </motion.div>
 
-        {/* Responsive Card Grid: 5 across desktop (2 symmetrical rows of 5), 2 across mobile */}
+        {/* Responsive Card Grid: 4 across desktop (4 + 4 + 3 balanced rows), 3 tablet, 2 mobile */}
         <div
-          className="mt-8 grid grid-cols-2 gap-3.5 sm:gap-4 lg:grid-cols-5"
+          className="mt-8 grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4"
           data-testid="picker-cards-grid"
         >
           {STUDIO_PICKER_ITEMS.map((item) => {

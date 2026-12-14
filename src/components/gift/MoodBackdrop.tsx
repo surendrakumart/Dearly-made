@@ -3,6 +3,7 @@ import { getMoodConfig, type GiftMood } from '../../utils/giftProject';
 
 interface MoodBackdropProps {
   mood: GiftMood;
+  showAmbientParticles?: boolean;
 }
 
 const PARTICLE_SLOTS = [
@@ -25,7 +26,10 @@ const STAR_DOTS = [
   { id: 's8', left: '36%', top: '84%', size: 2, delay: 1.3 },
 ];
 
-export function MoodBackdrop({ mood }: MoodBackdropProps) {
+export function MoodBackdrop({
+  mood,
+  showAmbientParticles = true,
+}: MoodBackdropProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const config = getMoodConfig(mood);
   const isMidnight = mood === 'dramatic';
@@ -85,8 +89,9 @@ export function MoodBackdrop({ mood }: MoodBackdropProps) {
           />
         ))}
 
-      {/* Ambient mood particles: petals (sweet), hearts (playful), sparkles (dramatic) */}
-      {PARTICLE_SLOTS.map((slot, index) => {
+      {/* Ambient mood particles (disabled when photorealistic opening effects are active) */}
+      {showAmbientParticles &&
+        PARTICLE_SLOTS.map((slot, index) => {
         const duration = slot.baseDuration * config.speedMultiplier;
 
         return (

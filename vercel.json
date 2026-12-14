@@ -1,10 +1,13 @@
 {
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/((?!google691a06759f3b5c8e\\.html$|robots\\.txt$|sitemap\\.xml$|manifest\\.webmanifest$|favicon\\.svg$|og-preview\\.png$|effects/|flowers/|wraps/|assets/).*)",
+      "destination": "/index.html"
+    }
   ],
   "headers": [
     {
-      "source": "/(flowers|wraps)/(.*)",
+      "source": "/(flowers|wraps|effects)/(.*)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
       ]

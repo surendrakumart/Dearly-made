@@ -15,8 +15,10 @@ import {
   updateLoveNotesChapterInProject,
   updateMusicChapterInProject,
   updatePolaroidsChapterInProject,
+  updateScratchCardChapterInProject,
   type GiftProject,
   type LetterChapterData,
+  type ScratchCardChapterData,
 } from '../utils/giftProject';
 import type { BouquetChapterData } from '../utils/bouquet';
 import type {
@@ -54,6 +56,7 @@ import { MusicStudioCanvas } from '../components/music/MusicStudioCanvas';
 import { DrawingStudioCanvas } from '../components/drawing/DrawingStudioCanvas';
 import { BalloonsStudioCanvas } from '../components/balloons/BalloonsStudioCanvas';
 import { LoveNotesStudioCanvas } from '../components/loveNotes/LoveNotesStudioCanvas';
+import { ScratchCardStudioCanvas } from '../components/scratch/ScratchCardStudioCanvas';
 import { FinaleStage } from '../components/finale/FinaleStage';
 import {
   FloatingStudioDock,
@@ -243,8 +246,13 @@ export function CreatePage() {
     if (tabId !== 'bouquet') {
       setSelectedStemUid(null);
     }
-    // Doodles, Balloons, and Little Notes edit directly on canvas without a floating popover
-    if (tabId === 'drawing' || tabId === 'balloons' || tabId === 'love_notes') {
+    // Doodles, Balloons, Little Notes, and Scratch Card edit directly on canvas without a floating popover
+    if (
+      tabId === 'drawing' ||
+      tabId === 'balloons' ||
+      tabId === 'love_notes' ||
+      tabId === 'scratch_card'
+    ) {
       setActiveCanvasTab(tabId);
       setOpenPopover(null);
       return;
@@ -272,6 +280,8 @@ export function CreatePage() {
   const drawingChapter = project.chapters.find((ch) => ch.type === 'drawing') ?? null;
   const balloonsChapter = project.chapters.find((ch) => ch.type === 'balloons') ?? null;
   const loveNotesChapter = project.chapters.find((ch) => ch.type === 'love_notes') ?? null;
+  const scratchCardChapter =
+    project.chapters.find((ch) => ch.type === 'scratch_card') ?? null;
   const finaleChapter = project.chapters.find((ch) => ch.type === 'finale') ?? null;
 
   const handleUpdateLetter = (patch: Partial<LetterChapterData>) => {
@@ -332,6 +342,15 @@ export function CreatePage() {
     if (!loveNotesChapter) return;
     setProject((prev) =>
       updateLoveNotesChapterInProject(prev, loveNotesChapter.id, updater)
+    );
+  };
+
+  const handleUpdateScratchCard = (
+    updater: (prev: ScratchCardChapterData) => ScratchCardChapterData
+  ) => {
+    if (!scratchCardChapter) return;
+    setProject((prev) =>
+      updateScratchCardChapterInProject(prev, scratchCardChapter.id, updater)
     );
   };
 
@@ -544,6 +563,11 @@ export function CreatePage() {
           <LoveNotesStudioCanvas
             data={loveNotesChapter.data}
             onUpdateLoveNotes={handleUpdateLoveNotes}
+          />
+        ) : activeCanvasTab === 'scratch_card' && scratchCardChapter ? (
+          <ScratchCardStudioCanvas
+            data={scratchCardChapter.data}
+            onUpdateScratchCard={handleUpdateScratchCard}
           />
         ) : activeCanvasTab === 'finale' && finaleChapter ? (
           <div className="mx-auto w-full max-w-5xl px-4 py-3 sm:px-6">

@@ -30,14 +30,18 @@ import {
   addSpotifyTrack,
   moveSpotifyTrack,
   removeSpotifyTrack,
+  resolveAmbientTrack,
   type MusicChapterData,
 } from '../../utils/chaptersMedia';
 import {
+  AMBIENT_BGM_OPTIONS,
   createAmbientChimeController,
+  type AmbientBgmTrackId,
   type AmbientChimeController,
 } from '../../utils/ambientChime';
+import { audioCoordinator } from '../../utils/audioCoordinator';
 
-type MusicSubTab = 'voice' | 'spotify' | 'ambience';
+type MusicSubTab = 'ambience' | 'spotify' | 'voice';
 
 const MIC_REQUEST_TIMEOUT_MS = 3000;
 
@@ -68,7 +72,7 @@ export function MusicDockPopover({
   onUpdateMusic,
   onClose,
 }: MusicDockPopoverProps) {
-  const [subTab, setSubTab] = useState<MusicSubTab>('voice');
+  const [subTab, setSubTab] = useState<MusicSubTab>('spotify');
   const [requestingMic, setRequestingMic] = useState(false);
   const [recording, setRecording] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -335,16 +339,38 @@ export function MusicDockPopover({
     setSpotifyInput('');
   };
 
+  const selectedAmbientTrack = resolveAmbientTrack(data);
+
   const handleTogglePreviewChime = () => {
+    if (selectedAmbientTrack === 'none') return;
     if (!chimeRef.current) {
       chimeRef.current = createAmbientChimeController();
     }
     if (previewingChime) {
-      chimeRef.current.stop();
+      chimeRef.current.fadeOutAndStop();
       setPreviewingChime(false);
     } else {
-      chimeRef.current.start(mood);
+      audioCoordinator.notifyBgmStarted();
+      chimeRef.current.start(mood, selectedAmbientTrack);
       setPreviewingChime(true);
+    }
+  };
+
+  const handleSelectAmbientTrack = (trackId: AmbientBgmTrackId) => {
+    onUpdateMusic((prev) => ({
+      ...prev,
+      ambientTrack: trackId,
+      ambientEnabled: trackId !== 'none',
+    }));
+    if (trackId === 'none') {
+      chimeRef.current?.fadeOutAndStop();
+      setPreviewingChime(false);
+    } else if (previewingChime) {
+      if (!chimeRef.current) {
+        chimeRef.current = createAmbientChimeController();
+      }
+      audioCoordinator.notifyBgmStarted();
+      chimeRef.current.start(mood, trackId);
     }
   };
 
@@ -361,12 +387,12 @@ export function MusicDockPopover({
         >
           {(
             [
-              { id: 'voice', label: 'Voice / Audio' },
+              { id: 'ambience', label: 'Ambience' },
               {
                 id: 'spotify',
                 label: `Spotify (${data.tracks.length}/${MAX_SPOTIFY_TRACKS})`,
               },
-              { id: 'ambience', label: 'Ambience' },
+              { id: 'voice', label: 'Voice Note' },
             ] as { id: MusicSubTab; label: string }[]
           ).map((tab) => {
             const active = subTab === tab.id;
@@ -652,57 +678,58 @@ export function MusicDockPopover({
         </div>
       )}
 
-      {/* SECTION 3: AMBIENT MOOD MUSIC-BOX TOGGLE */}
+      {/* SECTION 3: BUILT-IN SOOTHING & NATURE BACKGROUND SOUNDSCAPES */}
       {subTab === 'ambience' && (
         <div className="space-y-3">
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-hairline bg-parchment/45 px-3.5 py-3">
-            <div>
-              <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <Sparkles className="h-3.5 w-3.5 text-gold-deep" aria-hidden="true" />
-                <span>Gentle Music-Box Ambience</span>
-              </p>
-              <p className="mt-0.5 text-[11px] text-ink-muted">
-                Soft built-in chime notes tuned to your gift’s mood (muted until tapped)
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={data.ambientEnabled}
-              aria-label="Enable gentle music-box ambience"
-              data-testid="toggle-ambient-chime"
-              onClick={() =>
-                onUpdateMusic((prev) => ({
-                  ...prev,
-                  ambientEnabled: !prev.ambientEnabled,
-                }))
-              }
-              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-                data.ambientEnabled ? 'bg-teal' : 'bg-hairline'
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className={`inline-block h-5 w-5 transform rounded-full bg-ivory shadow-xs transition-transform ${
-                  data.ambientEnabled ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
-            </button>
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            {AMBIENT_BGM_OPTIONS.map((opt) => {
+              const active = selectedAmbientTrack === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-testid={`dock-bgm-option-${opt.id}`}
+                  aria-pressed={active}
+                  onClick={() => handleSelectAmbientTrack(opt.id)}
+                  className={`flex flex-col items-start rounded-xl border px-3 py-2 text-left transition-colors ${
+                    active
+                      ? 'border-[#233329] bg-[#233329] text-[#FAF7F0]'
+                      : 'border-hairline bg-parchment/45 text-ink hover:border-gold'
+                  }`}
+                >
+                  <span className="text-xs font-semibold">{opt.label}</span>
+                  <span
+                    className={`text-[10px] ${
+                      active ? 'text-[#FAF7F0]/75' : 'text-ink-muted'
+                    }`}
+                  >
+                    {opt.description}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={handleTogglePreviewChime}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-hairline bg-ivory px-3.5 py-1.5 text-xs font-semibold text-ink hover:border-teal/70"
-            >
-              {previewingChime ? (
-                <Volume2 className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
-              ) : (
-                <VolumeX className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
-              )}
-              <span>{previewingChime ? 'Stop Chime Preview' : 'Test Chime Sound'}</span>
-            </button>
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-muted">
+              <Sparkles className="h-3.5 w-3.5 text-gold-deep" aria-hidden="true" />
+              <span>Plays softly when your gift opens</span>
+            </span>
+
+            {selectedAmbientTrack !== 'none' && (
+              <button
+                type="button"
+                onClick={handleTogglePreviewChime}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-hairline bg-ivory px-3.5 py-1 text-xs font-semibold text-ink hover:border-teal/70"
+              >
+                {previewingChime ? (
+                  <Volume2 className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+                )}
+                <span>{previewingChime ? 'Stop Preview' : 'Test Sound'}</span>
+              </button>
+            )}
           </div>
         </div>
       )}

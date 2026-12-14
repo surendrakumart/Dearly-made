@@ -5,6 +5,7 @@ import {
   Check,
   Flower2,
   Heart,
+  Layers,
   Loader2,
   Mail,
   Music2,
@@ -112,6 +113,7 @@ const DOCK_META: Record<
   drawing: { label: 'Doodles', icon: Pencil },
   balloons: { label: 'Balloons', icon: Heart },
   love_notes: { label: 'Little Notes', icon: StickyNote },
+  scratch_card: { label: 'Scratch Card', icon: Layers },
   finale: { label: 'Finale', icon: Sparkles },
 };
 

@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowUp,
   Check,
+  CircleOff,
   Flame,
   Flower2,
   GripVertical,
@@ -30,13 +31,20 @@ import {
   resolvePasscodeLength,
   sanitizePasscodeInput,
   updateKeepsakeBoxInProject,
+  updateOpeningEffectInProject,
   updateRevealFlowInProject,
   updateYesNoGateInProject,
   type GiftMood,
   type GiftProject,
+  type OpeningEffectId,
   type OpeningVariantOption,
   type PasscodeLength,
 } from '../../utils/giftProject';
+import {
+  OPENING_EFFECT_OPTIONS,
+  getOpeningEffectOption,
+  normalizeOpeningEffect,
+} from '../../utils/openingEffects';
 import {
   BOTANICAL_TUCK_OPTIONS,
   BOX_COLOR_SWATCHES,
@@ -55,6 +63,7 @@ import {
 } from '../../utils/revealFlow';
 import { WrapMiniArt } from './WrapMiniArt';
 import { MoodBackdrop } from '../gift/MoodBackdrop';
+import { OpeningCelebrationOverlay } from '../gift/OpeningCelebrationOverlay';
 import { GiftBox3TapReveal } from '../gift/GiftBox3TapReveal';
 import { KeepsakeBookReveal } from '../gift/KeepsakeBookReveal';
 import { VintageMailerReveal } from '../gift/VintageMailerReveal';
@@ -105,6 +114,8 @@ export function WrapAndFlowStage({
     : 'Page 1 Inside';
   const displayTeaser = resolveDisplayTeaser(project);
   const keepsakeBox = normalizeKeepsakeBoxConfig(project.keepsakeBox);
+  const activeOpeningEffect = normalizeOpeningEffect(project.openingEffect);
+  const openingEffectMeta = getOpeningEffectOption(activeOpeningEffect);
   const darkMood = isDarkMood(project.mood);
 
   const handleSelectVariant = (variant: OpeningVariantOption) => {
@@ -808,8 +819,100 @@ export function WrapAndFlowStage({
                 Set the ambient glow &amp; particles, plus optional playful or passcode gates.
               </p>
 
-              {/* Gift Mood / Theme */}
+              {/* Opening Celebration Effect Selector (Zero Emojis) */}
               <div className="mt-5">
+                <div className="mb-2 flex items-baseline justify-between gap-2">
+                  <p className="text-xs font-semibold text-ink-muted">
+                    Opening Celebration Effect
+                  </p>
+                  <span className="text-[11px] font-medium text-teal-dark">
+                    Live preview on right
+                  </span>
+                </div>
+                <div
+                  data-testid="opening-effect-selector"
+                  className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+                >
+                  {OPENING_EFFECT_OPTIONS.map((effectOpt) => {
+                    const active = activeOpeningEffect === effectOpt.id;
+                    return (
+                      <button
+                        key={effectOpt.id}
+                        type="button"
+                        aria-pressed={active}
+                        data-testid={`wrap-effect-${effectOpt.id}`}
+                        onClick={() =>
+                          onUpdateProject((prev) =>
+                            updateOpeningEffectInProject(
+                              prev,
+                              effectOpt.id as OpeningEffectId
+                            )
+                          )
+                        }
+                        className={`flex flex-col items-start rounded-2xl border-2 px-3 py-2.5 text-left transition-colors ${
+                          active
+                            ? 'border-teal bg-teal-soft/45'
+                            : 'border-hairline bg-ivory/85 hover:border-gold/80'
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-1">
+                          {effectOpt.id === 'flowers' && (
+                            <Flower2
+                              className={`h-4 w-4 ${active ? 'text-teal-dark' : 'text-rose-deep'}`}
+                              aria-hidden="true"
+                            />
+                          )}
+                          {effectOpt.id === 'sparkles' && (
+                            <Sparkles
+                              className={`h-4 w-4 ${active ? 'text-teal-dark' : 'text-gold-deep'}`}
+                              aria-hidden="true"
+                            />
+                          )}
+                          {effectOpt.id === 'butterflies' && (
+                            <svg
+                              viewBox="0 0 20 20"
+                              fill="none"
+                              aria-hidden="true"
+                              className={`h-4 w-4 ${active ? 'text-teal-dark' : 'text-rose-deep'}`}
+                            >
+                              <path
+                                d="M10 9.5C8.5 5.5 4.2 3.2 2.4 5.4C1.2 6.8 2.4 9.8 5.2 10.6C3.2 11.4 2.5 14 4.1 15.3C5.6 16.5 8.5 14.8 10 12C11.5 14.8 14.4 16.5 15.9 15.3C17.5 14 16.8 11.4 14.8 10.6C17.6 9.8 18.8 6.8 17.6 5.4C15.8 3.2 11.5 5.5 10 9.5Z"
+                                stroke="currentColor"
+                                strokeWidth="1.5"
+                                strokeLinejoin="round"
+                              />
+                              <path
+                                d="M10 7V15.5"
+                                stroke="currentColor"
+                                strokeWidth="1.4"
+                                strokeLinecap="round"
+                              />
+                            </svg>
+                          )}
+                          {effectOpt.id === 'none' && (
+                            <CircleOff
+                              className={`h-4 w-4 ${active ? 'text-teal-dark' : 'text-ink-subtle'}`}
+                              aria-hidden="true"
+                            />
+                          )}
+                          {active && (
+                            <Check className="h-3.5 w-3.5 text-teal-dark" aria-hidden="true" />
+                          )}
+                        </div>
+                        <span className="mt-2 text-xs font-semibold text-ink sm:text-sm">
+                          {effectOpt.label}
+                        </span>
+                        <span className="mt-0.5 text-[11px] leading-snug text-ink-muted">
+                          {effectOpt.description}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Gift Mood / Theme */}
+              <div className="mt-5 border-t border-hairline/75 pt-5">
                 <p className="mb-2 text-xs font-semibold text-ink-muted">
                   Gift Mood &amp; Atmosphere
                 </p>
@@ -843,11 +946,7 @@ export function WrapAndFlowStage({
                           {mood.label}
                         </span>
                         <span className="mt-0.5 text-[11px] leading-snug text-ink-muted">
-                          {mood.particleType === 'petals'
-                            ? 'Drifting petals'
-                            : mood.particleType === 'hearts'
-                              ? 'Drifting hearts'
-                              : 'Gold sparkles'}
+                          {mood.description}
                         </span>
                       </button>
                     );
@@ -1127,9 +1226,16 @@ export function WrapAndFlowStage({
                   : 'paper-texture border-hairline'
               }`}
             >
-              <MoodBackdrop mood={project.mood} />
+              <MoodBackdrop mood={project.mood} showAmbientParticles={false} />
+              <OpeningCelebrationOverlay
+                key={`stage-preview-effect-${activeOpeningEffect}`}
+                effect={activeOpeningEffect}
+                active={true}
+                darkMood={darkMood}
+                density="preview"
+              />
 
-              <div className="relative z-10 flex items-center justify-between gap-3">
+              <div className="relative z-30 flex items-center justify-between gap-3">
                 <div>
                   <p
                     className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${
@@ -1143,7 +1249,7 @@ export function WrapAndFlowStage({
                       darkMood ? 'text-[#E8DFCE]/80' : 'text-ink-muted'
                     }`}
                   >
-                    {openingMeta.label} &middot; {moodConfig.label}
+                    {openingMeta.label} &middot; {openingEffectMeta.label}
                   </p>
                 </div>
 

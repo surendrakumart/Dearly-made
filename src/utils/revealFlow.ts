@@ -177,6 +177,14 @@ export function getChapterFlowMeta(chapter: Pick<GiftChapter, 'type'>): ChapterF
         parcelTag: 'Open When',
         emoji: '💌',
       };
+    case 'scratch_card':
+      return {
+        type: 'scratch_card',
+        label: 'Foil Scratch Card',
+        shortLabel: 'Scratch Card',
+        parcelTag: 'Scratch Me',
+        emoji: '✦',
+      };
     case 'finale':
       return {
         type: 'finale',

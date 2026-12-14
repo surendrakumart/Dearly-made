@@ -61,6 +61,32 @@ export function validateEmailAddress(rawEmail: string): string | null {
   return null;
 }
 
+export const PASSWORD_REQUIREMENT_HINT =
+  'At least 6 characters, with at least 1 letter and 1 number';
+
+export const PASSWORD_STRENGTH_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{6,}$/;
+
+export interface PasswordStrengthChecks {
+  hasMinLength: boolean;
+  hasLetter: boolean;
+  hasNumber: boolean;
+  isValid: boolean;
+}
+
+export function getPasswordStrengthChecks(
+  password: string
+): PasswordStrengthChecks {
+  const hasMinLength = password.length >= 6;
+  const hasLetter = /[A-Za-z]/.test(password);
+  const hasNumber = /\d/.test(password);
+  return {
+    hasMinLength,
+    hasLetter,
+    hasNumber,
+    isValid: PASSWORD_STRENGTH_REGEX.test(password),
+  };
+}
+
 export function validateAuthPassword(
   password: string,
   mode: 'signin' | 'signup'
@@ -68,10 +94,44 @@ export function validateAuthPassword(
   if (!password) {
     return 'Please enter your password.';
   }
-  if (mode === 'signup' && password.length < 6) {
-    return 'Password must be at least 6 characters.';
+  if (mode === 'signup' && !PASSWORD_STRENGTH_REGEX.test(password)) {
+    return 'Password must be at least 6 characters, with at least 1 letter and 1 number.';
   }
   return null;
+}
+
+/**
+ * Returns true when a Supabase sign-in error indicates the email may not have
+ * an account yet (allowing seamless transition to Create Account / signUp).
+ */
+export function isSignInUnregisteredCandidateError(
+  message?: string | null
+): boolean {
+  const lower = (message ?? '').trim().toLowerCase();
+  return (
+    lower.includes('invalid login credentials') ||
+    lower.includes('user not found') ||
+    lower.includes('no user found')
+  );
+}
+
+/**
+ * Detects whether a Supabase signUp response indicates the email is ALREADY
+ * registered (either via explicit error or Supabase's anti-enumeration
+ * obfuscated user with empty `identities: []`).
+ */
+export function isAlreadyRegisteredSignUpResult(
+  errorMessage?: string | null,
+  user?: { identities?: unknown[] | null } | null
+): boolean {
+  const lower = (errorMessage ?? '').trim().toLowerCase();
+  if (lower.includes('user already registered') || lower.includes('already exists')) {
+    return true;
+  }
+  if (user && Array.isArray(user.identities) && user.identities.length === 0) {
+    return true;
+  }
+  return false;
 }
 
 /**

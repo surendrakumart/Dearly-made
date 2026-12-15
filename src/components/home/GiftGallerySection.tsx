@@ -62,20 +62,20 @@ export function GiftGallerySection() {
         {/* Compact, Airy Shelf Heading */}
         <div className="mx-auto max-w-2xl text-center">
           <p className="font-hand text-2xl font-medium text-rose-deep">
-            Ready to personalise
+            Curated examples
           </p>
           <h2
             id="templates-shelf-heading"
-            className="mt-1 font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl"
+            className="mt-1 font-serif text-3xl font-semibold tracking-tight text-ink text-balance sm:text-4xl"
           >
-            Templates Shelf
+            Start from a handcrafted example
           </h2>
           <p className="mt-2.5 text-sm leading-relaxed text-ink-muted sm:text-base">
-            Pick an occasion to filter our handcrafted stationery keepsakes, or jump straight into the studio.
+            Filter by occasion to unwrap a live preview or customise any layout in your studio.
           </p>
         </div>
 
-        {/* 1-Tap Occasion Filter Pills */}
+        {/* 1-Tap Occasion Filter Buttons */}
         <div
           role="group"
           aria-label="Filter templates by occasion"
@@ -171,6 +171,20 @@ export function GiftGallerySection() {
               </article>
             );
           })}
+        </div>
+
+        {/* Quiet Closing Prompt */}
+        <div className="mt-12 flex flex-col items-center justify-center gap-3 text-center sm:flex-row">
+          <p className="text-sm text-ink/85">
+            Want to build your own combination from a blank craft desk?
+          </p>
+          <Link
+            to="/create"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-teal px-6 py-2.5 text-xs font-semibold text-ivory shadow-xs transition-colors hover:bg-teal-dark whitespace-nowrap sm:text-sm"
+          >
+            <span>Start a Gift</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
         </div>
       </div>
     </section>

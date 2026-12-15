@@ -1,6 +1,9 @@
 import {
+  computeGiftExpiryIso,
   deleteGiftFromStorage,
   getRecipientSummary,
+  isGiftExpired,
+  isGiftFinalised,
   isValidGiftProject,
   listSavedGiftsFromStorage,
   loadGiftByIdFromStorage,
@@ -19,6 +22,7 @@ import { findDemoGiftById } from '../utils/demoGifts';
 import { isLocalDrawingDataUrl } from '../utils/drawing';
 import {
   dataUrlToBlob,
+  extractCloudinaryPublicIdFromUrl,
   isCloudinaryConfigured,
   uploadAudioMedia,
   uploadDataUrlImage,
@@ -32,9 +36,18 @@ export const STATUS_SAVED_LOCALLY_NO_KEYS =
   'Saved Locally — add Supabase keys to share across devices';
 export const STATUS_SAVED_LOCALLY_OFFLINE =
   'Saved Locally — cloud sync unavailable right now';
+export const STATUS_SIGN_IN_TO_SHARE =
+  'Saved Locally — sign in to publish a 90-day cloud share link';
+export const STATUS_FINALISED_READ_ONLY =
+  'This keepsake is already finalised and read-only — duplicate it to create an editable copy';
 
 export type GiftSaveSource = 'cloud' | 'local';
 export type GiftLoadSource = 'demo' | 'cloud' | 'local' | 'none';
+export type GiftLifecycleStatus = 'draft' | 'finalised' | 'expired';
+export type GiftSaveErrorCode =
+  | 'rls_auth_required'
+  | 'rls_finalised_read_only'
+  | 'network_error';
 
 export interface SupabaseGiftRow {
   slug: string;
@@ -43,6 +56,12 @@ export interface SupabaseGiftRow {
   payload: GiftProject;
   updated_at: string;
   user_id?: string | null;
+  status?: 'draft' | 'finalised';
+  finalised_at?: string | null;
+  expires_at?: string | null;
+  media_public_ids?: string[];
+  view_count?: number | null;
+  first_opened_at?: string | null;
 }
 
 export interface GiftSaveResult {
@@ -50,21 +69,30 @@ export interface GiftSaveResult {
   source: GiftSaveSource;
   slug: string;
   statusText: string;
+  finalisedAt?: string | null;
+  expiresAt?: string | null;
+  mediaPublicIds?: string[];
+  errorCode?: GiftSaveErrorCode;
   errorMessage?: string;
 }
 
 export interface GiftLoadResult {
   project: GiftProject | null;
   source: GiftLoadSource;
+  isExpired?: boolean;
   errorMessage?: string;
 }
 
 export interface UnifiedGiftRecord {
   slug: string;
   project: GiftProject;
-  /** True when synced to Supabase cloud OR marked published via Share Link */
+  /** True when finalised/published (active or expired) */
   isShared: boolean;
+  lifecycleStatus: GiftLifecycleStatus;
+  expiresAt: string | null;
   storageOrigin: 'cloud' | 'local' | 'both';
+  viewCount?: number;
+  firstOpenedAt?: string | null;
 }
 
 export interface ListUnifiedGiftsResult {
@@ -116,7 +144,12 @@ export interface SupabaseGiftsClientLike {
       eq: (
         column: string,
         value: string
-      ) => PromiseLike<{ error: { message?: string } | null }>;
+      ) => PromiseLike<{ error: { message?: string } | null }> & {
+        eq?: (
+          column: string,
+          value: string
+        ) => PromiseLike<{ error: { message?: string } | null }>;
+      };
     };
   };
 }
@@ -257,12 +290,85 @@ export function prepareGiftPayloadForCloud(project: GiftProject): GiftProject {
   });
 }
 
+/**
+ * Extracts and deduplicates all Cloudinary `public_id` values referenced anywhere
+ * in a `GiftProject` (including already-recorded `mediaPublicIds` and any
+ * Cloudinary delivery URLs across chapters, lock, popup, digicam, and ending).
+ */
+export function extractAllCloudinaryPublicIds(project: GiftProject): string[] {
+  const ids = new Set<string>();
+
+  const addIfPresent = (value?: string | null) => {
+    if (typeof value === 'string' && value.trim().length > 0) {
+      ids.add(value.trim());
+    }
+  };
+  const addFromUrl = (url?: unknown) => {
+    const parsed = extractCloudinaryPublicIdFromUrl(url);
+    if (parsed) ids.add(parsed);
+  };
+
+  if (Array.isArray(project.mediaPublicIds)) {
+    for (const id of project.mediaPublicIds) {
+      addIfPresent(id);
+    }
+  }
+
+  for (const chapter of project.chapters) {
+    if (chapter.type === 'polaroids') {
+      for (const photo of chapter.data.photos) {
+        addFromUrl(photo.imageUrl);
+      }
+      addFromUrl(chapter.data.locket?.photoUrl);
+    } else if (chapter.type === 'drawing') {
+      addFromUrl(chapter.data.imageUrl);
+    } else if (chapter.type === 'spotify_songs') {
+      addFromUrl(chapter.data.voiceNote?.audioUrl);
+    } else if (chapter.type === 'open_when') {
+      for (const env of chapter.data.envelopes) {
+        addFromUrl(env.photoUrl);
+      }
+    } else if (chapter.type === 'letter' && chapter.data.openWhen) {
+      for (const env of chapter.data.openWhen.envelopes) {
+        addFromUrl(env.photoUrl);
+      }
+    } else if (chapter.type === 'bouquet' && Array.isArray(chapter.data.photoPetals)) {
+      for (const petalUrl of chapter.data.photoPetals) {
+        addFromUrl(petalUrl);
+      }
+    }
+  }
+
+  addFromUrl(project.yesNoGate?.customGifUrl);
+  addFromUrl(project.lock?.photoUrl);
+  addFromUrl(project.digicamCover?.photoUrl);
+  addFromUrl(project.ending?.coverAvatarUrl);
+
+  return Array.from(ids);
+}
+
 export function buildGiftSupabaseRow(
   project: GiftProject,
   nowIso: string = new Date().toISOString(),
   userId: string | null = null
 ): SupabaseGiftRow {
-  const payload = prepareGiftPayloadForCloud(project);
+  const cleaned = prepareGiftPayloadForCloud(project);
+  const finalised = isGiftFinalised(cleaned);
+  const dbStatus: 'draft' | 'finalised' = finalised ? 'finalised' : 'draft';
+  const finalisedAt = finalised ? cleaned.finalisedAt || nowIso : null;
+  const expiresAt = finalised
+    ? cleaned.expiresAt || computeGiftExpiryIso(finalisedAt ?? nowIso)
+    : null;
+  const mediaPublicIds = extractAllCloudinaryPublicIds(cleaned);
+
+  const payload: GiftProject = normalizeGiftProject({
+    ...cleaned,
+    status: dbStatus,
+    ...(finalisedAt ? { finalisedAt } : {}),
+    ...(expiresAt ? { expiresAt } : {}),
+    mediaPublicIds,
+  });
+
   return {
     slug: payload.id.trim(),
     title: payload.title.trim() || 'My Handmade Gift',
@@ -270,12 +376,42 @@ export function buildGiftSupabaseRow(
     payload,
     updated_at: nowIso,
     user_id: userId ?? null,
+    status: dbStatus,
+    finalised_at: finalisedAt,
+    expires_at: expiresAt,
+    media_public_ids: mediaPublicIds,
   };
 }
 
 function isMissingUserIdColumnError(message?: string): boolean {
   const lower = (message ?? '').toLowerCase();
   return lower.includes('user_id') && (lower.includes('column') || lower.includes('schema cache'));
+}
+
+function isMissingLifecycleColumnError(message?: string): boolean {
+  const lower = (message ?? '').toLowerCase();
+  const mentionsColumn =
+    lower.includes('column') || lower.includes('schema cache');
+  if (!mentionsColumn) return false;
+  return (
+    lower.includes('finalised_at') ||
+    lower.includes('expires_at') ||
+    lower.includes('media_public_ids') ||
+    lower.includes("'status'") ||
+    lower.includes('"status"') ||
+    lower.includes('status column')
+  );
+}
+
+function isRlsPolicyViolationError(error?: { message?: string; code?: string } | null): boolean {
+  if (!error) return false;
+  if (error.code === '42501') return true;
+  const lower = (error.message ?? '').toLowerCase();
+  return (
+    lower.includes('row-level security') ||
+    lower.includes('violates row-level security') ||
+    lower.includes('permission denied')
+  );
 }
 
 function isMissingCreatedAtColumnError(message?: string): boolean {
@@ -302,6 +438,12 @@ export async function syncLocalMediaToCloudinary(
   }
 
   let updated = project;
+  const collectedPublicIds = new Set<string>(extractAllCloudinaryPublicIds(project));
+  const trackPublicId = (res: { publicId?: string; url?: string }) => {
+    const id =
+      res.publicId?.trim() || extractCloudinaryPublicIdFromUrl(res.url) || null;
+    if (id) collectedPublicIds.add(id);
+  };
 
   for (const chapter of project.chapters) {
     if (chapter.type === 'drawing' && isLocalDrawingDataUrl(chapter.data.imageUrl)) {
@@ -311,6 +453,7 @@ export async function syncLocalMediaToCloudinary(
           `dearly-sketch-${chapter.id}.webp`
         );
         if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+          trackPublicId(res);
           updated = updateDrawingChapterInProject(updated, chapter.id, (prev) => ({
             ...prev,
             imageUrl: res.url,
@@ -331,6 +474,7 @@ export async function syncLocalMediaToCloudinary(
             `dearly-photo-${photo.id}.webp`
           );
           if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+            trackPublicId(res);
             updated = updatePolaroidsChapterInProject(updated, chapter.id, (prev) => ({
               ...prev,
               photos: prev.photos.map((p) =>
@@ -355,6 +499,7 @@ export async function syncLocalMediaToCloudinary(
             `dearly-locket-${chapter.id}.webp`
           );
           if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+            trackPublicId(res);
             updated = updatePolaroidsChapterInProject(updated, chapter.id, (prev) => ({
               ...prev,
               locket: { ...prev.locket, photoUrl: res.url },
@@ -375,6 +520,7 @@ export async function syncLocalMediaToCloudinary(
         const blob = dataUrlToBlob(chapter.data.voiceNote.audioUrl);
         const res = await uploadAudioMedia(blob, `dearly-voice-${chapter.id}.webm`);
         if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+          trackPublicId(res);
           updated = updateMusicChapterInProject(updated, chapter.id, (prev) =>
             prev.voiceNote
               ? {
@@ -402,6 +548,7 @@ export async function syncLocalMediaToCloudinary(
             `dearly-open-when-${envelope.id}.webp`
           );
           if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+            trackPublicId(res);
             updated = updateOpenWhenChapterInProject(updated, chapter.id, (prev) => ({
               ...prev,
               envelopes: prev.envelopes.map((env) =>
@@ -424,6 +571,7 @@ export async function syncLocalMediaToCloudinary(
             `dearly-open-when-${envelope.id}.webp`
           );
           if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+            trackPublicId(res);
             const latestLetter = updated.chapters.find(
               (ch) => ch.id === chapter.id && ch.type === 'letter'
             );
@@ -457,6 +605,7 @@ export async function syncLocalMediaToCloudinary(
             `dearly-photo-petal-${chapter.id}-${i}.webp`
           );
           if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+            trackPublicId(res);
             nextPetals[i] = res.url;
             changed = true;
           }
@@ -481,6 +630,7 @@ export async function syncLocalMediaToCloudinary(
         `dearly-popup-${updated.id}.gif`
       );
       if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+        trackPublicId(res);
         updated = {
           ...updated,
           yesNoGate: {
@@ -502,6 +652,7 @@ export async function syncLocalMediaToCloudinary(
         `dearly-lock-photo-${updated.id}.webp`
       );
       if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+        trackPublicId(res);
         updated = {
           ...updated,
           lock: {
@@ -523,6 +674,7 @@ export async function syncLocalMediaToCloudinary(
         `dearly-digicam-cover-${updated.id}.webp`
       );
       if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+        trackPublicId(res);
         updated = {
           ...updated,
           digicamCover: {
@@ -544,6 +696,7 @@ export async function syncLocalMediaToCloudinary(
         `dearly-stamp-avatar-${updated.id}.webp`
       );
       if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+        trackPublicId(res);
         updated = {
           ...updated,
           ending: {
@@ -557,13 +710,18 @@ export async function syncLocalMediaToCloudinary(
     }
   }
 
-  return updated;
+  return {
+    ...updated,
+    mediaPublicIds: Array.from(collectedPublicIds),
+  };
 }
 
 export interface SaveGiftOptions {
   client?: SupabaseGiftsClientLike | null;
   storage?: Storage | null;
   userId?: string | null;
+  /** Enforce authenticated userId before attempting cloud upsert (defaults to true for live client) */
+  requireAuth?: boolean;
 }
 
 /**
@@ -601,31 +759,103 @@ export async function saveGiftToCloudOrLocal(
       source: 'local',
       slug: row.slug,
       statusText: STATUS_SAVED_LOCALLY_NO_KEYS,
+      finalisedAt: row.finalised_at ?? null,
+      expiresAt: row.expires_at ?? null,
+      mediaPublicIds: row.media_public_ids ?? [],
+    };
+  }
+
+  // Require an authenticated session before writing to live Supabase (local drafts stay in localStorage)
+  const signedInUserId =
+    typeof options.userId === 'string' && options.userId.trim().length > 0
+      ? options.userId.trim()
+      : null;
+  const shouldRequireAuth =
+    options.requireAuth !== undefined
+      ? options.requireAuth
+      : options.client === undefined;
+  if (shouldRequireAuth && !signedInUserId) {
+    return {
+      ok: true,
+      source: 'local',
+      slug: row.slug,
+      statusText: STATUS_SIGN_IN_TO_SHARE,
+      finalisedAt: row.finalised_at ?? null,
+      expiresAt: row.expires_at ?? null,
+      mediaPublicIds: row.media_public_ids ?? [],
+      errorCode: 'rls_auth_required',
+      errorMessage: 'Sign in required before publishing to cloud.',
     };
   }
 
   try {
+    let activeRow: SupabaseGiftRow = row;
     let { error } = await client
       .from(SUPABASE_GIFTS_TABLE)
-      .upsert(row, { onConflict: 'slug' });
+      .upsert(activeRow, { onConflict: 'slug' });
 
-    if (error && isMissingUserIdColumnError(error.message)) {
-      const { user_id: _omitted, ...legacyRow } = row;
-      void _omitted;
+    if (error && isMissingLifecycleColumnError(error.message)) {
+      const {
+        status: _status,
+        finalised_at: _finalisedAt,
+        expires_at: _expiresAt,
+        media_public_ids: _mediaIds,
+        ...withoutLifecycle
+      } = activeRow;
+      void _status;
+      void _finalisedAt;
+      void _expiresAt;
+      void _mediaIds;
+      activeRow = withoutLifecycle;
       const retry = await client
         .from(SUPABASE_GIFTS_TABLE)
-        .upsert(legacyRow, { onConflict: 'slug' });
+        .upsert(activeRow, { onConflict: 'slug' });
+      error = retry.error;
+    }
+
+    if (error && isMissingUserIdColumnError(error.message)) {
+      const { user_id: _omitted, ...legacyRow } = activeRow;
+      void _omitted;
+      activeRow = legacyRow;
+      const retry = await client
+        .from(SUPABASE_GIFTS_TABLE)
+        .upsert(activeRow, { onConflict: 'slug' });
       error = retry.error;
     }
 
     if (error) {
       const reason = error.message || 'Supabase upsert failed';
       console.error('[Dearly Made] Supabase gift save failed:', reason);
+
+      if (isRlsPolicyViolationError(error)) {
+        const hasSignedInUser = Boolean(options.userId && options.userId.trim());
+        const errorCode: GiftSaveErrorCode = hasSignedInUser
+          ? 'rls_finalised_read_only'
+          : 'rls_auth_required';
+        return {
+          ok: true,
+          source: 'local',
+          slug: row.slug,
+          statusText: hasSignedInUser
+            ? STATUS_FINALISED_READ_ONLY
+            : STATUS_SIGN_IN_TO_SHARE,
+          finalisedAt: row.finalised_at ?? null,
+          expiresAt: row.expires_at ?? null,
+          mediaPublicIds: row.media_public_ids ?? [],
+          errorCode,
+          errorMessage: reason,
+        };
+      }
+
       return {
         ok: true,
         source: 'local',
         slug: row.slug,
         statusText: STATUS_SAVED_LOCALLY_OFFLINE,
+        finalisedAt: row.finalised_at ?? null,
+        expiresAt: row.expires_at ?? null,
+        mediaPublicIds: row.media_public_ids ?? [],
+        errorCode: 'network_error',
         errorMessage: reason,
       };
     }
@@ -635,6 +865,9 @@ export async function saveGiftToCloudOrLocal(
       source: 'cloud',
       slug: row.slug,
       statusText: STATUS_SAVED_TO_CLOUD,
+      finalisedAt: row.finalised_at ?? null,
+      expiresAt: row.expires_at ?? null,
+      mediaPublicIds: row.media_public_ids ?? [],
     };
   } catch (err) {
     const reason =
@@ -645,6 +878,10 @@ export async function saveGiftToCloudOrLocal(
       source: 'local',
       slug: row.slug,
       statusText: STATUS_SAVED_LOCALLY_OFFLINE,
+      finalisedAt: row.finalised_at ?? null,
+      expiresAt: row.expires_at ?? null,
+      mediaPublicIds: row.media_public_ids ?? [],
+      errorCode: 'network_error',
       errorMessage: reason,
     };
   }
@@ -701,22 +938,22 @@ export async function loadGiftBySlug(
         .eq('slug', cleanSlug);
 
       const { data, error } =
-        typeof slugQuery.single === 'function'
-          ? await slugQuery.single()
-          : typeof slugQuery.maybeSingle === 'function'
-            ? await slugQuery.maybeSingle()
+        typeof slugQuery.maybeSingle === 'function'
+          ? await slugQuery.maybeSingle()
+          : typeof slugQuery.single === 'function'
+            ? await slugQuery.single()
             : { data: null, error: null };
 
       if (error && !isNotFoundRowError(error)) {
         cloudError = error.message || 'Could not query Supabase gifts table';
         console.error('[Dearly Made] Supabase gift load failed:', cloudError);
       } else if (data && isValidGiftProject(data.payload)) {
-        const normalized = normalizeGiftProject({
-          ...data.payload,
-          id: data.slug || data.payload.id || cleanSlug,
-          title: data.title || data.payload.title,
-        });
-        return { project: normalized, source: 'cloud' };
+        const hydrated = hydrateProjectFromSupabaseRow(data, cleanSlug);
+        return {
+          project: hydrated,
+          source: 'cloud',
+          isExpired: isGiftExpired(hydrated),
+        };
       }
     } catch (err) {
       cloudError =
@@ -728,9 +965,11 @@ export async function loadGiftBySlug(
   // 3. Fallback to localStorage
   const localGift = loadGiftByIdFromStorage(cleanSlug, storage);
   if (localGift) {
+    const normalizedLocal = normalizeGiftProject(localGift);
     return {
-      project: normalizeGiftProject(localGift),
+      project: normalizedLocal,
       source: 'local',
+      isExpired: isGiftExpired(normalizedLocal),
       ...(cloudError ? { errorMessage: cloudError } : {}),
     };
   }
@@ -738,6 +977,7 @@ export async function loadGiftBySlug(
   return {
     project: null,
     source: 'none',
+    isExpired: false,
     ...(cloudError ? { errorMessage: cloudError } : {}),
   };
 }
@@ -754,14 +994,70 @@ function parseTimestampMs(iso?: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function hydrateProjectFromSupabaseRow(
+  row: Partial<SupabaseGiftRow>,
+  fallbackSlug: string
+): GiftProject {
+  const payload = row.payload as GiftProject;
+  const resolvedSlug = (row.slug || payload.id || fallbackSlug).trim();
+  const resolvedStatus =
+    row.status === 'finalised'
+      ? 'finalised'
+      : row.status === 'draft'
+        ? 'draft'
+        : isGiftFinalised(payload)
+          ? 'finalised'
+          : 'draft';
+  const resolvedFinalisedAt = row.finalised_at ?? payload.finalisedAt ?? null;
+  const resolvedExpiresAt = row.expires_at ?? payload.expiresAt ?? null;
+  const resolvedMediaIds = Array.isArray(row.media_public_ids)
+    ? row.media_public_ids
+    : payload.mediaPublicIds;
+  const resolvedViewCount =
+    typeof row.view_count === 'number' && Number.isFinite(row.view_count) && row.view_count >= 0
+      ? Math.floor(row.view_count)
+      : typeof payload.viewCount === 'number' && Number.isFinite(payload.viewCount) && payload.viewCount >= 0
+        ? Math.floor(payload.viewCount)
+        : 0;
+  const resolvedFirstOpenedAt =
+    typeof row.first_opened_at === 'string' && row.first_opened_at.trim().length > 0
+      ? row.first_opened_at.trim()
+      : payload.firstOpenedAt ?? null;
+
+  return normalizeGiftProject({
+    ...payload,
+    id: resolvedSlug,
+    title: row.title || payload.title,
+    updatedAt: row.updated_at || payload.updatedAt,
+    status: resolvedStatus,
+    ...(resolvedFinalisedAt ? { finalisedAt: resolvedFinalisedAt } : {}),
+    ...(resolvedExpiresAt ? { expiresAt: resolvedExpiresAt } : {}),
+    ...(resolvedMediaIds ? { mediaPublicIds: resolvedMediaIds } : {}),
+    viewCount: resolvedViewCount,
+    ...(resolvedFirstOpenedAt ? { firstOpenedAt: resolvedFirstOpenedAt } : {}),
+  });
+}
+
+export function resolveGiftLifecycleStatus(
+  project: Pick<GiftProject, 'status' | 'expiresAt'>,
+  nowMs: number = Date.now()
+): GiftLifecycleStatus {
+  if (!isGiftFinalised(project)) {
+    return 'draft';
+  }
+  return isGiftExpired(project, nowMs) ? 'expired' : 'finalised';
+}
+
 /**
  * Merges local `localStorage` drafts and Supabase `public.gifts` rows,
- * deduplicating by `slug` (keeping the newest `updatedAt`), marking shared status,
+ * deduplicating by `slug` (keeping the finalised cloud version when sealed, or
+ * the newest `updatedAt`), deriving lifecycle status (`draft` | `finalised` | `expired`),
  * and sorting newest-first.
  */
 export function mergeLocalAndCloudGifts(
   localGifts: GiftProject[],
-  cloudRows: Partial<SupabaseGiftRow>[]
+  cloudRows: Partial<SupabaseGiftRow>[],
+  nowMs: number = Date.now()
 ): UnifiedGiftRecord[] {
   const bySlug = new Map<string, UnifiedGiftRecord>();
 
@@ -769,11 +1065,16 @@ export function mergeLocalAndCloudGifts(
     const normalized = normalizeGiftProject(rawLocal);
     const slug = normalized.id.trim();
     if (!slug) continue;
+    const lifecycleStatus = resolveGiftLifecycleStatus(normalized, nowMs);
     bySlug.set(slug, {
       slug,
       project: normalized,
-      isShared: normalized.status === 'published',
+      isShared: lifecycleStatus !== 'draft',
+      lifecycleStatus,
+      expiresAt: normalized.expiresAt ?? null,
       storageOrigin: 'local',
+      viewCount: normalized.viewCount ?? 0,
+      firstOpenedAt: normalized.firstOpenedAt ?? null,
     });
   }
 
@@ -782,34 +1083,41 @@ export function mergeLocalAndCloudGifts(
     const slug = (row.slug || row.payload.id || '').trim();
     if (!slug) continue;
 
-    const cloudUpdatedAt = row.updated_at || row.payload.updatedAt || '';
-    const cloudProject = normalizeGiftProject({
-      ...row.payload,
-      id: slug,
-      title: row.title || row.payload.title,
-      updatedAt: cloudUpdatedAt || row.payload.updatedAt,
-    });
+    const cloudProject = hydrateProjectFromSupabaseRow(row, slug);
+    const cloudLifecycle = resolveGiftLifecycleStatus(cloudProject, nowMs);
 
     const existing = bySlug.get(slug);
     if (!existing) {
       bySlug.set(slug, {
         slug,
         project: cloudProject,
-        isShared: true,
+        isShared: cloudLifecycle !== 'draft',
+        lifecycleStatus: cloudLifecycle,
+        expiresAt: cloudProject.expiresAt ?? null,
         storageOrigin: 'cloud',
+        viewCount: cloudProject.viewCount ?? 0,
+        firstOpenedAt: cloudProject.firstOpenedAt ?? null,
       });
       continue;
     }
 
     const localMs = parseTimestampMs(existing.project.updatedAt);
     const cloudMs = parseTimestampMs(cloudProject.updatedAt);
-    const preferredProject = cloudMs >= localMs ? cloudProject : existing.project;
+    // Once finalised in cloud, the cloud snapshot is authoritative and read-only
+    const preferCloud =
+      cloudLifecycle !== 'draft' || cloudMs >= localMs;
+    const preferredProject = preferCloud ? cloudProject : existing.project;
+    const preferredLifecycle = resolveGiftLifecycleStatus(preferredProject, nowMs);
 
     bySlug.set(slug, {
       slug,
       project: preferredProject,
-      isShared: true,
+      isShared: preferredLifecycle !== 'draft',
+      lifecycleStatus: preferredLifecycle,
+      expiresAt: preferredProject.expiresAt ?? null,
       storageOrigin: 'both',
+      viewCount: cloudProject.viewCount ?? existing.viewCount ?? 0,
+      firstOpenedAt: cloudProject.firstOpenedAt ?? existing.firstOpenedAt ?? null,
     });
   }
 
@@ -925,17 +1233,37 @@ export async function listAllGiftsUnified(
   }
 }
 
+export interface DeleteGiftOptions extends SaveGiftOptions {
+  /** True when the gift exists in Supabase (requires auth & server confirmation before local removal) */
+  isCloudBacked?: boolean;
+}
+
+export interface DeleteGiftResult {
+  ok: boolean;
+  deletedLocal: boolean;
+  deletedCloud: boolean;
+  errorMessage?: string;
+}
+
 /**
- * Deletes a gift from `localStorage` immediately and removes it from Supabase
- * `public.gifts` when configured. Never throws on missing keys or offline state.
+ * Safely deletes a gift:
+ * - When Supabase is configured and the user is signed in (or the gift is cloud-backed),
+ *   verifies `user_id` ownership and waits for server confirmation BEFORE removing from
+ *   `localStorage` or the UI.
+ * - Never deletes another user's row and never silently drops cloud cards on failure.
  */
 export async function deleteGiftUnified(
   slug: string,
-  options: SaveGiftOptions = {}
-): Promise<{ deletedLocal: boolean; deletedCloud: boolean; errorMessage?: string }> {
+  options: DeleteGiftOptions = {}
+): Promise<DeleteGiftResult> {
   const cleanSlug = slug.trim();
   if (!cleanSlug) {
-    return { deletedLocal: false, deletedCloud: false };
+    return {
+      ok: false,
+      deletedLocal: false,
+      deletedCloud: false,
+      errorMessage: 'Missing gift identifier.',
+    };
   }
 
   const storage =
@@ -945,33 +1273,72 @@ export async function deleteGiftUnified(
         ? window.localStorage
         : null;
 
-  deleteGiftFromStorage(cleanSlug, storage);
-
   const client =
     options.client !== undefined
       ? options.client
       : (getSupabaseClient() as unknown as SupabaseGiftsClientLike | null);
 
+  const signedInUserId =
+    typeof options.userId === 'string' && options.userId.trim().length > 0
+      ? options.userId.trim()
+      : null;
+
+  // Local-only environment (no Supabase configured)
   if (!client) {
-    return { deletedLocal: true, deletedCloud: false };
+    deleteGiftFromStorage(cleanSlug, storage);
+    return { ok: true, deletedLocal: true, deletedCloud: false };
+  }
+
+  // Guest trying to delete: cloud-backed records require sign-in; local-only drafts can delete locally
+  if (!signedInUserId) {
+    if (options.isCloudBacked) {
+      return {
+        ok: false,
+        deletedLocal: false,
+        deletedCloud: false,
+        errorMessage: 'Please sign in to delete cloud keepsakes.',
+      };
+    }
+    deleteGiftFromStorage(cleanSlug, storage);
+    return { ok: true, deletedLocal: true, deletedCloud: false };
   }
 
   try {
     const tableApi = client.from(SUPABASE_GIFTS_TABLE);
     if (typeof tableApi.delete !== 'function') {
-      return { deletedLocal: true, deletedCloud: false };
+      deleteGiftFromStorage(cleanSlug, storage);
+      return { ok: true, deletedLocal: true, deletedCloud: false };
     }
-    const { error } = await tableApi.delete().eq('slug', cleanSlug);
+
+    const slugQuery = tableApi.delete().eq('slug', cleanSlug);
+    const { error } =
+      typeof slugQuery.eq === 'function'
+        ? await slugQuery.eq('user_id', signedInUserId)
+        : await slugQuery;
+
     if (error) {
-      const reason = error.message || 'Supabase delete failed';
+      const reason = error.message || 'Could not delete keepsake from cloud.';
       console.error('[Dearly Made] Supabase gift delete failed:', reason);
-      return { deletedLocal: true, deletedCloud: false, errorMessage: reason };
+      return {
+        ok: false,
+        deletedLocal: false,
+        deletedCloud: false,
+        errorMessage: reason,
+      };
     }
-    return { deletedLocal: true, deletedCloud: true };
+
+    // Only remove from localStorage AFTER server confirmation succeeds
+    deleteGiftFromStorage(cleanSlug, storage);
+    return { ok: true, deletedLocal: true, deletedCloud: true };
   } catch (err) {
     const reason =
       err instanceof Error && err.message ? err.message : 'Network error';
     console.error('[Dearly Made] Supabase gift delete error:', reason, err);
-    return { deletedLocal: true, deletedCloud: false, errorMessage: reason };
+    return {
+      ok: false,
+      deletedLocal: false,
+      deletedCloud: false,
+      errorMessage: reason,
+    };
   }
 }

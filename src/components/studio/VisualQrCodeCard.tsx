@@ -7,13 +7,18 @@ import {
   QrCode,
   Sparkles,
 } from 'lucide-react';
-import type { GiftProject } from '../../utils/giftProject';
+import {
+  computeGiftExpiryIso,
+  isGiftFinalised,
+  type GiftProject,
+} from '../../utils/giftProject';
 import {
   saveGiftToCloudOrLocal,
   syncLocalMediaToCloudinary,
 } from '../../lib/giftStorage';
 import { prepareLocalImageMedia } from '../../lib/mediaUpload';
 import { useAuth } from '../../lib/auth';
+import { logGiftPublishError } from '../../lib/monitoring';
 import {
   DEFAULT_VISUAL_QR_ZOOM_PERCENT,
   MAX_VISUAL_QR_ZOOM_PERCENT,
@@ -166,25 +171,57 @@ export function VisualQrCodeCard({
   };
 
   const publishGiftAndResolveUrl = async () => {
-    setProgressLabel('Wrapping & uploading keepsake...');
+    const origin =
+      typeof window !== 'undefined' && window.location.origin
+        ? window.location.origin
+        : 'https://dearly-made.vercel.app';
+
+    // Already finalised gifts are read-only under RLS — reuse the existing live slug
+    if (isGiftFinalised(project)) {
+      return {
+        activeSlug: project.id,
+        finalUrl: `${origin}/gift/${project.id}`,
+      };
+    }
+
+    setProgressLabel('Sealing & uploading keepsake...');
     const syncedMediaProject = await syncLocalMediaToCloudinary(project);
-    const publishedProject: GiftProject = {
+    const nowIso = new Date().toISOString();
+    const finalisedAt = syncedMediaProject.finalisedAt || nowIso;
+    const expiresAt =
+      syncedMediaProject.expiresAt || computeGiftExpiryIso(finalisedAt);
+
+    const finalisedProject: GiftProject = {
       ...syncedMediaProject,
-      status: 'published',
-      updatedAt: new Date().toISOString(),
+      status: 'finalised',
+      finalisedAt,
+      expiresAt,
+      updatedAt: nowIso,
     };
-    const saveRes = await saveGiftToCloudOrLocal(publishedProject, {
+    const saveRes = await saveGiftToCloudOrLocal(finalisedProject, {
       userId: user?.id ?? null,
     });
+    if (saveRes.errorCode && saveRes.errorCode !== 'rls_auth_required') {
+      logGiftPublishError(saveRes.errorMessage ?? saveRes.errorCode, {
+        slug: saveRes.slug,
+        stage: 'visual_qr_export',
+        errorCode: saveRes.errorCode,
+      });
+    }
     const activeSlug = saveRes.slug || project.id;
-    onUpdateProject(() => publishedProject);
+    onUpdateProject(() => ({
+      ...finalisedProject,
+      finalisedAt: saveRes.finalisedAt ?? finalisedAt,
+      expiresAt: saveRes.expiresAt ?? expiresAt,
+      ...(saveRes.mediaPublicIds
+        ? { mediaPublicIds: saveRes.mediaPublicIds }
+        : {}),
+    }));
 
-    const finalUrl =
-      typeof window !== 'undefined' && window.location.origin
-        ? `${window.location.origin}/gift/${activeSlug}`
-        : `https://dearly-made.vercel.app/gift/${activeSlug}`;
-
-    return { activeSlug, finalUrl };
+    return {
+      activeSlug,
+      finalUrl: `${origin}/gift/${activeSlug}`,
+    };
   };
 
   const triggerPngDownload = (canvas: HTMLCanvasElement, filename: string) => {

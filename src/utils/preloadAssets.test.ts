@@ -6,8 +6,11 @@ import {
   WRAP_ASSET_PATHS,
   collectAllKeepsakeAssetPaths,
   hasStartedKeepsakePreload,
+  hasStartedScopedPreload,
   preloadAllKeepsakeAssets,
+  preloadScopedAssets,
   resetPreloadStateForTests,
+  toWebpAssetPath,
   type CacheStorageLike,
 } from './preloadAssets';
 
@@ -123,5 +126,36 @@ test('preloadAllKeepsakeAssets degrades gracefully when window.caches is unavail
   assert.equal(res.total, 2);
   assert.equal(res.decoded, 2);
   assert.equal(res.cached, 0);
+  resetPreloadStateForTests();
+});
+
+test('preloadScopedAssets isolates wraps and effects per feature and maps PNG to WebP paths', async () => {
+  resetPreloadStateForTests();
+
+  assert.equal(toWebpAssetPath('/wraps/sage-back.png'), '/wraps/sage-back.webp');
+  assert.equal(toWebpAssetPath('/wraps/blush-front.PNG'), '/wraps/blush-front.webp');
+
+  const decodedWrapUrls: string[] = [];
+  const wrapRes = await preloadScopedAssets('wraps', {
+    cachesImpl: null,
+    fetchImpl: undefined,
+    decodeImageImpl: async (url) => {
+      decodedWrapUrls.push(url);
+      return true;
+    },
+  });
+
+  assert.equal(wrapRes.total, WRAP_ASSET_PATHS.length);
+  assert.equal(decodedWrapUrls.every((u) => u.startsWith('/wraps/')), true);
+  assert.equal(hasStartedScopedPreload('wraps'), true);
+  assert.equal(hasStartedScopedPreload('bouquet'), false);
+  assert.equal(hasStartedScopedPreload('effects'), false);
+
+  const duplicateWrap = await preloadScopedAssets('wraps', {
+    cachesImpl: null,
+    decodeImageImpl: async () => true,
+  });
+  assert.equal(duplicateWrap.skippedDuplicateRun, true);
+
   resetPreloadStateForTests();
 });

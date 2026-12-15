@@ -12,6 +12,7 @@ import {
   type OpeningEffectId,
   type SparkleParticleState,
 } from '../../utils/openingEffects';
+import { scheduleEffectAssetPreload } from '../../utils/preloadAssets';
 
 interface OpeningCelebrationOverlayProps {
   effect?: OpeningEffectId;
@@ -787,6 +788,11 @@ export function OpeningCelebrationOverlay({
   const prefersReducedMotion = Boolean(useReducedMotion());
   const normalized = normalizeOpeningEffect(effect);
   const normalizedTheme = normalizeFlowerCurtainTheme(curtainTheme);
+
+  useEffect(() => {
+    if (!active || normalized === 'none') return;
+    return scheduleEffectAssetPreload();
+  }, [active, normalized]);
 
   if (!active || normalized === 'none') {
     return null;

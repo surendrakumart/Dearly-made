@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Sparkles, X } from 'lucide-react';
 import {
@@ -9,6 +9,7 @@ import {
   type BouquetStemItem,
 } from '../../utils/bouquet';
 import { useFlowersManifest } from '../../hooks/useFlowersManifest';
+import { scheduleBouquetAssetPreload } from '../../utils/preloadAssets';
 import { BouquetStage } from './BouquetStage';
 import { BotanicalImage } from './BotanicalWatercolorSvg';
 import { PhotoPetalBouquetView } from './PhotoPetalBouquetView';
@@ -25,7 +26,12 @@ export function RecipientBouquetChapter({
   compact = false,
 }: RecipientBouquetChapterProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
-  const { manifest } = useFlowersManifest();
+  const { manifest } = useFlowersManifest(data.bouquetStyle !== 'photo_petal');
+
+  useEffect(() => {
+    if (data.bouquetStyle === 'photo_petal') return;
+    return scheduleBouquetAssetPreload();
+  }, [data.bouquetStyle]);
 
   const [openedUids, setOpenedUids] = useState<Set<string>>(() => new Set());
   const [activeNoteStem, setActiveNoteStem] = useState<BouquetStemItem | null>(null);

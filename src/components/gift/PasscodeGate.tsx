@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Delete, Heart, Unlock } from 'lucide-react';
 import type { LockVisualStyle, PasscodeLength } from '../../utils/giftProject';
+import { verifyGiftPasscode } from '../../utils/giftBusinessRules';
 
 interface PasscodeGateProps {
   teaserTitle: string;
@@ -204,7 +205,8 @@ export function PasscodeGate({
 
   const verifyCode = useCallback(
     (candidate: string) => {
-      if (candidate === normalizedExpected) {
+      const check = verifyGiftPasscode(candidate, normalizedExpected, targetLen);
+      if (check.unlocked) {
         setStatus('unlocking');
         const delay = prefersReducedMotion ? 160 : 560;
         window.setTimeout(() => {

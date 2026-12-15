@@ -6,7 +6,7 @@ import {
   type FormEvent,
   type MouseEvent,
 } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertCircle,
@@ -135,8 +135,23 @@ function AntiqueGoldDSeal() {
   );
 }
 
+function resolveSafeNextPath(raw: string | null): string {
+  if (!raw) return '/create';
+  const trimmed = raw.trim();
+  if (
+    !trimmed.startsWith('/') ||
+    trimmed.startsWith('//') ||
+    trimmed.startsWith('/login')
+  ) {
+    return '/create';
+  }
+  return trimmed;
+}
+
 export function LoginPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const postLoginPath = resolveSafeNextPath(searchParams.get('next'));
   const prefersReducedMotion = Boolean(useReducedMotion());
   const {
     user,
@@ -291,7 +306,7 @@ export function LoginPage() {
         return;
       }
 
-      navigate('/create');
+      navigate(postLoginPath);
     } finally {
       setSubmitting(false);
     }
@@ -313,12 +328,12 @@ export function LoginPage() {
           });
           return;
         }
-        navigate('/create');
+        navigate(postLoginPath);
       } finally {
         setVerifyingOtp(false);
       }
     },
-    [verifyingOtp, verifyEmailOtp, otpEmail, otpFlow, navigate]
+    [verifyingOtp, verifyEmailOtp, otpEmail, otpFlow, navigate, postLoginPath]
   );
 
   const handleOtpFormSubmit = async (event: FormEvent<HTMLFormElement>) => {

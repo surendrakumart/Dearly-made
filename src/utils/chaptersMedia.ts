@@ -357,6 +357,8 @@ export interface PolaroidPhotoItem {
   tiltDeg: number;
   washiTone: PolaroidWashiTone;
   uploadMode?: 'cloudinary' | 'local';
+  uploadStatus?: 'ready' | 'failed';
+  uploadError?: string;
   frameStyle?: PolaroidFrameStyle;
   crop?: PhotoCrop;
 }
@@ -493,6 +495,12 @@ export function normalizePolaroidsData(raw: unknown): PolaroidsChapterData {
             ? item.washiTone
             : getPolaroidWashiTone(idx),
           uploadMode: item.uploadMode === 'cloudinary' ? 'cloudinary' : 'local',
+          ...(item.uploadStatus === 'failed' || item.uploadStatus === 'ready'
+            ? { uploadStatus: item.uploadStatus }
+            : {}),
+          ...(typeof item.uploadError === 'string' && item.uploadError.trim()
+            ? { uploadError: item.uploadError }
+            : {}),
           frameStyle: normalizePolaroidFrameStyle(item.frameStyle),
           crop: clampPhotoCrop(item.crop),
         }))

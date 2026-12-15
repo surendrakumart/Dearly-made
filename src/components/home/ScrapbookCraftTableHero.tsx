@@ -1,14 +1,13 @@
 import type { MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowDown, ArrowRight, Play } from 'lucide-react';
+import { ArrowDown, ArrowRight } from 'lucide-react';
 import {
   CRAFT_TABLE_OBJECTS,
   getCraftObjectById,
   type CraftTableObject,
   type WashiTone,
 } from '../../utils/craftTable';
-import { getDemoRouteForCraftObject } from '../../utils/demoGifts';
 import { CraftTableIllustration } from './CraftTableIllustrations';
 import { WaxSealOrnament } from '../BrandMark';
 
@@ -30,75 +29,45 @@ function TapedCraftCard({
   prefersReducedMotion,
   className = '',
 }: TapedCraftCardProps) {
-  const demoRoute = getDemoRouteForCraftObject(item.id);
-  const isComingSoon = item.status === 'coming-soon';
+  const destination = item.createHref ?? '/create';
 
   return (
-    <motion.article
+    <motion.div
       data-testid={`craft-object-${item.id}`}
       whileHover={
         prefersReducedMotion
           ? undefined
-          : { y: -5, rotate: 0, scale: 1.02 }
+          : { y: -4, rotate: 0, scale: 1.015 }
       }
       transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-      className={`scrapbook-card-shadow relative flex flex-col items-center rounded-2xl border px-3 pb-3.5 pt-5 text-center transition-colors sm:px-4 sm:pb-4 sm:pt-6 ${
-        isComingSoon
-          ? 'border-dashed border-hairline/95 bg-ivory/82'
-          : 'card-paper border-hairline'
-      } ${item.mobileTiltClass} ${item.desktopTiltClass} ${className}`}
+      className={`${item.mobileTiltClass} ${item.desktopTiltClass} ${className}`}
     >
-      {/* Translucent pastel washi tape strip pinning object to the craft desk */}
-      <span
-        aria-hidden="true"
-        className={`washi-strip pointer-events-none absolute -top-2.5 left-1/2 h-5 w-16 -translate-x-1/2 -rotate-2 sm:w-20 ${
-          WASHI_CLASS_BY_TONE[item.washiTone]
-        }`}
-      />
+      <Link
+        to={destination}
+        aria-label={`Craft with ${item.title}`}
+        className="card-paper scrapbook-card-shadow group relative flex flex-col items-center rounded-2xl border border-hairline px-3 pb-4 pt-5 text-center transition-colors hover:border-teal/55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:px-4 sm:pb-4.5 sm:pt-6"
+      >
+        {/* Translucent pastel washi tape strip pinning object to the craft desk */}
+        <span
+          aria-hidden="true"
+          className={`washi-strip pointer-events-none absolute -top-2.5 left-1/2 h-5 w-16 -translate-x-1/2 -rotate-2 sm:w-20 ${
+            WASHI_CLASS_BY_TONE[item.washiTone]
+          }`}
+        />
 
-      <div className={`w-full flex justify-center ${isComingSoon ? 'opacity-82' : ''}`}>
-        <CraftTableIllustration id={item.id} />
-      </div>
+        <div className="flex w-full justify-center">
+          <CraftTableIllustration id={item.id} />
+        </div>
 
-      <h2 className="mt-2 font-serif text-lg font-semibold leading-tight text-ink sm:text-xl">
-        {item.title}
-      </h2>
+        <h2 className="mt-2 font-serif text-lg font-semibold leading-tight text-ink transition-colors group-hover:text-teal-dark sm:text-xl">
+          {item.title}
+        </h2>
 
-      <p className="mt-0.5 text-[11px] leading-snug text-ink-muted sm:text-xs">
-        {item.caption}
-      </p>
-
-      {/* Action / Status tags */}
-      <div className="mt-3 flex w-full flex-wrap items-center justify-center gap-1.5">
-        {isComingSoon ? (
-          <span className="inline-flex items-center font-hand text-base font-medium text-ink-subtle sm:text-lg">
-            Coming Soon
-          </span>
-        ) : (
-          <>
-            <Link
-              to={demoRoute}
-              data-testid={`craft-try-demo-${item.id}`}
-              aria-label={`Try Demo for ${item.title}`}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-[11px] font-semibold text-ink transition-colors hover:border-gold/80 hover:bg-parchment whitespace-nowrap shrink-0 sm:text-xs"
-            >
-              <Play className="h-3 w-3 text-rose-deep" aria-hidden="true" />
-              <span>Try Demo</span>
-            </Link>
-
-            {item.createHref && (
-              <Link
-                to={item.createHref}
-                aria-label={`${item.primaryTagLabel ?? 'Make One'} — ${item.title}`}
-                className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-full bg-teal px-3 py-1.5 text-[11px] font-semibold text-ivory transition-colors hover:bg-teal-dark whitespace-nowrap shrink-0 sm:text-xs"
-              >
-                <span>{item.primaryTagLabel ?? 'Make One'}</span>
-              </Link>
-            )}
-          </>
-        )}
-      </div>
-    </motion.article>
+        <p className="mt-0.5 text-[11px] leading-snug text-ink-muted sm:text-xs">
+          {item.caption}
+        </p>
+      </Link>
+    </motion.div>
   );
 }
 
@@ -112,7 +81,7 @@ export function ScrapbookCraftTableHero() {
   const soundtrack = getCraftObjectById('soundtrack');
   const doodles = getCraftObjectById('doodles');
 
-  const handleExploreTemplates = (event: MouseEvent<HTMLAnchorElement>) => {
+  const handleExploreExamples = (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
     const section = document.getElementById('templates');
     if (section) {
@@ -198,7 +167,7 @@ export function ScrapbookCraftTableHero() {
             <motion.div
               initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: prefersReducedMotion ? 0 : 0.4, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.35, ease: [0.16, 1, 0.3, 1] }}
               className="relative mx-auto max-w-xl px-2 pt-2 text-center sm:pt-4 lg:pt-8"
             >
               {/* Tiny antique gold wax seal desk pin */}
@@ -226,22 +195,24 @@ export function ScrapbookCraftTableHero() {
                 Craft a tactile digital keepsake&mdash;seal a letter, wrap a watercolor bouquet, arrange framed Polaroids, and send a private link they unwrap by hand.
               </p>
 
-              {/* Two clean pill CTAs */}
+              {/* Strictly one primary CTA + one secondary CTA */}
               <div className="mt-7 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
                 <Link
                   to="/create"
+                  data-testid="hero-primary-cta"
                   className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-teal px-7 py-3 text-sm font-semibold text-ivory shadow-sm transition-all duration-200 hover:bg-teal-dark active:scale-[0.98] whitespace-nowrap shrink-0"
                 >
-                  <span>Start Crafting</span>
+                  <span>Start a Gift</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
 
                 <a
                   href="#templates"
-                  onClick={handleExploreTemplates}
+                  data-testid="hero-secondary-cta"
+                  onClick={handleExploreExamples}
                   className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-[#D8C39E] bg-[#FCF9F2] px-7 py-3 text-sm font-semibold text-ink shadow-xs transition-all duration-200 hover:border-teal/65 hover:bg-ivory active:scale-[0.98] whitespace-nowrap shrink-0"
                 >
-                  <span>Explore Templates</span>
+                  <span>Explore Examples</span>
                   <ArrowDown className="h-4 w-4 text-gold-deep" aria-hidden="true" />
                 </a>
               </div>

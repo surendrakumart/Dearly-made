@@ -113,6 +113,15 @@ export interface PreloadOptions {
 // Keep decoded HTMLImageElement instances referenced so browsers retain warm textures
 const decodedMemoryImages = new Map<string, HTMLImageElement>();
 let singletonPreloadPromise: Promise<PreloadResult> | null = null;
+const scopedPreloadPromises = new Map<string, Promise<PreloadResult>>();
+
+/**
+ * Returns the companion `.webp` path for a `.png` asset path so `<picture>` elements
+ * automatically prefer compressed WebP files once generated while falling back to PNG.
+ */
+export function toWebpAssetPath(assetPath: string): string {
+  return assetPath.replace(/\.png$/i, '.webp');
+}
 
 export function isCacheableKeepsakeAsset(url: string): boolean {
   return (
@@ -327,12 +336,9 @@ export function preloadAllKeepsakeAssets(
   return singletonPreloadPromise;
 }
 
-/**
- * Schedules `preloadAllKeepsakeAssets()` once after initial mount using
- * `requestIdleCallback` (or a 300ms post-mount fallback) so initial page paint
- * stays instant and non-blocking.
- */
-export function scheduleKeepsakeAssetPreload(): () => void {
+export type AssetPreloadScope = 'wraps' | 'bouquet' | 'effects';
+
+function scheduleIdleTask(task: () => void): () => void {
   if (typeof window === 'undefined') {
     return () => {};
   }
@@ -340,7 +346,7 @@ export function scheduleKeepsakeAssetPreload(): () => void {
   let cancelled = false;
   const run = () => {
     if (cancelled) return;
-    void preloadAllKeepsakeAssets();
+    task();
   };
 
   type WindowWithIdle = Window & {
@@ -367,11 +373,143 @@ export function scheduleKeepsakeAssetPreload(): () => void {
   };
 }
 
+/**
+ * Preloads a single feature-scoped asset group (wraps, bouquet flowers, or effects)
+ * once per session so visitors never download unused megabytes on the homepage.
+ */
+export function preloadScopedAssets(
+  scope: AssetPreloadScope,
+  options: PreloadOptions = {}
+): Promise<PreloadResult> {
+  const existing = scopedPreloadPromises.get(scope);
+  if (existing) {
+    return existing.then((res) => ({
+      ...res,
+      skippedDuplicateRun: true,
+    }));
+  }
+
+  const batchSize = Math.max(1, Math.floor(options.batchSize ?? PRELOAD_BATCH_SIZE));
+  const fetchImpl =
+    options.fetchImpl ?? (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
+  const cachesImpl: CacheStorageLike | null =
+    options.cachesImpl !== undefined
+      ? options.cachesImpl
+      : typeof window !== 'undefined' && 'caches' in window && window.caches
+        ? (window.caches as unknown as CacheStorageLike)
+        : null;
+  const decodeImageImpl = options.decodeImageImpl ?? defaultDecodeImage;
+
+  const promise = (async (): Promise<PreloadResult> => {
+    let cacheBucket: CacheBucketLike | null = null;
+    if (cachesImpl) {
+      try {
+        cacheBucket = await cachesImpl.open(KEEPSAKE_ASSET_CACHE_NAME);
+      } catch {
+        cacheBucket = null;
+      }
+    }
+
+    let urls: string[];
+    if (options.assetPaths) {
+      urls = Array.from(new Set(options.assetPaths));
+    } else if (scope === 'wraps') {
+      urls = [...WRAP_ASSET_PATHS];
+    } else if (scope === 'effects') {
+      urls = [...EFFECT_ASSET_PATHS];
+    } else {
+      let dynamicManifest: Partial<FlowersManifest> | null = null;
+      if (fetchImpl) {
+        try {
+          const res = await fetchImpl('/flowers/manifest.json', { cache: 'force-cache' });
+          if (res && res.ok) {
+            if (cacheBucket) {
+              void cacheBucket.put('/flowers/manifest.json', res.clone()).catch(() => {});
+            }
+            dynamicManifest = (await res.json()) as Partial<FlowersManifest>;
+          }
+        } catch {
+          // Static flower paths still preload cleanly
+        }
+      }
+      urls = Array.from(
+        new Set([
+          ...STATIC_FLOWER_ASSET_PATHS,
+          ...extractFlowerManifestPaths(dynamicManifest),
+        ])
+      );
+    }
+
+    let decoded = 0;
+    let cached = 0;
+
+    for (let i = 0; i < urls.length; i += batchSize) {
+      const batch = urls.slice(i, i + batchSize);
+      const batchOutcomes = await Promise.all(
+        batch.map(async (url) => {
+          const wasCached = await cacheAssetResponse(url, cacheBucket, fetchImpl);
+          const wasDecoded = await decodeImageImpl(url).catch(() => false);
+          return { wasCached, wasDecoded };
+        })
+      );
+      for (const outcome of batchOutcomes) {
+        if (outcome.wasCached) cached += 1;
+        if (outcome.wasDecoded) decoded += 1;
+      }
+    }
+
+    return {
+      total: urls.length,
+      decoded,
+      cached,
+      skippedDuplicateRun: false,
+    };
+  })();
+
+  scopedPreloadPromises.set(scope, promise);
+  return promise;
+}
+
+/** Preloads wrap paper assets only when `/create` mounts. */
+export function scheduleWrapAssetPreload(): () => void {
+  return scheduleIdleTask(() => {
+    void preloadScopedAssets('wraps');
+  });
+}
+
+/** Preloads flower & greenery assets only when Bouquet editor or chapter opens. */
+export function scheduleBouquetAssetPreload(): () => void {
+  return scheduleIdleTask(() => {
+    void preloadScopedAssets('bouquet');
+  });
+}
+
+/** Preloads intro/finale celebration petal assets only when effects are triggered. */
+export function scheduleEffectAssetPreload(): () => void {
+  return scheduleIdleTask(() => {
+    void preloadScopedAssets('effects');
+  });
+}
+
+/**
+ * Legacy helper retained for compatibility; prefer feature-scoped preloaders.
+ */
+export function scheduleKeepsakeAssetPreload(): () => void {
+  return scheduleIdleTask(() => {
+    void preloadAllKeepsakeAssets();
+  });
+}
+
 export function hasStartedKeepsakePreload(): boolean {
   return singletonPreloadPromise !== null;
 }
 
+export function hasStartedScopedPreload(scope: AssetPreloadScope): boolean {
+  return scopedPreloadPromises.has(scope);
+}
+
 export function resetPreloadStateForTests(): void {
   singletonPreloadPromise = null;
+  scopedPreloadPromises.clear();
   decodedMemoryImages.clear();
 }

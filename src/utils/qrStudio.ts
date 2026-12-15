@@ -1,4 +1,4 @@
-import QRCode from 'qrcode';
+import qrcode from 'qrcode-generator';
 import {
   getRecipientSummary,
   type GiftProject,
@@ -432,19 +432,26 @@ export async function renderKeepsakeQrToCanvas(
   ctx.fillStyle = preset.light;
   ctx.fillRect(0, 0, qrSize, totalHeight);
 
-  // Render high-recovery QR code onto temporary canvas first so we can compose cleanly
-  const qrCanvas = document.createElement('canvas');
-  await QRCode.toCanvas(qrCanvas, options.url, {
-    errorCorrectionLevel: 'H',
-    margin: 3,
-    width: qrSize,
-    color: {
-      dark: preset.dark,
-      light: preset.light,
-    },
-  });
+  // Render high-recovery QR matrix directly via qrcode-generator (EC level 'H', 3-module quiet zone)
+  const qr = qrcode(0, 'H');
+  qr.addData(options.url);
+  qr.make();
+  const moduleCount = qr.getModuleCount();
+  const quietModules = 3;
+  const totalModules = moduleCount + quietModules * 2;
+  const cellSize = qrSize / totalModules;
 
-  ctx.drawImage(qrCanvas, 0, 0, qrSize, qrSize);
+  ctx.fillStyle = preset.dark;
+  for (let row = 0; row < moduleCount; row += 1) {
+    for (let col = 0; col < moduleCount; col += 1) {
+      if (!qr.isDark(row, col)) continue;
+      const x = Math.floor((col + quietModules) * cellSize);
+      const y = Math.floor((row + quietModules) * cellSize);
+      const w = Math.ceil((col + quietModules + 1) * cellSize) - x;
+      const h = Math.ceil((row + quietModules + 1) * cellSize) - y;
+      ctx.fillRect(x, y, w, h);
+    }
+  }
 
   // Center emblem or uploaded/gift photo (~22% of QR width)
   if (options.centerMode !== 'plain') {

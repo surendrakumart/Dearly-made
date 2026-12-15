@@ -111,8 +111,58 @@ export type OpeningVariant =
   | 'vintage_mailer'
   | 'embossed_seal';
 export type GiftMood = 'sweet' | 'cozy' | 'playful' | 'dramatic';
-export type GiftStatus = 'draft' | 'published';
+export type GiftStatus = 'draft' | 'finalised' | 'published';
 export type PasscodeLength = 4 | 6;
+
+export const GIFT_EXPIRY_DAYS = 90;
+
+export function isGiftFinalised(
+  project?: Pick<GiftProject, 'status'> | null
+): boolean {
+  return project?.status === 'finalised' || project?.status === 'published';
+}
+
+export function computeGiftExpiryIso(
+  fromIso: string = new Date().toISOString(),
+  days: number = GIFT_EXPIRY_DAYS
+): string {
+  const baseMs = Date.parse(fromIso);
+  const safeBaseMs = Number.isFinite(baseMs) ? baseMs : Date.now();
+  return new Date(safeBaseMs + days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+export function isGiftExpired(
+  project?: Pick<GiftProject, 'expiresAt'> | null,
+  nowMs: number = Date.now()
+): boolean {
+  if (!project?.expiresAt) return false;
+  const expiresMs = Date.parse(project.expiresAt);
+  if (!Number.isFinite(expiresMs)) return false;
+  return expiresMs <= nowMs;
+}
+
+export function getDaysUntilGiftExpiry(
+  project?: Pick<GiftProject, 'expiresAt'> | null,
+  nowMs: number = Date.now()
+): number | null {
+  if (!project?.expiresAt) return null;
+  const expiresMs = Date.parse(project.expiresAt);
+  if (!Number.isFinite(expiresMs)) return null;
+  const diffMs = expiresMs - nowMs;
+  if (diffMs <= 0) return 0;
+  return Math.ceil(diffMs / (24 * 60 * 60 * 1000));
+}
+
+export function formatGiftExpiryDate(iso?: string | null): string | null {
+  if (!iso) return null;
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return null;
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(new Date(parsed));
+}
 
 export type ChapterType =
   | 'letter'
@@ -299,6 +349,11 @@ export interface GiftProject {
   memoryUniverse?: MemoryUniverseConfig;
   teaserTitle: string;
   status: GiftStatus;
+  finalisedAt?: string | null;
+  expiresAt?: string | null;
+  mediaPublicIds?: string[];
+  viewCount?: number;
+  firstOpenedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   chapters: GiftChapter[];
@@ -1560,6 +1615,8 @@ export function normalizeGiftProject(raw: GiftProject): GiftProject {
             type: 'letter',
             data: {
               ...ch.data,
+              message:
+                typeof ch.data?.message === 'string' ? ch.data.message : '',
               letterMode: mode,
               ruledPaperTypewriter:
                 mode === 'typewriter' || Boolean(ch.data?.ruledPaperTypewriter),
@@ -1651,8 +1708,58 @@ export function normalizeGiftProject(raw: GiftProject): GiftProject {
       ? normalizeAmbientTrackId(raw.ambientTrack, false)
       : undefined;
 
+  const normalizedStatus: GiftStatus =
+    raw.status === 'finalised' || raw.status === 'published'
+      ? raw.status
+      : 'draft';
+
+  const normalizedFinalisedAt =
+    typeof raw.finalisedAt === 'string' && raw.finalisedAt.trim().length > 0
+      ? raw.finalisedAt.trim()
+      : null;
+
+  const normalizedExpiresAt =
+    typeof raw.expiresAt === 'string' && raw.expiresAt.trim().length > 0
+      ? raw.expiresAt.trim()
+      : null;
+
+  const normalizedMediaPublicIds = Array.isArray(raw.mediaPublicIds)
+    ? Array.from(
+        new Set(
+          raw.mediaPublicIds
+            .filter((id): id is string => typeof id === 'string')
+            .map((id) => id.trim())
+            .filter((id) => id.length > 0)
+        )
+      )
+    : undefined;
+
+  const normalizedViewCount =
+    typeof raw.viewCount === 'number' &&
+    Number.isFinite(raw.viewCount) &&
+    raw.viewCount >= 0
+      ? Math.floor(raw.viewCount)
+      : undefined;
+
+  const normalizedFirstOpenedAt =
+    typeof raw.firstOpenedAt === 'string' && raw.firstOpenedAt.trim().length > 0
+      ? raw.firstOpenedAt.trim()
+      : null;
+
   return {
     ...raw,
+    status: normalizedStatus,
+    ...(normalizedFinalisedAt !== null ? { finalisedAt: normalizedFinalisedAt } : {}),
+    ...(normalizedExpiresAt !== null ? { expiresAt: normalizedExpiresAt } : {}),
+    ...(normalizedMediaPublicIds !== undefined
+      ? { mediaPublicIds: normalizedMediaPublicIds }
+      : {}),
+    ...(normalizedViewCount !== undefined
+      ? { viewCount: normalizedViewCount }
+      : {}),
+    ...(normalizedFirstOpenedAt !== null
+      ? { firstOpenedAt: normalizedFirstOpenedAt }
+      : {}),
     openingMode,
     openingVariant,
     keepsakeBox: normalizeKeepsakeBoxConfig(raw.keepsakeBox),
@@ -1702,7 +1809,8 @@ function emitGiftsUpdatedEvent(): void {
 
 export function saveDraftToStorage(
   project: GiftProject,
-  storage: Storage | null = typeof window !== 'undefined' ? window.localStorage : null
+  storage: Storage | null = typeof window !== 'undefined' ? window.localStorage : null,
+  options?: { throwOnError?: boolean }
 ): void {
   if (!storage) return;
   try {
@@ -1715,8 +1823,11 @@ export function saveDraftToStorage(
     existingMap[normalized.id] = normalized;
     storage.setItem(GIFTS_STORAGE_KEY, JSON.stringify(existingMap));
     emitGiftsUpdatedEvent();
-  } catch {
-    // Gracefully ignore storage quota or privacy-mode errors
+  } catch (err) {
+    if (options?.throwOnError) {
+      throw err;
+    }
+    // Gracefully ignore storage quota or privacy-mode errors by default
   }
 }
 
@@ -1792,15 +1903,10 @@ export function setActiveDraftFromStorage(
   return target;
 }
 
-export function duplicateGiftInStorage(
-  id: string,
-  storage: Storage | null = typeof window !== 'undefined' ? window.localStorage : null
-): GiftProject | null {
-  if (!storage || !id) return null;
-  const source = loadGiftByIdFromStorage(id, storage);
-  if (!source) return null;
-
-  const now = new Date().toISOString();
+export function cloneGiftAsNewDraft(
+  source: GiftProject,
+  nowIso: string = new Date().toISOString()
+): GiftProject {
   const baseTitle = source.title.trim() || 'Untitled Gift';
   const copyTitle = baseTitle.endsWith('(Copy)')
     ? baseTitle
@@ -1811,15 +1917,34 @@ export function duplicateGiftInStorage(
     id: generateId(`ch-${ch.type}`),
   }));
 
-  const duplicate: GiftProject = normalizeGiftProject({
+  const cloned: GiftProject = {
     ...source,
     id: generateId('gift'),
     title: copyTitle,
     status: 'draft',
-    createdAt: now,
-    updatedAt: now,
+    finalisedAt: null,
+    expiresAt: null,
+    createdAt: nowIso,
+    updatedAt: nowIso,
     chapters: clonedChapters,
-  });
+  };
+  delete cloned.finalisedAt;
+  delete cloned.expiresAt;
+  delete cloned.viewCount;
+  delete cloned.firstOpenedAt;
+
+  return normalizeGiftProject(cloned);
+}
+
+export function duplicateGiftInStorage(
+  id: string,
+  storage: Storage | null = typeof window !== 'undefined' ? window.localStorage : null
+): GiftProject | null {
+  if (!storage || !id) return null;
+  const source = loadGiftByIdFromStorage(id, storage);
+  if (!source) return null;
+
+  const duplicate = cloneGiftAsNewDraft(source);
 
   try {
     const existingRaw = storage.getItem(GIFTS_STORAGE_KEY);

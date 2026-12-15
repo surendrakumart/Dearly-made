@@ -1,15 +1,20 @@
 import { useState, type ChangeEvent } from 'react';
 import {
+  AlertCircle,
   ArrowDown,
   ArrowUp,
   Camera,
   Heart,
   ImagePlus,
   Loader2,
+  RefreshCw,
   Trash2,
   X,
 } from 'lucide-react';
-import { isCloudinaryConfigured } from '../../lib/mediaUpload';
+import {
+  isCloudinaryConfigured,
+  uploadDataUrlImage,
+} from '../../lib/mediaUpload';
 import {
   MAX_POLAROIDS,
   movePolaroidPhoto,
@@ -44,10 +49,84 @@ export function PolaroidsDockPopover({
   onClose,
 }: PolaroidsDockPopoverProps) {
   const [subTab, setSubTab] = useState<PolaroidSubTab>('photos');
+  const [retryingPhotoId, setRetryingPhotoId] = useState<string | null>(null);
+  const [retryingAll, setRetryingAll] = useState(false);
 
   const cloudinaryReady = isCloudinaryConfigured();
   const remainingSlots = Math.max(0, MAX_POLAROIDS - data.photos.length);
   const uploadDisabled = uploading || remainingSlots === 0;
+  const failedPhotos = data.photos.filter(
+    (photo) => photo.uploadStatus === 'failed'
+  );
+
+  const handleRetryPhotoUpload = async (photoId: string) => {
+    const target = data.photos.find((photo) => photo.id === photoId);
+    if (!target) return;
+    setRetryingPhotoId(photoId);
+    try {
+      const res = await uploadDataUrlImage(
+        target.imageUrl,
+        `dearly-photo-${target.id}.webp`
+      );
+      if (!res.isLocalFallback && /^https?:\/\//i.test(res.url)) {
+        onUpdatePolaroids((prev) => ({
+          ...prev,
+          photos: prev.photos.map((photo) =>
+            photo.id === photoId
+              ? {
+                  ...photo,
+                  imageUrl: res.url,
+                  uploadMode: 'cloudinary',
+                  uploadStatus: 'ready',
+                  uploadError: undefined,
+                }
+              : photo
+          ),
+        }));
+      } else {
+        onUpdatePolaroids((prev) => ({
+          ...prev,
+          photos: prev.photos.map((photo) =>
+            photo.id === photoId
+              ? {
+                  ...photo,
+                  uploadStatus: 'failed',
+                  uploadError:
+                    res.errorMessage || 'Upload failed — tap Retry Upload.',
+                }
+              : photo
+          ),
+        }));
+      }
+    } catch (err) {
+      const reason =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Upload failed — tap Retry Upload.';
+      onUpdatePolaroids((prev) => ({
+        ...prev,
+        photos: prev.photos.map((photo) =>
+          photo.id === photoId
+            ? { ...photo, uploadStatus: 'failed', uploadError: reason }
+            : photo
+        ),
+      }));
+    } finally {
+      setRetryingPhotoId(null);
+    }
+  };
+
+  const handleRetryAllFailed = async () => {
+    if (failedPhotos.length === 0) return;
+    setRetryingAll(true);
+    try {
+      for (const photo of failedPhotos) {
+        await handleRetryPhotoUpload(photo.id);
+      }
+    } finally {
+      setRetryingAll(false);
+    }
+  };
 
   return (
     <div className="space-y-3.5">
@@ -91,7 +170,7 @@ export function PolaroidsDockPopover({
           type="button"
           onClick={onClose}
           aria-label="Close Polaroids picker"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-parchment hover:text-ink"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-parchment hover:text-ink sm:h-9 sm:w-9"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -189,26 +268,100 @@ export function PolaroidsDockPopover({
             />
           </div>
 
+          {failedPhotos.length > 0 && (
+            <div
+              role="alert"
+              data-testid="polaroids-failed-banner"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-crimson/35 bg-rose-soft/65 px-3.5 py-2.5 text-xs text-crimson-deep"
+            >
+              <div className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="font-semibold">
+                  {failedPhotos.length}{' '}
+                  {failedPhotos.length === 1 ? 'photo' : 'photos'} failed to upload. Local previews are kept safely.
+                </span>
+              </div>
+              <button
+                type="button"
+                data-testid="polaroids-retry-all-btn"
+                disabled={retryingAll}
+                onClick={() => void handleRetryAllFailed()}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-crimson px-3.5 py-1 text-xs font-semibold text-ivory transition-colors hover:bg-crimson-deep disabled:opacity-60 whitespace-nowrap"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${retryingAll ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>{retryingAll ? 'Retrying…' : 'Retry All Failed'}</span>
+              </button>
+            </div>
+          )}
+
           {data.photos.length > 0 && (
             <ul className="space-y-2">
-              {data.photos.map((photo, idx) => (
+              {data.photos.map((photo, idx) => {
+                const isFailed = photo.uploadStatus === 'failed';
+                const isRetrying = retryingPhotoId === photo.id;
+                return (
                 <li
                   key={photo.id}
-                  className="flex items-center gap-2.5 rounded-2xl border border-hairline bg-parchment/45 p-2"
+                  data-testid={`polaroid-dock-item-${photo.id}`}
+                  className={`flex flex-wrap items-center gap-2.5 rounded-2xl border p-2 ${
+                    isFailed
+                      ? 'border-crimson/45 bg-rose-soft/45'
+                      : 'border-hairline bg-parchment/45'
+                  }`}
                 >
-                  <img
-                    src={photo.imageUrl}
-                    alt=""
-                    aria-hidden="true"
-                    className="h-11 w-11 shrink-0 rounded-lg object-cover"
-                  />
+                  <div className="relative h-12 w-12 shrink-0">
+                    <img
+                      src={photo.imageUrl}
+                      alt=""
+                      aria-hidden="true"
+                      className="h-12 w-12 rounded-lg object-cover"
+                    />
+                    {isFailed && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-crimson text-ivory shadow-xs"
+                      >
+                        <AlertCircle className="h-3 w-3" />
+                      </span>
+                    )}
+                  </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-semibold text-ink">
-                      {photo.caption.trim() || `Polaroid #${idx + 1}`}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="truncate text-xs font-semibold text-ink">
+                        {photo.caption.trim() || `Polaroid #${idx + 1}`}
+                      </p>
+                      {isFailed && (
+                        <span
+                          data-testid={`polaroid-failed-badge-${photo.id}`}
+                          className="inline-flex items-center gap-1 rounded-full bg-crimson px-2 py-0.5 text-[10px] font-semibold text-ivory"
+                        >
+                          Upload failed
+                        </span>
+                      )}
+                    </div>
                     <p className="truncate text-[11px] text-ink-subtle">
-                      {photo.date.trim() || 'Tap print on canvas to edit caption'}
+                      {isFailed
+                        ? photo.uploadError || 'Could not upload to cloud'
+                        : photo.date.trim() || 'Tap print on canvas to edit caption'}
                     </p>
+                    {isFailed && (
+                      <button
+                        type="button"
+                        data-testid={`polaroid-retry-btn-${photo.id}`}
+                        disabled={isRetrying || retryingAll}
+                        onClick={() => void handleRetryPhotoUpload(photo.id)}
+                        className="mt-1.5 inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-crimson/40 bg-ivory px-3 py-1 text-[11px] font-semibold text-crimson-deep transition-colors hover:bg-rose-soft/70 disabled:opacity-60"
+                      >
+                        <RefreshCw
+                          className={`h-3 w-3 ${isRetrying ? 'animate-spin' : ''}`}
+                          aria-hidden="true"
+                        />
+                        <span>{isRetrying ? 'Retrying…' : 'Retry Upload'}</span>
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
@@ -221,7 +374,7 @@ export function PolaroidsDockPopover({
                           movePolaroidPhoto(prev, photo.id, 'up')
                         )
                       }
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-hairline bg-ivory text-ink-muted hover:text-ink disabled:opacity-35"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-ivory text-ink-muted hover:text-ink disabled:opacity-35 sm:h-9 sm:w-9"
                     >
                       <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -234,7 +387,7 @@ export function PolaroidsDockPopover({
                           movePolaroidPhoto(prev, photo.id, 'down')
                         )
                       }
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-hairline bg-ivory text-ink-muted hover:text-ink disabled:opacity-35"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-ivory text-ink-muted hover:text-ink disabled:opacity-35 sm:h-9 sm:w-9"
                     >
                       <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -246,13 +399,14 @@ export function PolaroidsDockPopover({
                           removePolaroidPhoto(prev, photo.id)
                         )
                       }
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-hairline bg-ivory text-crimson hover:bg-rose-soft/60"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-ivory text-crimson hover:bg-rose-soft/60 sm:h-9 sm:w-9"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </div>

@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  STATUS_FINALISED_READ_ONLY,
   STATUS_SAVED_LOCALLY_NO_KEYS,
   STATUS_SAVED_LOCALLY_OFFLINE,
   STATUS_SAVED_TO_CLOUD,
+  STATUS_SIGN_IN_TO_SHARE,
   buildGiftSupabaseRow,
   deleteGiftUnified,
+  extractAllCloudinaryPublicIds,
   listAllGiftsUnified,
   loadGiftBySlug,
   mergeLocalAndCloudGifts,
@@ -15,10 +18,17 @@ import {
   type SupabaseGiftsClientLike,
 } from './giftStorage';
 import {
+  GIFT_EXPIRY_DAYS,
+  cloneGiftAsNewDraft,
+  computeGiftExpiryIso,
   createBouquetChapter,
   createDrawingChapter,
   createPolaroidsChapter,
   createProjectFromScratch,
+  isGiftExpired,
+  isGiftFinalised,
+  loadGiftByIdFromStorage,
+  saveDraftToStorage,
   type GiftProject,
 } from '../utils/giftProject';
 import { DEMO_GIFTS } from '../utils/demoGifts';
@@ -406,8 +416,14 @@ test('listAllGiftsUnified strictly isolates by user_id, never queries Supabase f
   const localOnlyMerged = mergeLocalAndCloudGifts([localDraft], []);
   assert.equal(localOnlyMerged.length, 1);
 
-  // Unified delete removes from both localStorage and Supabase
-  const delRes = await deleteGiftUnified('gift-shared-slug', { client, storage });
+  // Unified delete removes from both localStorage and Supabase (with owner userId)
+  const delRes = await deleteGiftUnified('gift-shared-slug', {
+    client,
+    storage,
+    userId: 'user-alice',
+    isCloudBacked: true,
+  });
+  assert.equal(delRes.ok, true);
   assert.equal(delRes.deletedLocal, true);
   assert.equal(delRes.deletedCloud, true);
   assert.equal(rows.has('gift-shared-slug'), false);
@@ -459,5 +475,288 @@ test('saveGiftToCloudOrLocal attaches user_id and gracefully retries if remote t
   assert.equal(attempt, 2);
   assert.equal(capturedRows[0].user_id, 'user-abc-123');
   assert.equal('user_id' in capturedRows[1], false);
+});
+
+test('buildGiftSupabaseRow sets finalised status, 90-day expires_at, and deduplicated media_public_ids', () => {
+  const base = createProjectFromScratch();
+  const polaroids = createPolaroidsChapter({
+    photos: [
+      {
+        id: 'p1',
+        imageUrl: 'https://res.cloudinary.com/demo/image/upload/v1/dearly/pic-1.webp',
+        caption: 'First',
+        date: 'May',
+        tiltDeg: 0,
+        washiTone: 'rose',
+        frameStyle: 'classic_polaroid',
+        crop: DEFAULT_PHOTO_CROP,
+      },
+    ],
+    locket: {
+      enabled: true,
+      photoUrl: 'https://res.cloudinary.com/demo/image/upload/v2/dearly/locket-1.jpg',
+      engraving: 'Always',
+    },
+  });
+  const drawing = createDrawingChapter({
+    imageUrl: 'https://res.cloudinary.com/demo/image/upload/v3/dearly/sketch-1.webp',
+  });
+
+  const draftProject: GiftProject = {
+    ...base,
+    id: 'gift-lifecycle-1',
+    status: 'draft',
+    lock: {
+      ...base.lock,
+      photoUrl: 'https://res.cloudinary.com/demo/image/upload/v4/dearly/lock-face.webp',
+    },
+    chapters: [...base.chapters, polaroids, drawing],
+  };
+
+  // Draft row has status='draft' and null finalised_at / expires_at
+  const draftRow = buildGiftSupabaseRow(draftProject, '2026-12-15T12:00:00.000Z', 'user-1');
+  assert.equal(draftRow.status, 'draft');
+  assert.equal(draftRow.finalised_at, null);
+  assert.equal(draftRow.expires_at, null);
+  assert.deepEqual(
+    draftRow.media_public_ids?.slice().sort(),
+    ['dearly/lock-face', 'dearly/locket-1', 'dearly/pic-1', 'dearly/sketch-1']
+  );
+
+  // Finalised row sets status='finalised', finalised_at, and 90-day expires_at
+  const finalisedProject: GiftProject = {
+    ...draftProject,
+    status: 'finalised',
+  };
+  const nowIso = '2026-12-15T12:00:00.000Z';
+  const finalisedRow = buildGiftSupabaseRow(finalisedProject, nowIso, 'user-1');
+  assert.equal(finalisedRow.status, 'finalised');
+  assert.equal(finalisedRow.finalised_at, nowIso);
+  assert.equal(
+    finalisedRow.expires_at,
+    computeGiftExpiryIso(nowIso, GIFT_EXPIRY_DAYS)
+  );
+  assert.equal(extractAllCloudinaryPublicIds(finalisedRow.payload).length, 4);
+
+  // Duplicating a finalised gift produces a fresh editable draft with cleared expiry
+  const copy = cloneGiftAsNewDraft(finalisedRow.payload, '2026-12-16T00:00:00.000Z');
+  assert.notEqual(copy.id, finalisedRow.slug);
+  assert.equal(copy.status, 'draft');
+  assert.equal(isGiftFinalised(copy), false);
+  assert.equal(copy.finalisedAt, undefined);
+  assert.equal(copy.expiresAt, undefined);
+});
+
+test('loadGiftBySlug and mergeLocalAndCloudGifts hydrate finalised/expired statuses and respect read-only cloud snapshots', async () => {
+  const storage = createMemoryStorage();
+  const nowMs = Date.parse('2026-12-15T12:00:00.000Z');
+
+  const expiredProject = createProjectFromScratch();
+  expiredProject.id = 'gift-expired-1';
+  expiredProject.title = 'Autumn Letter';
+  expiredProject.status = 'finalised';
+  expiredProject.finalisedAt = '2026-08-01T00:00:00.000Z';
+  expiredProject.expiresAt = '2026-10-30T00:00:00.000Z';
+
+  const activeProject = createProjectFromScratch();
+  activeProject.id = 'gift-active-1';
+  activeProject.title = 'Winter Keepsake';
+  activeProject.status = 'finalised';
+  activeProject.finalisedAt = '2026-12-10T00:00:00.000Z';
+  activeProject.expiresAt = '2027-03-10T00:00:00.000Z';
+
+  const expiredRow = buildGiftSupabaseRow(expiredProject, '2026-08-01T00:00:00.000Z', 'user-1');
+  const activeRow = buildGiftSupabaseRow(activeProject, '2026-12-10T00:00:00.000Z', 'user-1');
+
+  const { client } = createMockSupabaseClient({
+    initialRows: [expiredRow, activeRow],
+  });
+
+  const loadedExpired = await loadGiftBySlug('gift-expired-1', { client, storage });
+  assert.equal(loadedExpired.source, 'cloud');
+  assert.equal(loadedExpired.isExpired, true);
+  assert.equal(isGiftExpired(loadedExpired.project, nowMs), true);
+
+  const loadedActive = await loadGiftBySlug('gift-active-1', { client, storage });
+  assert.equal(loadedActive.source, 'cloud');
+  assert.equal(loadedActive.isExpired, false);
+  assert.equal(loadedActive.project?.status, 'finalised');
+
+  // Local newer draft with same slug must NOT override an already-finalised cloud row
+  const staleLocalEdit: GiftProject = {
+    ...activeProject,
+    status: 'draft',
+    title: 'Attempted Local Edit',
+    updatedAt: '2026-12-15T11:00:00.000Z',
+  };
+  const merged = mergeLocalAndCloudGifts(
+    [staleLocalEdit],
+    [activeRow, expiredRow],
+    nowMs
+  );
+  const activeMerged = merged.find((r) => r.slug === 'gift-active-1');
+  const expiredMerged = merged.find((r) => r.slug === 'gift-expired-1');
+
+  assert.equal(activeMerged?.lifecycleStatus, 'finalised');
+  assert.equal(activeMerged?.project.title, 'Winter Keepsake');
+  assert.equal(expiredMerged?.lifecycleStatus, 'expired');
+});
+
+test('saveGiftToCloudOrLocal classifies RLS read-only & auth violations cleanly and retries if lifecycle columns are missing', async () => {
+  const storage = createMemoryStorage();
+  const project = createProjectFromScratch();
+  project.id = 'gift-rls-1';
+  project.status = 'finalised';
+
+  // 1. Guest RLS violation -> rls_auth_required
+  const rlsClient: SupabaseGiftsClientLike = {
+    from: () => ({
+      upsert: async () => ({
+        error: {
+          message: 'new row violates row-level security policy for table "gifts"',
+        },
+      }),
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({ data: null, error: null }),
+        }),
+      }),
+    }),
+  };
+
+  const guestRes = await saveGiftToCloudOrLocal(project, {
+    client: rlsClient,
+    storage,
+    userId: null,
+  });
+  assert.equal(guestRes.source, 'local');
+  assert.equal(guestRes.errorCode, 'rls_auth_required');
+  assert.equal(guestRes.statusText, STATUS_SIGN_IN_TO_SHARE);
+
+  // 2. Signed-in user attempting to overwrite a finalised row -> rls_finalised_read_only
+  const finalisedRes = await saveGiftToCloudOrLocal(project, {
+    client: rlsClient,
+    storage,
+    userId: 'user-owner-1',
+  });
+  assert.equal(finalisedRes.source, 'local');
+  assert.equal(finalisedRes.errorCode, 'rls_finalised_read_only');
+  assert.equal(finalisedRes.statusText, STATUS_FINALISED_READ_ONLY);
+
+  // 3. Remote schema missing lifecycle columns retries cleanly without them
+  let attempts = 0;
+  const captured: SupabaseGiftRow[] = [];
+  const legacyLifecycleClient: SupabaseGiftsClientLike = {
+    from: () => ({
+      upsert: async (row) => {
+        attempts += 1;
+        captured.push(row);
+        if (attempts === 1 && 'media_public_ids' in row) {
+          return {
+            error: {
+              message: "Could not find the 'media_public_ids' column of 'gifts' in the schema cache",
+            },
+          };
+        }
+        return { error: null };
+      },
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({ data: null, error: null }),
+        }),
+      }),
+    }),
+  };
+
+  const retryRes = await saveGiftToCloudOrLocal(project, {
+    client: legacyLifecycleClient,
+    storage,
+    userId: 'user-owner-1',
+  });
+  assert.equal(retryRes.source, 'cloud');
+  assert.equal(attempts, 2);
+  assert.equal('media_public_ids' in captured[0], true);
+  assert.equal('media_public_ids' in captured[1], false);
+});
+
+test('deleteGiftUnified verifies user_id ownership and waits for server confirmation before deleting locally', async () => {
+  const storage = createMemoryStorage();
+  const project = createProjectFromScratch();
+  project.id = 'gift-owned-delete';
+  project.title = 'Protected Keepsake';
+  saveDraftToStorage(project, storage);
+
+  const capturedFilters: Array<[string, string]> = [];
+  let shouldFailCloud = true;
+
+  const ownershipClient: SupabaseGiftsClientLike = {
+    from: () => ({
+      upsert: async () => ({ error: null }),
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({ data: null, error: null }),
+        }),
+      }),
+      delete: () => ({
+        eq: (col1: string, val1: string) => {
+          capturedFilters.push([col1, val1]);
+          const resultPromise = Promise.resolve({
+            error: shouldFailCloud ? { message: 'Permission denied by RLS' } : null,
+          });
+          return Object.assign(resultPromise, {
+            eq: async (col2: string, val2: string) => {
+              capturedFilters.push([col2, val2]);
+              return {
+                error: shouldFailCloud
+                  ? { message: 'Permission denied by RLS' }
+                  : null,
+              };
+            },
+          });
+        },
+      }),
+    }),
+  };
+
+  // 1. Unauthenticated delete of a cloud-backed gift fails without deleting locally
+  const guestBlocked = await deleteGiftUnified('gift-owned-delete', {
+    client: ownershipClient,
+    storage,
+    userId: null,
+    isCloudBacked: true,
+  });
+  assert.equal(guestBlocked.ok, false);
+  assert.equal(guestBlocked.deletedLocal, false);
+  assert.equal(loadGiftByIdFromStorage('gift-owned-delete', storage)?.id, 'gift-owned-delete');
+
+  // 2. Server error keeps local copy intact and reports errorMessage
+  const failedServer = await deleteGiftUnified('gift-owned-delete', {
+    client: ownershipClient,
+    storage,
+    userId: 'user-owner-99',
+    isCloudBacked: true,
+  });
+  assert.equal(failedServer.ok, false);
+  assert.equal(failedServer.deletedLocal, false);
+  assert.equal(failedServer.deletedCloud, false);
+  assert.match(failedServer.errorMessage ?? '', /Permission denied/);
+  assert.deepEqual(capturedFilters, [
+    ['slug', 'gift-owned-delete'],
+    ['user_id', 'user-owner-99'],
+  ]);
+  assert.equal(loadGiftByIdFromStorage('gift-owned-delete', storage)?.id, 'gift-owned-delete');
+
+  // 3. Server confirmation succeeds -> removes from localStorage cleanly
+  shouldFailCloud = false;
+  const confirmed = await deleteGiftUnified('gift-owned-delete', {
+    client: ownershipClient,
+    storage,
+    userId: 'user-owner-99',
+    isCloudBacked: true,
+  });
+  assert.equal(confirmed.ok, true);
+  assert.equal(confirmed.deletedCloud, true);
+  assert.equal(confirmed.deletedLocal, true);
+  assert.equal(loadGiftByIdFromStorage('gift-owned-delete', storage), null);
 });
 

@@ -36,52 +36,176 @@ export function TermsPage() {
               &copy; {COPYRIGHT_YEAR} {SITE_NAME} &middot; Last updated {LAST_UPDATED}
             </p>
             <h1 className="mt-2 font-serif text-4xl font-semibold tracking-tight text-[#233329] sm:text-5xl">
-              Terms of Use
+              Terms &amp; Conditions
             </h1>
             <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-ink-muted">
-              By creating, saving, or sharing a digital keepsake on {SITE_NAME}, you agree to these straightforward terms designed to keep the studio respectful and dependable for everyone.
+              By creating, publishing, or paying for a digital keepsake on {SITE_NAME}, you agree to these clear terms covering free trials, INR pricing, finalisation locks, 90-day expiry, refunds, and acceptable use.
             </p>
           </header>
 
           <div className="mt-8 space-y-8 text-[15px] leading-relaxed text-[#233329]/90">
+            <section aria-labelledby="terms-pricing">
+              <h2
+                id="terms-pricing"
+                className="font-serif text-2xl font-semibold text-[#233329]"
+              >
+                1. Free 1st Gift Trial &amp; Per-Gift INR Pricing
+              </h2>
+              <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
+                Browsing templates and drafting keepsakes inside Studio is free and local-first. When you sign in and publish a live 90-day keepsake link, transparent per-gift pricing applies in Indian Rupees (INR):
+              </p>
+              <div className="mt-3.5 overflow-hidden rounded-2xl border border-[#D8C39E]/85 bg-ivory text-xs">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-hairline bg-[#F5F0E6] text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
+                      <th className="px-4 py-2.5">Keepsake Tier</th>
+                      <th className="px-4 py-2.5 text-right">One-Time Fee (INR)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-hairline/75 text-ink">
+                    <tr>
+                      <td className="px-4 py-2.5 font-medium">
+                        1st Published Gift (Trial &middot; any number of features)
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-teal-dark">
+                        Free
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-2.5">1 Feature (e.g., Letter only)</td>
+                      <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
+                        ₹10
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-2.5">2&ndash;3 Features</td>
+                      <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
+                        ₹15
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-2.5">4 Features</td>
+                      <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
+                        ₹20
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-2.5">More than 4 Features (5+)</td>
+                      <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
+                        ₹25
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-muted">
+                <li>
+                  <strong className="font-semibold text-[#233329]">One free trial per verified account:</strong>{' '}
+                  Your first published keepsake is free regardless of feature count. Once claimed, the free trial remains used for your account even if you later delete that first keepsake.
+                </li>
+                <li>
+                  <strong className="font-semibold text-[#233329]">Server-side payment verification:</strong>{' '}
+                  All paid keepsakes are priced server-side from your saved draft and verified cryptographically with Razorpay before your share link is published. Receipts are available anytime in{' '}
+                  <Link
+                    to="/dashboard"
+                    className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
+                  >
+                    My Gifts
+                  </Link>
+                  .
+                </li>
+              </ul>
+            </section>
+
+            <hr className="border-t border-[#D8C39E]/65" />
+
+            <section aria-labelledby="terms-finalisation">
+              <h2
+                id="terms-finalisation"
+                className="font-serif text-2xl font-semibold text-[#233329]"
+              >
+                2. Irreversible Finalisation, No-Editing Rule &amp; 90-Day Expiry
+              </h2>
+              <ul className="mt-2.5 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-muted">
+                <li>
+                  <strong className="font-semibold text-[#233329]">Permanent read-only seal:</strong>{' '}
+                  Once you finalise and publish a keepsake, it is permanently locked as read-only so your recipient always experiences the exact gift you crafted. Published keepsakes cannot be edited after finalisation.
+                </li>
+                <li>
+                  <strong className="font-semibold text-[#233329]">Duplicating for changes:</strong>{' '}
+                  If you notice a typo or want to create a new variation, you may duplicate any finalised keepsake into a fresh editable draft from{' '}
+                  <Link
+                    to="/dashboard"
+                    className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
+                  >
+                    My Gifts
+                  </Link>
+                  . Publishing that new keepsake generates a new link and is priced as a separate gift.
+                </li>
+                <li>
+                  <strong className="font-semibold text-[#233329]">90-day active lifetime:</strong>{' '}
+                  Every published keepsake link and its uploaded media remain active for{' '}
+                  <strong className="font-semibold text-[#233329]">90 days</strong> from finalisation. After 90 days, the link automatically expires and displays an Expired Keepsake page.
+                </li>
+                <li>
+                  <strong className="font-semibold text-[#233329]">Creator deletion:</strong>{' '}
+                  You may delete your own drafts or published keepsakes at any time from My Gifts. Deleting a published keepsake immediately disables its link and does not restore a used free trial or trigger a refund.
+                </li>
+              </ul>
+            </section>
+
+            <hr className="border-t border-[#D8C39E]/65" />
+
+            <section aria-labelledby="terms-refunds">
+              <h2
+                id="terms-refunds"
+                className="font-serif text-2xl font-semibold text-[#233329]"
+              >
+                3. Cancellation &amp; Refund Policy
+              </h2>
+              <ul className="mt-2.5 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-muted">
+                <li>
+                  <strong className="font-semibold text-[#233329]">Non-refundable once finalised:</strong>{' '}
+                  Because keepsakes are bespoke digital links provisioned immediately upon verification, payments are{' '}
+                  <strong className="font-semibold text-[#233329]">non-refundable and non-cancellable</strong> once a keepsake is finalised and published. Please test your gift using &ldquo;Play Unwrap&rdquo; and &ldquo;Preview&rdquo; before completing checkout.
+                </li>
+                <li>
+                  <strong className="font-semibold text-[#233329]">Failed, unverified, or duplicate payments:</strong>{' '}
+                  If money is debited from your UPI/bank account but your keepsake fails to finalise, or if an accidental duplicate charge occurs for the same gift, Razorpay typically auto-reverses uncaptured funds within 5&ndash;7 business days. If an erroneous captured charge is not automatically reversed, contact us via{' '}
+                  <Link
+                    to="/support"
+                    className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
+                  >
+                    Support
+                  </Link>{' '}
+                  with your Razorpay Payment ID and we will verify and issue a full refund to the original payment method within 5&ndash;7 business days.
+                </li>
+              </ul>
+            </section>
+
+            <hr className="border-t border-[#D8C39E]/65" />
+
             <section aria-labelledby="terms-ownership">
               <h2
                 id="terms-ownership"
                 className="font-serif text-2xl font-semibold text-[#233329]"
               >
-                1. Your Content &amp; Permissions
+                4. Your Content, Prohibited Use &amp; Third-Party Embeds
               </h2>
-              <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
-                You retain full ownership of every letter, sketch, voice recording, and photograph you upload to {SITE_NAME}. By uploading or sharing media through the studio, you confirm that you own the rights to that content or have permission from the people and creators depicted to share it privately with your intended recipient. You grant {SITE_NAME} a limited license solely to host, optimize, and display your keepsake to people who hold its link.
-              </p>
-            </section>
-
-            <hr className="border-t border-[#D8C39E]/65" />
-
-            <section aria-labelledby="terms-prohibited">
-              <h2
-                id="terms-prohibited"
-                className="font-serif text-2xl font-semibold text-[#233329]"
-              >
-                2. Prohibited Content &amp; Respectful Use
-              </h2>
-              <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
-                {SITE_NAME} is built for personal celebration and kindness. You may not use the service to upload, generate, or distribute unlawful, harassing, defamatory, sexually explicit, hateful, infringing, or malicious content, nor attempt to disrupt or scrape the platform. We reserve the right to remove keepsakes or suspend accounts that violate these rules.
-              </p>
-            </section>
-
-            <hr className="border-t border-[#D8C39E]/65" />
-
-            <section aria-labelledby="terms-availability">
-              <h2
-                id="terms-availability"
-                className="font-serif text-2xl font-semibold text-[#233329]"
-              >
-                3. Best-Effort Hosting &amp; Availability
-              </h2>
-              <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
-                We strive to keep your saved keepsakes and shared links available around the clock, but {SITE_NAME} is provided on an &ldquo;as is&rdquo; and best-effort basis. We recommend keeping your own personal backups of cherished photos and letters, as we cannot guarantee uninterrupted uptime or indefinite archival storage.
-              </p>
+              <ul className="mt-2.5 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-muted">
+                <li>
+                  <strong className="font-semibold text-[#233329]">Ownership &amp; permissions:</strong>{' '}
+                  You retain ownership of all letters, sketches, voice notes, and photos you upload, and confirm you have permission to share them privately with your recipient.
+                </li>
+                <li>
+                  <strong className="font-semibold text-[#233329]">Prohibited content:</strong>{' '}
+                  You may not use {SITE_NAME} to create or distribute unlawful, harassing, defamatory, sexually explicit, hateful, infringing, or malicious content. Reported keepsakes that violate these terms may be removed immediately without refund.
+                </li>
+                <li>
+                  <strong className="font-semibold text-[#233329]">Third-party embed limitations:</strong>{' '}
+                  Optional Spotify and YouTube embeds rely on external platforms outside {SITE_NAME}&rsquo;s control. Track availability, regional licensing restrictions, autoplay limits, or third-party outages are governed by Spotify and YouTube&rsquo;s terms and do not constitute a service defect.
+                </li>
+              </ul>
             </section>
 
             <hr className="border-t border-[#D8C39E]/65" />
@@ -91,10 +215,10 @@ export function TermsPage() {
                 id="terms-liability"
                 className="font-serif text-2xl font-semibold text-[#233329]"
               >
-                4. Limitation of Liability
+                5. Best-Effort Hosting &amp; Limitation of Liability
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
-                To the fullest extent permitted by law, {SITE_NAME} and its creators are not liable for any indirect, incidental, special, or consequential damages, or any loss of data, arising from your use of the service or from anyone accessing a shared gift link.
+                {SITE_NAME} is provided on a best-effort &ldquo;as is&rdquo; basis. Please keep personal backups of cherished photos and letters. To the fullest extent permitted by applicable law, {SITE_NAME}&rsquo;s aggregate liability for any claim arising out of a paid keepsake is limited to the amount you paid for that keepsake.
               </p>
             </section>
 
@@ -105,24 +229,24 @@ export function TermsPage() {
                 id="terms-contact"
                 className="font-serif text-2xl font-semibold text-[#233329]"
               >
-                5. Questions &amp; Privacy
+                6. Questions, Refunds &amp; Privacy
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
-                To learn how we handle your account and keepsake data—or to reach our support team—please review our{' '}
+                Review our{' '}
                 <Link
                   to="/privacy"
                   className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
                 >
                   Privacy Policy
                 </Link>{' '}
-                or visit the{' '}
+                or reach our team anytime through{' '}
                 <Link
-                  to="/privacy#contact"
+                  to="/support"
                   className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
                 >
-                  Contact section
-                </Link>
-                .
+                  Support &amp; Contact
+                </Link>{' '}
+                for billing help, refund requests, or abuse reports.
               </p>
             </section>
           </div>

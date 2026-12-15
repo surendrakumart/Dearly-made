@@ -1,5 +1,6 @@
 export interface MediaUploadResult {
   url: string;
+  publicId?: string;
   mode: 'cloudinary' | 'local';
   isLocalFallback: boolean;
   errorMessage?: string;
@@ -56,6 +57,84 @@ export function buildCloudinaryUploadUrl(
   return `https://api.cloudinary.com/v1_1/${encodeURIComponent(
     cloudName
   )}/${resourceType}/upload`;
+}
+
+const CLOUDINARY_TRANSFORM_PREFIX =
+  /^(a|ac|af|ar|b|bo|c|co|cs|d|dl|dn|dpr|du|e|eo|f|fl|fn|fps|g|h|if|ki|l|o|p|pg|q|r|so|sp|t|u|vc|vs|w|x|y|z)_/;
+
+/**
+ * Extracts a Cloudinary `public_id` (without file extension or transformation segments)
+ * from a Cloudinary delivery URL (`https://res.cloudinary.com/<cloud>/<type>/upload/...`).
+ * Returns `null` for non-Cloudinary or malformed URLs.
+ */
+export function extractCloudinaryPublicIdFromUrl(url?: unknown): string | null {
+  if (typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed || !/^https?:\/\//i.test(trimmed)) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (host !== 'res.cloudinary.com' && !host.endsWith('.cloudinary.com')) {
+    return null;
+  }
+
+  const segments = parsed.pathname.split('/').filter(Boolean);
+  const uploadIdx = segments.findIndex(
+    (seg) => seg === 'upload' || seg === 'authenticated' || seg === 'private'
+  );
+  if (uploadIdx === -1 || uploadIdx + 1 >= segments.length) {
+    return null;
+  }
+
+  const afterUpload = segments.slice(uploadIdx + 1);
+  // Skip optional signature (s--...--), transformation segments, and version (v12345)
+  let startIdx = 0;
+  const versionIdx = afterUpload.findIndex((seg) => /^v\d+$/.test(seg));
+  if (versionIdx !== -1) {
+    startIdx = versionIdx + 1;
+  } else {
+    while (startIdx < afterUpload.length - 1) {
+      const seg = afterUpload[startIdx];
+      if (
+        /^s--[A-Za-z0-9_-]+--$/.test(seg) ||
+        seg.includes(',') ||
+        CLOUDINARY_TRANSFORM_PREFIX.test(seg)
+      ) {
+        startIdx += 1;
+      } else {
+        break;
+      }
+    }
+  }
+
+  const idSegments = afterUpload.slice(startIdx);
+  if (idSegments.length === 0) return null;
+
+  const decodedSegments: string[] = [];
+  for (const seg of idSegments) {
+    let decoded = seg;
+    try {
+      decoded = decodeURIComponent(seg);
+    } catch {
+      return null;
+    }
+    if (!decoded || decoded === '.' || decoded === '..' || decoded.includes('..')) {
+      return null;
+    }
+    decodedSegments.push(decoded);
+  }
+
+  // Strip file extension from the final path segment (e.g., .webp, .jpg, .webm)
+  const lastIdx = decodedSegments.length - 1;
+  decodedSegments[lastIdx] = decodedSegments[lastIdx].replace(/\.[A-Za-z0-9]{1,8}$/, '');
+  const publicId = decodedSegments.join('/').trim();
+  return publicId.length > 0 ? publicId : null;
 }
 
 /**
@@ -337,13 +416,18 @@ export async function extractCloudinaryErrorMessage(
   return `HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`;
 }
 
+interface CloudinaryUploadResponse {
+  secureUrl: string;
+  publicId?: string;
+}
+
 async function uploadBlobToCloudinary(
   blob: Blob,
   fileName: string,
   resourceType: CloudinaryResourceType,
   config: CloudinaryConfig,
   fetchImpl: typeof fetch = fetch
-): Promise<string> {
+): Promise<CloudinaryUploadResponse> {
   const endpoint = buildCloudinaryUploadUrl(config.cloudName, resourceType);
 
   const formData = new FormData();
@@ -360,10 +444,15 @@ async function uploadBlobToCloudinary(
     throw new Error(reason);
   }
 
-  let payload: { secure_url?: unknown; error?: { message?: unknown } };
+  let payload: {
+    secure_url?: unknown;
+    public_id?: unknown;
+    error?: { message?: unknown };
+  };
   try {
     payload = (await response.json()) as {
       secure_url?: unknown;
+      public_id?: unknown;
       error?: { message?: unknown };
     };
   } catch {
@@ -378,7 +467,15 @@ async function uploadBlobToCloudinary(
     throw new Error(reason);
   }
 
-  return payload.secure_url;
+  const publicId =
+    typeof payload.public_id === 'string' && payload.public_id.trim().length > 0
+      ? payload.public_id.trim()
+      : extractCloudinaryPublicIdFromUrl(payload.secure_url) ?? undefined;
+
+  return {
+    secureUrl: payload.secure_url,
+    ...(publicId ? { publicId } : {}),
+  };
 }
 
 export interface UploadMediaOptions {
@@ -488,7 +585,7 @@ export async function uploadImageMedia(
 
   if (config) {
     try {
-      const secureUrl = await uploadBlobToCloudinary(
+      const uploaded = await uploadBlobToCloudinary(
         compressed,
         `${baseName}.${ext}`,
         'image',
@@ -496,7 +593,8 @@ export async function uploadImageMedia(
         options.fetchImpl
       );
       return {
-        url: secureUrl,
+        url: uploaded.secureUrl,
+        ...(uploaded.publicId ? { publicId: uploaded.publicId } : {}),
         mode: 'cloudinary',
         isLocalFallback: false,
         sizeKb,
@@ -581,7 +679,7 @@ export async function uploadDataUrlImage(
 
   if (config) {
     try {
-      const secureUrl = await uploadBlobToCloudinary(
+      const uploaded = await uploadBlobToCloudinary(
         blob,
         cleanName,
         'image',
@@ -589,7 +687,8 @@ export async function uploadDataUrlImage(
         options.fetchImpl
       );
       return {
-        url: secureUrl,
+        url: uploaded.secureUrl,
+        ...(uploaded.publicId ? { publicId: uploaded.publicId } : {}),
         mode: 'cloudinary',
         isLocalFallback: false,
         sizeKb,
@@ -653,7 +752,7 @@ export async function uploadAudioMedia(
 
   if (config) {
     try {
-      const secureUrl = await uploadBlobToCloudinary(
+      const uploaded = await uploadBlobToCloudinary(
         fileOrBlob,
         fileName,
         'video',
@@ -661,7 +760,8 @@ export async function uploadAudioMedia(
         options.fetchImpl
       );
       return {
-        url: secureUrl,
+        url: uploaded.secureUrl,
+        ...(uploaded.publicId ? { publicId: uploaded.publicId } : {}),
         mode: 'cloudinary',
         isLocalFallback: false,
         sizeKb,

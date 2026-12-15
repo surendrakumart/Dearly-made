@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { Suspense, lazy, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Check, Heart, RotateCcw, Share2, Sparkles } from 'lucide-react';
 import type { PopupMascotKind } from '../../utils/giftProject';
@@ -8,8 +8,13 @@ import {
   pickRunawayMicroText,
   type GiftEndingConfig,
 } from '../../utils/scrapbookStationery';
-import { FinaleThemeBackdropCanvas } from './FinaleThemeBackdropCanvas';
 import { GlowingHeartExplosionCanvas } from './GlowingHeartExplosionCanvas';
+
+const FinaleThemeBackdropCanvas = lazy(() =>
+  import('./FinaleThemeBackdropCanvas').then((m) => ({
+    default: m.FinaleThemeBackdropCanvas,
+  }))
+);
 
 interface InteractiveKeepsakeEndingProps {
   config: GiftEndingConfig;
@@ -273,7 +278,9 @@ export function InteractiveKeepsakeEnding({
         aria-hidden="true"
         className="pointer-events-none absolute -inset-x-4 -inset-y-6 z-0 overflow-hidden rounded-[2.5rem] sm:-inset-x-10 sm:-inset-y-8"
       >
-        <FinaleThemeBackdropCanvas themeId={theme.id} />
+        <Suspense fallback={null}>
+          <FinaleThemeBackdropCanvas themeId={theme.id} />
+        </Suspense>
       </div>
 
       <GlowingHeartExplosionCanvas

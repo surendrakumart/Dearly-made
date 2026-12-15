@@ -26,12 +26,17 @@ async function fetchFlowersManifest(): Promise<FlowersManifest> {
   return inflightPromise;
 }
 
-export function useFlowersManifest() {
+export function useFlowersManifest(enabled = true) {
   const [manifest, setManifest] = useState<FlowersManifest | null>(cachedManifest);
-  const [loading, setLoading] = useState<boolean>(!cachedManifest);
+  const [loading, setLoading] = useState<boolean>(enabled && !cachedManifest);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
+
     if (cachedManifest) {
       setManifest(cachedManifest);
       setLoading(false);
@@ -55,7 +60,7 @@ export function useFlowersManifest() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [enabled]);
 
   return { manifest, loading, error };
 }

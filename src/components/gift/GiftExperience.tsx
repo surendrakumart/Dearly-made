@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { RotateCcw, Volume2, VolumeX, ArrowLeft } from 'lucide-react';
+import { RotateCcw, Volume2, VolumeX, ArrowLeft, Flag } from 'lucide-react';
 import {
   DEFAULT_YES_NO_GATE,
   getMoodConfig,
@@ -50,8 +50,6 @@ import { RecipientOpenWhenChapter } from '../openWhen/RecipientOpenWhenChapter';
 import { FinaleStage } from '../finale/FinaleStage';
 import { MadeJustForYouHub } from './MadeJustForYouHub';
 import { MoodBackdrop } from './MoodBackdrop';
-import { OpeningCelebrationOverlay } from './OpeningCelebrationOverlay';
-import { IntroCurtainOverlay } from './IntroCurtainOverlay';
 import { PasscodeGate } from './PasscodeGate';
 import { PlayfulYesNoGate } from './PlayfulYesNoGate';
 import { GiftBox3TapReveal } from './GiftBox3TapReveal';
@@ -77,7 +75,25 @@ import { CutoutScrapbookTitle } from '../stationery/CutoutScrapbookTitle';
 import { MidGiftPadlockGate } from './MidGiftPadlockGate';
 import { StoryChaptersPager } from './StoryChaptersPager';
 import { InteractiveKeepsakeEnding } from '../ending/InteractiveKeepsakeEnding';
-import { MemoryUniverseExperience } from '../universe/MemoryUniverseExperience';
+import { ErrorBoundary } from '../ErrorBoundary';
+import { ReportGiftModal } from './ReportGiftModal';
+import { recordGiftViewOnce } from '../../utils/giftTelemetry';
+
+const IntroCurtainOverlay = lazy(() =>
+  import('./IntroCurtainOverlay').then((m) => ({
+    default: m.IntroCurtainOverlay,
+  }))
+);
+const OpeningCelebrationOverlay = lazy(() =>
+  import('./OpeningCelebrationOverlay').then((m) => ({
+    default: m.OpeningCelebrationOverlay,
+  }))
+);
+const MemoryUniverseExperience = lazy(() =>
+  import('../universe/MemoryUniverseExperience').then((m) => ({
+    default: m.MemoryUniverseExperience,
+  }))
+);
 
 interface GiftExperienceProps {
   project: GiftProject;
@@ -180,6 +196,7 @@ export function GiftExperience({
   const [hubOpenedIndices, setHubOpenedIndices] = useState<number[]>([]);
   // Explicit keepsake progression: keepsake chapters -> (optional) Memory Universe -> Finale
   const [revealedSubstage, setRevealedSubstage] = useState<'chapters' | 'universe' | 'finale'>('chapters');
+  const [reportModalOpen, setReportModalOpen] = useState(false);
 
   // Invisible instrumental background music (persists across book page turns, stack swipes & hub parcels)
   const ambientTrack = resolveProjectAmbientTrack(project);
@@ -249,6 +266,9 @@ export function GiftExperience({
 
   const handleGiftRevealed = () => {
     setStage('revealed');
+    if (mode === 'standalone') {
+      void recordGiftViewOnce(project.id);
+    }
     if (ambientEnabled) {
       startAmbientBgm();
     }
@@ -429,7 +449,7 @@ export function GiftExperience({
       })
     : [];
 
-  const renderChapterBody = (
+  const renderChapterContent = (
     chapter: GiftChapter,
     idx: number,
     compact = false
@@ -533,6 +553,21 @@ export function GiftExperience({
     }
   };
 
+  const renderChapterBody = (
+    chapter: GiftChapter,
+    idx: number,
+    compact = false
+  ) => (
+    <ErrorBoundary
+      variant="chapter"
+      scopeName={`chapter_${chapter.type}`}
+      giftSlug={project.id}
+      resetKey={`${chapter.id}-${replaySeed}`}
+    >
+      {renderChapterContent(chapter, idx, compact)}
+    </ErrorBoundary>
+  );
+
   const isStandaloneDemo = mode === 'standalone' && isDemoGiftId(project.id);
 
   // When Memory Universe (3D Galaxy on Images) is unlocked as the final non-finale chapter
@@ -543,25 +578,42 @@ export function GiftExperience({
     universeChapter
   ) {
     return (
-      <MemoryUniverseExperience
-        key={`memory-universe-${replaySeed}`}
-        project={project}
-        mode={mode}
-        startAtHeart
-        ambientEnabled={ambientEnabled}
-        isAmbientPlaying={isChimePlaying}
-        onStartAmbient={startAmbientBgm}
-        onToggleAmbient={handleToggleChime}
-        onReplayAll={handleReplay}
-        onBackToChapters={
-          regularChapters.length > 0
-            ? () => setRevealedSubstage('chapters')
-            : undefined
-        }
-        onContinueToFinale={
-          hasFinaleContent ? () => setRevealedSubstage('finale') : undefined
-        }
-      />
+      <ErrorBoundary
+        variant="chapter"
+        scopeName="chapter_memory_universe"
+        giftSlug={project.id}
+        resetKey={`universe-${replaySeed}`}
+      >
+        <Suspense
+          fallback={
+            <div className="flex min-h-dvh w-full items-center justify-center bg-[#060916] px-4 text-center text-[#FAF7F0]">
+              <p className="font-hand text-2xl text-[#E8C988]">
+                Entering Memory Universe&hellip;
+              </p>
+            </div>
+          }
+        >
+          <MemoryUniverseExperience
+            key={`memory-universe-${replaySeed}`}
+            project={project}
+            mode={mode}
+            startAtHeart
+            ambientEnabled={ambientEnabled}
+            isAmbientPlaying={isChimePlaying}
+            onStartAmbient={startAmbientBgm}
+            onToggleAmbient={handleToggleChime}
+            onReplayAll={handleReplay}
+            onBackToChapters={
+              regularChapters.length > 0
+                ? () => setRevealedSubstage('chapters')
+                : undefined
+            }
+            onContinueToFinale={
+              hasFinaleContent ? () => setRevealedSubstage('finale') : undefined
+            }
+          />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
@@ -585,26 +637,34 @@ export function GiftExperience({
         <MoodBackdrop mood={project.mood} showAmbientParticles={false} />
       </div>
 
-      {/* Center-Bloom -> Curtain-Part Intro right after popup/lock clears (Portal on document.body) */}
-      <IntroCurtainOverlay
-        key={`intro-curtain-${activeOpeningEffect}-${activeCurtainTheme}-${curtainRunId}`}
-        effect={activeOpeningEffect}
-        curtainTheme={activeCurtainTheme}
-        active={curtainActive}
-        scope="viewport"
-        onComplete={() => setCurtainActive(false)}
-      />
+      {/* Center-Bloom -> Curtain-Part Intro right after popup/lock clears (loaded lazily only when triggered) */}
+      {curtainActive && activeOpeningEffect !== 'none' && (
+        <Suspense fallback={null}>
+          <IntroCurtainOverlay
+            key={`intro-curtain-${activeOpeningEffect}-${activeCurtainTheme}-${curtainRunId}`}
+            effect={activeOpeningEffect}
+            curtainTheme={activeCurtainTheme}
+            active={curtainActive}
+            scope="viewport"
+            onComplete={() => setCurtainActive(false)}
+          />
+        </Suspense>
+      )}
 
-      {/* Ambient Photorealistic Celebration Layer once gift is revealed */}
-      <OpeningCelebrationOverlay
-        key={`celebration-${activeOpeningEffect}-${activeCurtainTheme}-${replaySeed}`}
-        effect={activeOpeningEffect}
-        curtainTheme={activeCurtainTheme}
-        active={stage === 'revealed'}
-        darkMood={darkSurface}
-        density="full"
-        scope="viewport"
-      />
+      {/* Ambient Photorealistic Celebration Layer once gift is revealed (loaded lazily only when active) */}
+      {stage === 'revealed' && activeOpeningEffect !== 'none' && (
+        <Suspense fallback={null}>
+          <OpeningCelebrationOverlay
+            key={`celebration-${activeOpeningEffect}-${activeCurtainTheme}-${replaySeed}`}
+            effect={activeOpeningEffect}
+            curtainTheme={activeCurtainTheme}
+            active={stage === 'revealed'}
+            darkMood={darkSurface}
+            density="full"
+            scope="viewport"
+          />
+        </Suspense>
+      )}
 
       <div
         style={{
@@ -1062,26 +1122,41 @@ export function GiftExperience({
         </AnimatePresence>
       </div>
 
-      {/* Small "Made with Dearly Made" footer + Replay control */}
+      {/* Small "Made with Dearly Made" footer + Replay + subtle Report control */}
       <div
         className={`relative z-10 mt-10 flex w-full max-w-2xl flex-wrap items-center justify-between gap-3 border-t pt-5 text-xs ${bgPreset.dividerBorderClass} ${bgPreset.secondaryTextClass}`}
       >
         <Link
           to="/"
-          className={`inline-flex min-h-[38px] items-center gap-2 font-medium transition-colors hover:opacity-80 ${bgPreset.primaryTextClass}`}
+          className={`inline-flex min-h-[44px] items-center gap-2 font-medium transition-colors hover:opacity-80 ${bgPreset.primaryTextClass}`}
         >
           <BrandMark className="h-5 w-6" />
           <span>Made with Dearly Made</span>
         </Link>
 
-        <button
-          type="button"
-          onClick={handleReplay}
-          className={`inline-flex min-h-[38px] items-center gap-1.5 font-semibold transition-colors hover:opacity-80 ${bgPreset.accentTextClass}`}
-        >
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Replay Unwrap</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          {mode === 'standalone' && (
+            <button
+              type="button"
+              data-testid="gift-report-btn"
+              onClick={() => setReportModalOpen(true)}
+              aria-label="Report this keepsake"
+              className={`inline-flex min-h-[44px] items-center gap-1.5 px-2 font-medium opacity-75 transition-opacity hover:opacity-100 ${bgPreset.secondaryTextClass}`}
+            >
+              <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Report</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleReplay}
+            className={`inline-flex min-h-[44px] items-center gap-1.5 font-semibold transition-colors hover:opacity-80 ${bgPreset.accentTextClass}`}
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Replay Unwrap</span>
+          </button>
+        </div>
       </div>
 
       {/* Tiny, unobtrusive corner mute/unmute icon for invisible ambient BGM */}
@@ -1104,7 +1179,7 @@ export function GiftExperience({
           }
           onPointerDown={(e) => e.stopPropagation()}
           onClick={handleToggleChime}
-          className={`fixed right-4 bottom-4 z-50 inline-flex h-10 w-10 items-center justify-center rounded-full border shadow-[0_8px_20px_rgba(25,39,30,0.18)] backdrop-blur-md transition-colors sm:right-5 sm:bottom-5 ${bgPreset.controlSurfaceClass}`}
+          className={`fixed right-4 bottom-4 z-50 inline-flex h-11 w-11 items-center justify-center rounded-full border shadow-[0_8px_20px_rgba(25,39,30,0.18)] backdrop-blur-md transition-colors sm:right-5 sm:bottom-5 ${bgPreset.controlSurfaceClass}`}
         >
           {isChimePlaying ? (
             <Volume2 className="h-4 w-4" aria-hidden="true" />
@@ -1112,6 +1187,14 @@ export function GiftExperience({
             <VolumeX className="h-4 w-4" aria-hidden="true" />
           )}
         </button>
+      )}
+
+      {mode === 'standalone' && (
+        <ReportGiftModal
+          open={reportModalOpen}
+          giftSlug={project.id}
+          onClose={() => setReportModalOpen(false)}
+        />
       )}
       </div>
     </>

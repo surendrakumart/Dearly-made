@@ -14,6 +14,7 @@ import { normalizeOpenWhenData } from '../../utils/openWhen';
 import { WaxSealOrnament } from '../BrandMark';
 import { OpenWhenStudioCanvas } from '../openWhen/OpenWhenStudioCanvas';
 import { PastelHighlighterQuoteCard } from '../stationery/PastelHighlighterQuoteCard';
+import { AdvancedOptionsAccordion } from './AdvancedOptionsAccordion';
 
 interface DirectLetterCanvasProps {
   data: LetterChapterData;
@@ -489,75 +490,85 @@ export function DirectLetterCanvas({
           </div>
         </div>
 
-        {/* Optional Opening Pastel Highlighter Quote Card */}
+        {/* Optional Opening Pastel Highlighter Quote Card tucked inside Advanced options */}
         {openingQuote && onChangeOpeningQuote && (
-          <div
-            data-testid="opening-quote-editor"
-            className="mt-6 rounded-2xl border border-[#D8C39E]/80 bg-[#FAF7F0] p-4 shadow-xs sm:p-5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Highlighter className="h-4 w-4 text-[#7D6644]" aria-hidden="true" />
-                <div>
-                  <h3 className="font-serif text-base font-semibold text-[#2C2627]">
-                    Opening Pastel Highlighter Quote
-                  </h3>
-                  <p className="text-xs text-[#6E625B]">
-                    Wrap words in <code className="rounded bg-[#EFE8DA] px-1 py-0.5 text-[11px]">==word==</code> for pastel marker strokes.
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                role="switch"
-                aria-checked={openingQuote.enabled}
-                data-testid="toggle-opening-quote"
-                onClick={() => onChangeOpeningQuote({ enabled: !openingQuote.enabled })}
-                className={`min-h-[34px] rounded-full border px-3.5 text-xs font-semibold transition-colors ${
-                  openingQuote.enabled
-                    ? 'border-[#2C3B31] bg-[#2C3B31] text-[#FAF7F0]'
-                    : 'border-[#D8C39E] bg-white text-[#5C534E] hover:border-[#2C3B31]/50'
-                }`}
-              >
-                {openingQuote.enabled ? 'Enabled' : 'Add Quote Card'}
-              </button>
-            </div>
-
-            {openingQuote.enabled && (
-              <div className="mt-4 space-y-3">
+          <div className="mt-6">
+            <AdvancedOptionsAccordion
+              testId="letter-canvas-advanced-options"
+              label="Advanced options"
+              summary={
+                openingQuote.enabled
+                  ? 'Highlighter quote on'
+                  : 'Opening highlighter quote'
+              }
+              defaultOpen={openingQuote.enabled}
+            >
+              <div data-testid="opening-quote-editor">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label
-                    htmlFor="opening-quote-textarea"
-                    className="text-xs font-semibold text-[#5C534E]"
-                  >
-                    Opening Quote Text
-                  </label>
+                  <div className="flex items-center gap-2">
+                    <Highlighter className="h-4 w-4 text-[#7D6644]" aria-hidden="true" />
+                    <div>
+                      <h3 className="font-serif text-base font-semibold text-[#2C2627]">
+                        Opening Pastel Highlighter Quote
+                      </h3>
+                      <p className="text-xs text-[#6E625B]">
+                        Wrap words in <code className="rounded bg-[#EFE8DA] px-1 py-0.5 text-[11px]">==word==</code> for pastel marker strokes.
+                      </p>
+                    </div>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={handleInsertHighlightSyntax}
-                    className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[#D8C39E] bg-[#F4EEE2] px-2.5 text-[11px] font-semibold text-[#2C2627] transition-colors hover:bg-[#EAE0CE]"
+                    role="switch"
+                    aria-checked={openingQuote.enabled}
+                    data-testid="toggle-opening-quote"
+                    onClick={() => onChangeOpeningQuote({ enabled: !openingQuote.enabled })}
+                    className={`min-h-[34px] rounded-full border px-3.5 text-xs font-semibold transition-colors ${
+                      openingQuote.enabled
+                        ? 'border-[#2C3B31] bg-[#2C3B31] text-[#FAF7F0]'
+                        : 'border-[#D8C39E] bg-white text-[#5C534E] hover:border-[#2C3B31]/50'
+                    }`}
                   >
-                    <Highlighter className="h-3 w-3 text-[#8E6C3B]" aria-hidden="true" />
-                    <span>Wrap / Insert ==highlight==</span>
+                    {openingQuote.enabled ? 'Enabled' : 'Add Quote Card'}
                   </button>
                 </div>
 
-                <textarea
-                  id="opening-quote-textarea"
-                  ref={quoteInputRef}
-                  rows={2}
-                  value={openingQuote.text}
-                  onChange={(e) => onChangeOpeningQuote({ text: e.target.value })}
-                  placeholder="You are my favorite ==smile==, my ==peace==, and my ==home==."
-                  className="w-full rounded-xl border border-[#D8C39E]/80 bg-white px-3.5 py-2.5 text-sm text-[#2C2627] placeholder:text-[#9A8F86] focus:border-[#2C3B31] focus:outline-none"
-                />
+                {openingQuote.enabled && (
+                  <div className="mt-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label
+                        htmlFor="opening-quote-textarea"
+                        className="text-xs font-semibold text-[#5C534E]"
+                      >
+                        Opening Quote Text
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleInsertHighlightSyntax}
+                        className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[#D8C39E] bg-[#F4EEE2] px-2.5 text-[11px] font-semibold text-[#2C2627] transition-colors hover:bg-[#EAE0CE]"
+                      >
+                        <Highlighter className="h-3 w-3 text-[#8E6C3B]" aria-hidden="true" />
+                        <span>Wrap / Insert ==highlight==</span>
+                      </button>
+                    </div>
 
-                <div className="pt-1">
-                  <PastelHighlighterQuoteCard text={openingQuote.text} compact />
-                </div>
+                    <textarea
+                      id="opening-quote-textarea"
+                      ref={quoteInputRef}
+                      rows={2}
+                      value={openingQuote.text}
+                      onChange={(e) => onChangeOpeningQuote({ text: e.target.value })}
+                      placeholder="You are my favorite ==smile==, my ==peace==, and my ==home==."
+                      className="w-full rounded-xl border border-[#D8C39E]/80 bg-white px-3.5 py-2.5 text-sm text-[#2C2627] placeholder:text-[#9A8F86] focus:border-[#2C3B31] focus:outline-none"
+                    />
+
+                    <div className="pt-1">
+                      <PastelHighlighterQuoteCard text={openingQuote.text} compact />
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
+            </AdvancedOptionsAccordion>
           </div>
         )}
           </>

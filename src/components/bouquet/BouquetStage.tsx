@@ -11,6 +11,7 @@ import {
   type FlowersManifest,
 } from '../../utils/bouquet';
 import { BotanicalImage } from './BotanicalWatercolorSvg';
+import { WrapPicture } from './WrapPicture';
 
 interface BouquetStageProps {
   data: BouquetChapterData;
@@ -187,19 +188,21 @@ export function BouquetStage({
           className="pointer-events-none absolute inset-0 z-10"
         >
           <AnimatePresence mode="sync">
-            <motion.img
+            <motion.div
               key={wrapAssets.backSrc}
-              src={wrapAssets.backSrc}
-              alt=""
-              aria-hidden="true"
-              draggable={false}
-              data-testid="bouquet-wrap-back-img"
               initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0 }}
               transition={{ duration: prefersReducedMotion ? 0 : 0.28, ease: 'easeOut' }}
-              className="pointer-events-none absolute inset-0 h-full w-full object-contain"
-            />
+              className="pointer-events-none absolute inset-0 h-full w-full"
+            >
+              <WrapPicture
+                src={wrapAssets.backSrc}
+                imgTestId="bouquet-wrap-back-img"
+                className="pointer-events-none block h-full w-full"
+                imgClassName="pointer-events-none h-full w-full object-contain"
+              />
+            </motion.div>
           </AnimatePresence>
         </div>
       )}
@@ -433,19 +436,21 @@ export function BouquetStage({
           className="pointer-events-none absolute inset-0 z-30"
         >
           <AnimatePresence mode="sync">
-            <motion.img
+            <motion.div
               key={wrapAssets.frontSrc}
-              src={wrapAssets.frontSrc}
-              alt=""
-              aria-hidden="true"
-              draggable={false}
-              data-testid="bouquet-wrap-front-img"
               initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0 }}
               transition={{ duration: prefersReducedMotion ? 0 : 0.28, ease: 'easeOut' }}
-              className="pointer-events-none absolute inset-0 h-full w-full object-contain"
-            />
+              className="pointer-events-none absolute inset-0 h-full w-full"
+            >
+              <WrapPicture
+                src={wrapAssets.frontSrc}
+                imgTestId="bouquet-wrap-front-img"
+                className="pointer-events-none block h-full w-full"
+                imgClassName="pointer-events-none h-full w-full object-contain"
+              />
+            </motion.div>
           </AnimatePresence>
         </div>
       )}

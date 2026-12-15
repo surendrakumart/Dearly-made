@@ -36,7 +36,7 @@ export function Footer({ variant = 'default' }: FooterProps) {
         <Link
           to="/privacy"
           data-testid="footer-privacy-link"
-          className="inline-flex min-h-[36px] items-center whitespace-nowrap transition-colors hover:text-[#233329] hover:underline hover:underline-offset-4"
+          className="inline-flex min-h-[44px] items-center whitespace-nowrap transition-colors hover:text-[#233329] hover:underline hover:underline-offset-4"
         >
           Privacy Policy
         </Link>
@@ -48,7 +48,7 @@ export function Footer({ variant = 'default' }: FooterProps) {
         <Link
           to="/terms"
           data-testid="footer-terms-link"
-          className="inline-flex min-h-[36px] items-center whitespace-nowrap transition-colors hover:text-[#233329] hover:underline hover:underline-offset-4"
+          className="inline-flex min-h-[44px] items-center whitespace-nowrap transition-colors hover:text-[#233329] hover:underline hover:underline-offset-4"
         >
           Terms of Use
         </Link>
@@ -58,11 +58,11 @@ export function Footer({ variant = 'default' }: FooterProps) {
         </span>
 
         <Link
-          to="/privacy#contact"
+          to="/support"
           data-testid="footer-contact-link"
-          className="inline-flex min-h-[36px] items-center whitespace-nowrap transition-colors hover:text-[#233329] hover:underline hover:underline-offset-4"
+          className="inline-flex min-h-[44px] items-center whitespace-nowrap transition-colors hover:text-[#233329] hover:underline hover:underline-offset-4"
         >
-          Contact
+          Support &amp; Contact
         </Link>
       </div>
     </footer>

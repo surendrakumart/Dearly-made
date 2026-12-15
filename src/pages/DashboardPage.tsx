@@ -1,22 +1,32 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
+  AlertCircle,
+  AlertTriangle,
   Camera,
   Check,
+  Clock,
   Cloud,
   Copy,
+  CopyPlus,
+  ExternalLink,
   Eye,
   FilePenLine,
   Flower2,
+  Gift,
   Heart,
+  HelpCircle,
   Loader2,
+  Lock,
   Mail,
   MailOpen,
   Music2,
   Pencil,
   Play,
   Plus,
+  QrCode,
+  Receipt,
   Sparkles,
   StickyNote,
   Ticket,
@@ -24,7 +34,10 @@ import {
 } from 'lucide-react';
 import {
   GIFTS_UPDATED_EVENT,
+  cloneGiftAsNewDraft,
+  formatGiftExpiryDate,
   formatRelativeEditedTime,
+  getDaysUntilGiftExpiry,
   getOpeningVariantMeta,
   getRecipientSummary,
   listSavedGiftsFromStorage,
@@ -34,6 +47,11 @@ import {
   type GiftProject,
 } from '../utils/giftProject';
 import {
+  computeDashboardTabCounts,
+  filterDashboardRecords,
+  type DashboardFilterTab,
+} from '../utils/dashboardFilter';
+import {
   deleteGiftUnified,
   listAllGiftsUnified,
   mergeLocalAndCloudGifts,
@@ -41,8 +59,20 @@ import {
 } from '../lib/giftStorage';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { logGiftDeleteError } from '../lib/monitoring';
+import {
+  formatOpenedStatus,
+  getExpiryReminderInfo,
+} from '../utils/giftTelemetry';
 import { WaxSealOrnament } from '../components/BrandMark';
 import { StudioPreviewOverlay } from '../components/studio/StudioOverlays';
+import { DashboardQrModal } from '../components/dashboard/DashboardQrModal';
+import { PaymentReceiptModal } from '../components/dashboard/PaymentReceiptModal';
+import {
+  fetchUserBillingSummary,
+  type UserPaymentRecord,
+} from '../lib/payments';
+import { formatInrFromPaise } from '../utils/giftPricing';
 
 const CHAPTER_ICON_META: Record<
   ChapterType,
@@ -95,15 +125,25 @@ export function DashboardPage() {
   const [records, setRecords] = useState<UnifiedGiftRecord[]>(() =>
     mergeLocalAndCloudGifts(listSavedGiftsFromStorage(), [])
   );
+  const [activeFilter, setActiveFilter] = useState<DashboardFilterTab>('all');
   const [syncingCloud, setSyncingCloud] = useState<boolean>(() =>
     Boolean(userId && isSupabaseConfigured())
   );
   const [cloudSynced, setCloudSynced] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    tone: 'success' | 'error';
+  } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [previewGift, setPreviewGift] = useState<GiftProject | null>(null);
+  const [qrRecord, setQrRecord] = useState<UnifiedGiftRecord | null>(null);
+  const [freeGiftUsed, setFreeGiftUsed] = useState(false);
+  const [payments, setPayments] = useState<UserPaymentRecord[]>([]);
+  const [billingLoaded, setBillingLoaded] = useState(false);
+  const [selectedReceipt, setSelectedReceipt] =
+    useState<UserPaymentRecord | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -136,26 +176,76 @@ export function DashboardPage() {
     };
   }, [userId]);
 
+  useEffect(() => {
+    let active = true;
+    void fetchUserBillingSummary(userId).then((summary) => {
+      if (!active) return;
+      setFreeGiftUsed(summary.freeGiftUsed);
+      setPayments(summary.payments);
+      setBillingLoaded(summary.loaded);
+    });
+    return () => {
+      active = false;
+    };
+  }, [userId, records.length]);
+
+  const tabCounts = useMemo(() => computeDashboardTabCounts(records), [records]);
+  const visibleRecords = useMemo(
+    () => filterDashboardRecords(records, activeFilter),
+    [records, activeFilter]
+  );
+
   const handleEditGift = (record: UnifiedGiftRecord) => {
-    // Ensure even cloud-only gifts are cached locally so `/create?draft=...` opens them immediately
-    // and re-saves updates to the exact same slug.
     saveDraftToStorage(record.project);
     setActiveDraftFromStorage(record.slug);
     navigate(`/create?draft=${encodeURIComponent(record.slug)}`);
   };
 
-  const handleDeleteGift = async (slug: string) => {
-    setDeletingId(slug);
+  const handleDuplicateGift = (record: UnifiedGiftRecord) => {
+    const draftCopy = cloneGiftAsNewDraft(record.project);
+    saveDraftToStorage(draftCopy);
+    setActiveDraftFromStorage(draftCopy.id);
+    navigate(`/create?draft=${encodeURIComponent(draftCopy.id)}`);
+  };
+
+  const showToast = (message: string, tone: 'success' | 'error' = 'success') => {
+    setToast({ message, tone });
+    window.setTimeout(() => {
+      setToast((current) => (current?.message === message ? null : current));
+    }, tone === 'error' ? 4200 : 2600);
+  };
+
+  const handleDeleteGift = async (record: UnifiedGiftRecord) => {
+    setDeletingId(record.slug);
     try {
-      await deleteGiftUnified(slug);
-      setRecords((prev) => prev.filter((item) => item.slug !== slug));
+      const result = await deleteGiftUnified(record.slug, {
+        userId,
+        isCloudBacked: record.storageOrigin !== 'local',
+      });
+      if (!result.ok) {
+        logGiftDeleteError(result.errorMessage ?? 'Gift delete failed', {
+          slug: record.slug,
+        });
+        showToast(
+          result.errorMessage ||
+            'Could not delete this keepsake right now. Please try again.',
+          'error'
+        );
+        return;
+      }
+      setRecords((prev) => prev.filter((item) => item.slug !== record.slug));
       setConfirmDeleteId(null);
+      if (qrRecord?.slug === record.slug) {
+        setQrRecord(null);
+      }
+      showToast('Keepsake deleted', 'success');
     } finally {
       setDeletingId(null);
     }
   };
 
   const handleCopyLink = async (record: UnifiedGiftRecord) => {
+    if (record.lifecycleStatus !== 'finalised') return;
     const url =
       typeof window !== 'undefined'
         ? `${window.location.origin}/gift/${record.slug}`
@@ -169,16 +259,17 @@ export function DashboardPage() {
     }
 
     setCopiedId(record.slug);
-    setToastMessage(`Link Copied — ${record.project.title || 'My Handmade Gift'}`);
+    showToast(`Link Copied — ${record.project.title || 'My Handmade Gift'}`, 'success');
     window.setTimeout(() => {
       setCopiedId((current) => (current === record.slug ? null : current));
     }, 2400);
-    window.setTimeout(() => {
-      setToastMessage((current) =>
-        current?.startsWith('Link Copied') ? null : current
-      );
-    }, 2600);
   };
+
+  const filterTabs: Array<{ id: DashboardFilterTab; label: string; count: number }> = [
+    { id: 'all', label: 'All', count: tabCounts.all },
+    { id: 'drafts', label: 'Drafts', count: tabCounts.drafts },
+    { id: 'published', label: 'Published', count: tabCounts.published },
+  ];
 
   return (
     <div
@@ -221,23 +312,100 @@ export function DashboardPage() {
                 <span>Sign in to sync your saved keepsakes</span>
               </Link>
             ) : null}
+
+            {billingLoaded && (
+              <span
+                data-testid="dashboard-free-gift-badge"
+                data-free-gift-used={freeGiftUsed ? 'true' : 'false'}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                  freeGiftUsed
+                    ? 'border-[#D8C39E] bg-[#F5F0E6] text-ink-muted'
+                    : 'border-teal/40 bg-teal-soft/75 text-teal-dark'
+                }`}
+              >
+                <Gift className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {freeGiftUsed ? '1st Free Gift Used' : '1st Gift Free Available'}
+                </span>
+              </span>
+            )}
           </div>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#233329]/85">
             {user
-              ? 'Reopen any draft to edit and update the same link, preview the full unwrap inside the app, copy your private share link, or tidy up old keepsakes.'
-              : 'Drafts you create as a guest stay private in this browser. Sign in anytime to sync your keepsakes across devices.'}
+              ? 'Keep editing drafts until you seal them. Published keepsakes stay read-only for 90 days with quick links, QR codes, and one-tap duplication.'
+              : 'Drafts you create as a guest stay private in this browser. Sign in anytime to publish 90-day share links and sync keepsakes across devices.'}
           </p>
         </div>
 
-        <Link
-          to="/create"
-          data-testid="dashboard-new-gift-btn"
-          className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-full bg-teal px-6 py-2.5 text-sm font-semibold text-ivory shadow-sm transition-colors hover:bg-teal-dark whitespace-nowrap"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>New Gift</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            to="/support"
+            data-testid="dashboard-support-link"
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#D8C39E] bg-[#FAF7F0] px-4 py-2 text-xs font-semibold text-ink transition-colors hover:border-[#233529]/55 hover:bg-white whitespace-nowrap sm:text-sm"
+          >
+            <HelpCircle className="h-4 w-4 text-teal" aria-hidden="true" />
+            <span>Support</span>
+          </Link>
+          <Link
+            to="/create"
+            data-testid="dashboard-new-gift-btn"
+            className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-full bg-teal px-6 py-2.5 text-sm font-semibold text-ivory shadow-sm transition-colors hover:bg-teal-dark whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>New Gift</span>
+          </Link>
+        </div>
       </header>
+
+      {/* Filter Bar: All | Drafts | Published */}
+      {records.length > 0 && (
+        <div
+          role="tablist"
+          aria-label="Filter keepsakes by status"
+          data-testid="dashboard-filter-tabs"
+          className="mt-6 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="inline-flex items-center rounded-full border border-[#D8C39E]/90 bg-[#FAF7F0] p-1 shadow-2xs">
+            {filterTabs.map((tab) => {
+              const active = activeFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  data-testid={`dashboard-filter-${tab.id}`}
+                  onClick={() => setActiveFilter(tab.id)}
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-4 py-1 text-xs font-semibold transition-all sm:text-sm ${
+                    active
+                      ? 'bg-[#233529] text-[#FAF7F0] shadow-xs'
+                      : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                      active
+                        ? 'bg-[#FAF7F0]/18 text-[#FAF7F0]'
+                        : 'bg-[#ECE6D9] text-ink-muted'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="text-xs text-[#233329]/75">
+            {activeFilter === 'drafts'
+              ? 'Drafts remain private until finalised in the Wrap flow.'
+              : activeFilter === 'published'
+                ? 'Published keepsakes are locked read-only and active for 90 days.'
+                : `${tabCounts.drafts} ${tabCounts.drafts === 1 ? 'draft' : 'drafts'} · ${tabCounts.published} published`}
+          </p>
+        </div>
+      )}
 
       {/* Empty State vs Saved Gifts Grid */}
       {records.length === 0 ? (
@@ -307,13 +475,55 @@ export function DashboardPage() {
             </Link>
           </div>
         </section>
+      ) : visibleRecords.length === 0 ? (
+        <section
+          data-testid="dashboard-filter-empty-state"
+          className="card-paper mx-auto mt-8 flex max-w-lg flex-col items-center rounded-3xl border border-[#D8C39E]/80 px-6 py-10 text-center shadow-xs"
+        >
+          <h2 className="font-serif text-2xl font-semibold text-ink">
+            {activeFilter === 'drafts'
+              ? 'No unpublished drafts'
+              : 'No published keepsakes yet'}
+          </h2>
+          <p className="mt-1.5 text-sm text-ink-muted">
+            {activeFilter === 'drafts'
+              ? 'Start a new keepsake or duplicate an existing published gift to craft a fresh draft.'
+              : 'Open any draft and complete the Wrap & Send flow to seal a 90-day shareable link.'}
+          </p>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setActiveFilter('all')}
+              className="inline-flex min-h-[40px] items-center rounded-full border border-hairline bg-ivory px-4 py-1.5 text-xs font-semibold text-ink hover:border-teal/55"
+            >
+              Show All ({tabCounts.all})
+            </button>
+            <Link
+              to="/create"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-teal px-4 py-1.5 text-xs font-semibold text-ivory hover:bg-teal-dark"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>New Gift</span>
+            </Link>
+          </div>
+        </section>
       ) : (
-        <section aria-label="Saved gifts" className="mt-8">
+        <section aria-label="Saved gifts" className="mt-6">
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {records.map((record) => {
-              const { project: gift, slug, isShared } = record;
+            {visibleRecords.map((record) => {
+              const { project: gift, slug, lifecycleStatus } = record;
+              const isFinalised = lifecycleStatus === 'finalised';
+              const isExpired = lifecycleStatus === 'expired';
+              const isReadOnly = isFinalised || isExpired;
               const vesselLabel = formatVesselBadgeLabel(gift.openingVariant);
               const recipient = getRecipientSummary(gift);
+              const expiryDateLabel = formatGiftExpiryDate(gift.expiresAt);
+              const daysLeft = getDaysUntilGiftExpiry(gift);
+              const openedStatus = formatOpenedStatus(
+                record.viewCount ?? gift.viewCount,
+                record.firstOpenedAt ?? gift.firstOpenedAt
+              );
+              const expiryReminder = getExpiryReminderInfo(gift);
               const isCopied = copiedId === slug;
               const isConfirmingDelete = confirmDeleteId === slug;
               const isDeleting = deletingId === slug;
@@ -327,11 +537,11 @@ export function DashboardPage() {
                   key={slug}
                   data-testid="dashboard-gift-card"
                   data-gift-id={slug}
-                  data-gift-status={isShared ? 'shared' : 'draft'}
+                  data-gift-status={lifecycleStatus}
                   className="card-paper flex flex-col justify-between rounded-2xl border border-[#D8C39E]/80 p-5 shadow-[var(--shadow-card)] transition-transform duration-200 hover:-translate-y-0.5"
                 >
                   <div>
-                    {/* Top Row: Opening Vessel badge & Shared / Draft status */}
+                    {/* Top Row: Opening Vessel badge & Draft / Published / Expired status */}
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold">
                       <span
                         data-testid={`dashboard-vessel-${slug}`}
@@ -343,15 +553,22 @@ export function DashboardPage() {
                       <span
                         data-testid={`dashboard-status-${slug}`}
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 ${
-                          isShared
-                            ? 'bg-teal-soft/75 text-teal-dark'
-                            : 'bg-gold-soft/70 text-gold-deep'
+                          isExpired
+                            ? 'bg-rose-soft/80 text-crimson-deep'
+                            : isFinalised
+                              ? 'bg-teal-soft/75 text-teal-dark'
+                              : 'bg-gold-soft/70 text-gold-deep'
                         }`}
                       >
-                        {isShared ? (
+                        {isExpired ? (
                           <>
-                            <Cloud className="h-3 w-3" aria-hidden="true" />
-                            <span>Shared</span>
+                            <Clock className="h-3 w-3" aria-hidden="true" />
+                            <span>Expired</span>
+                          </>
+                        ) : isFinalised ? (
+                          <>
+                            <Lock className="h-3 w-3" aria-hidden="true" />
+                            <span>Published · Read-only</span>
                           </>
                         ) : (
                           <>
@@ -369,6 +586,86 @@ export function DashboardPage() {
                     <p className="mt-0.5 truncate font-hand text-xl text-ink-muted">
                       For {recipient}
                     </p>
+
+                    {/* Warm Amber Expiring-Soon Reminder Banner (<= 7 days remaining) */}
+                    {expiryReminder.isExpiringSoon && expiryReminder.label && (
+                      <div
+                        role="status"
+                        data-testid={`dashboard-expiring-soon-${slug}`}
+                        className="mt-2.5 flex items-center gap-2 rounded-xl border border-[#E0B365] bg-[#FDF3DC] px-3 py-2 text-xs font-semibold text-[#7A4B08]"
+                      >
+                        <AlertTriangle
+                          className="h-3.5 w-3.5 shrink-0 text-[#B86E0B]"
+                          aria-hidden="true"
+                        />
+                        <span>{expiryReminder.label}</span>
+                      </div>
+                    )}
+
+                    {/* Expiry + Opened Status Pills for Published / Expired Keepsakes */}
+                    {isReadOnly ? (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        {!expiryReminder.isExpiringSoon && (
+                          <span
+                            data-testid={`dashboard-expiry-${slug}`}
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                              isExpired
+                                ? 'bg-rose-soft/70 text-crimson-deep'
+                                : 'bg-teal-soft/55 text-teal-dark'
+                            }`}
+                          >
+                            <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span>
+                              {isExpired
+                                ? 'Expired after 90 days'
+                                : daysLeft !== null
+                                  ? `Expires in ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`
+                                  : expiryDateLabel
+                                    ? `Expires ${expiryDateLabel}`
+                                    : 'Active for 90 days'}
+                            </span>
+                          </span>
+                        )}
+
+                        <span
+                          data-testid={`dashboard-opened-status-${slug}`}
+                          title={
+                            openedStatus.firstOpenedLabel
+                              ? `First opened ${openedStatus.firstOpenedLabel}`
+                              : 'Waiting for recipient to unwrap'
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                            openedStatus.opened
+                              ? 'border-[#C5D1C6] bg-[#EEF4EF] text-[#233529]'
+                              : 'border-[#DFD4C0] bg-[#F7F3EA] text-ink-muted'
+                          }`}
+                        >
+                          {openedStatus.opened ? (
+                            <MailOpen className="h-3 w-3 shrink-0 text-teal" aria-hidden="true" />
+                          ) : (
+                            <Mail className="h-3 w-3 shrink-0 text-ink-subtle" aria-hidden="true" />
+                          )}
+                          <span>{openedStatus.primaryLabel}</span>
+                        </span>
+
+                        {openedStatus.opened && openedStatus.firstOpenedLabel && (
+                          <span
+                            data-testid={`dashboard-first-opened-${slug}`}
+                            className="w-full text-[11px] font-medium text-ink-subtle"
+                          >
+                            First opened {openedStatus.firstOpenedLabel}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <p
+                        data-testid={`dashboard-draft-hint-${slug}`}
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#F5F0E6] px-2.5 py-0.5 text-[11px] font-medium text-ink-muted"
+                      >
+                        <Lock className="h-3 w-3 shrink-0 text-gold-deep" aria-hidden="true" />
+                        <span>Private draft · Finalise to share</span>
+                      </p>
+                    )}
 
                     {/* Included Chapters + Last Updated Date */}
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-hairline/75 pt-3">
@@ -401,7 +698,7 @@ export function DashboardPage() {
                     </div>
                   </div>
 
-                  {/* 4 Clean Quick Actions in balanced 2x2 grid (or lightweight Delete confirmation) */}
+                  {/* Card Actions (or inline Delete confirmation) */}
                   {isConfirmingDelete ? (
                     <div
                       role="group"
@@ -410,7 +707,7 @@ export function DashboardPage() {
                       className="mt-4 flex flex-col gap-2.5 rounded-2xl border border-rose-deep/45 bg-rose-soft/65 p-3.5 text-center"
                     >
                       <p className="text-xs font-semibold text-crimson-deep">
-                        Delete this keepsake?
+                        Delete this keepsake permanently?
                       </p>
                       <div className="grid grid-cols-2 gap-2">
                         <button
@@ -425,14 +722,96 @@ export function DashboardPage() {
                           type="button"
                           data-testid={`dashboard-delete-yes-${slug}`}
                           disabled={isDeleting}
-                          onClick={() => void handleDeleteGift(slug)}
+                          onClick={() => void handleDeleteGift(record)}
                           className="inline-flex min-h-[38px] items-center justify-center rounded-full bg-crimson px-3 py-1.5 text-xs font-semibold text-ivory transition-colors hover:bg-crimson/90 disabled:opacity-60"
                         >
                           {isDeleting ? 'Deleting…' : 'Delete'}
                         </button>
                       </div>
                     </div>
+                  ) : isReadOnly ? (
+                    /* PUBLISHED / FINALISED CARD: Strictly read-only with View, Copy Link, QR Code, Duplicate as New Draft, Delete */
+                    <div className="mt-4 space-y-2 border-t border-hairline/75 pt-3.5">
+                      <div className="grid grid-cols-2 gap-2">
+                        <Link
+                          to={`/gift/${slug}`}
+                          data-testid={`dashboard-view-${slug}`}
+                          aria-label={`View published keepsake ${gift.title || 'Untitled Gift'}`}
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-teal px-3 py-1.5 text-xs font-semibold text-ivory transition-colors hover:bg-teal-dark whitespace-nowrap"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>View</span>
+                        </Link>
+
+                        <button
+                          type="button"
+                          data-testid={`dashboard-copy-${slug}`}
+                          disabled={isExpired}
+                          onClick={() => void handleCopyLink(record)}
+                          aria-label={
+                            isExpired
+                              ? `Link expired for ${gift.title || 'Untitled Gift'}`
+                              : `Copy share link for ${gift.title || 'Untitled Gift'}`
+                          }
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:bg-teal-soft/35 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
+                        >
+                          {isExpired ? (
+                            <>
+                              <Clock className="h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+                              <span>Expired</span>
+                            </>
+                          ) : isCopied ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                              <span>Copy Link</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          data-testid={`dashboard-qr-${slug}`}
+                          disabled={isExpired}
+                          onClick={() => setQrRecord(record)}
+                          aria-label={`Show QR code for ${gift.title || 'Untitled Gift'}`}
+                          className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:bg-parchment disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
+                        >
+                          <QrCode className="h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
+                          <span>QR Code</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid={`dashboard-delete-${slug}`}
+                          onClick={() => setConfirmDeleteId(slug)}
+                          aria-label={`Delete ${gift.title || 'Untitled Gift'}`}
+                          className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink-muted transition-colors hover:border-rose/70 hover:bg-rose-soft/35 hover:text-crimson whitespace-nowrap"
+                        >
+                          <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        data-testid={`dashboard-duplicate-${slug}`}
+                        onClick={() => handleDuplicateGift(record)}
+                        aria-label={`Duplicate ${gift.title || 'Untitled Gift'} as a new draft`}
+                        className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full border border-[#D8C39E] bg-[#F5F0E6] px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/55 hover:bg-ivory whitespace-nowrap"
+                      >
+                        <CopyPlus className="h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
+                        <span>Duplicate as New Draft</span>
+                      </button>
+                    </div>
                   ) : (
+                    /* DRAFT CARD: Edit, Preview, Disabled Share ("Finalise to share"), Delete */
                     <div className="mt-4 grid grid-cols-2 gap-2 border-t border-hairline/75 pt-3.5">
                       <button
                         type="button"
@@ -458,22 +837,14 @@ export function DashboardPage() {
 
                       <button
                         type="button"
+                        disabled
                         data-testid={`dashboard-copy-${slug}`}
-                        onClick={() => void handleCopyLink(record)}
-                        aria-label={`Copy share link for ${gift.title || 'Untitled Gift'}`}
-                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:bg-teal-soft/35 whitespace-nowrap"
+                        title="Open this draft and complete the Wrap & Send flow to publish a share link"
+                        aria-label={`Finalise ${gift.title || 'Untitled Gift'} to share`}
+                        className="inline-flex min-h-[40px] cursor-not-allowed items-center justify-center gap-1.5 rounded-full border border-dashed border-[#D8C39E] bg-[#F5F0E6]/70 px-2.5 py-1.5 text-[11px] font-semibold text-ink-subtle opacity-85 whitespace-nowrap"
                       >
-                        {isCopied ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
-                            <span>Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
-                            <span>Copy Link</span>
-                          </>
-                        )}
+                        <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>Finalise to share</span>
                       </button>
 
                       <button
@@ -495,6 +866,113 @@ export function DashboardPage() {
         </section>
       )}
 
+      {/* Payment History & Receipts Section */}
+      <section
+        aria-labelledby="payment-history-heading"
+        data-testid="dashboard-payment-history"
+        className="mt-12 border-t border-[#233329]/15 pt-8"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="font-hand text-2xl font-medium text-ink">
+              Billing &amp; receipts
+            </p>
+            <h2
+              id="payment-history-heading"
+              className="mt-0.5 font-serif text-2xl font-semibold text-ink sm:text-3xl"
+            >
+              Payment History &amp; Receipts
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#233329]/80">
+            <span className="rounded-full border border-[#D8C39E]/85 bg-[#FAF7F0] px-3 py-1 font-medium">
+              1st Gift Free &middot; ₹10 (1) &middot; ₹15 (2–3) &middot; ₹20 (4) &middot; ₹25 (5+ features)
+            </span>
+          </div>
+        </div>
+
+        {payments.length === 0 ? (
+          <div className="card-paper mt-5 flex flex-col items-start justify-between gap-4 rounded-2xl border border-[#D8C39E]/80 p-5 sm:flex-row sm:items-center sm:p-6">
+            <div className="flex items-start gap-3">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#D8C39E] bg-[#F5F0E6] text-teal">
+                <Receipt className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-ink">
+                  No paid keepsake receipts yet
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
+                  {freeGiftUsed
+                    ? 'Your verified Razorpay UPI receipts will appear here whenever you publish a paid keepsake.'
+                    : 'Your first published keepsake is free with any number of features. Future paid keepsakes (₹10–₹25 via UPI) will show printable receipts here.'}
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/terms"
+              className="inline-flex min-h-[38px] shrink-0 items-center rounded-full border border-[#D8C39E] bg-ivory px-4 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:bg-parchment whitespace-nowrap"
+            >
+              Pricing &amp; Refund Terms
+            </Link>
+          </div>
+        ) : (
+          <div className="card-paper mt-5 overflow-hidden rounded-2xl border border-[#D8C39E]/80 shadow-[var(--shadow-card)]">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-hairline bg-[#F5F0E6]/75 text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Keepsake</th>
+                    <th className="px-4 py-3">Features</th>
+                    <th className="px-4 py-3">Amount</th>
+                    <th className="px-4 py-3">Razorpay Payment ID</th>
+                    <th className="px-4 py-3 text-right">Receipt</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-hairline/75">
+                  {payments.map((payment) => (
+                    <tr
+                      key={payment.id}
+                      data-testid={`payment-history-row-${payment.id}`}
+                      className="transition-colors hover:bg-[#FAF7F0]/75"
+                    >
+                      <td className="px-4 py-3.5 font-medium text-ink-muted whitespace-nowrap tabular-nums">
+                        {formatLastUpdatedDate(payment.paid_at || payment.created_at)}
+                      </td>
+                      <td className="max-w-[200px] truncate px-4 py-3.5 font-semibold text-ink">
+                        {payment.gift_title || payment.gift_id}
+                      </td>
+                      <td className="px-4 py-3.5 text-ink-muted whitespace-nowrap tabular-nums">
+                        {payment.feature_count}{' '}
+                        {payment.feature_count === 1 ? 'feature' : 'features'}
+                      </td>
+                      <td className="px-4 py-3.5 font-semibold text-ink whitespace-nowrap tabular-nums">
+                        {formatInrFromPaise(payment.amount_paise)}
+                      </td>
+                      <td className="px-4 py-3.5 font-mono text-[11px] text-ink-muted whitespace-nowrap">
+                        {payment.razorpay_payment_id || payment.razorpay_order_id}
+                      </td>
+                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          data-testid={`view-receipt-btn-${payment.id}`}
+                          onClick={() => setSelectedReceipt(payment)}
+                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#D8C39E] bg-ivory px-3.5 py-1 text-xs font-semibold text-ink transition-colors hover:border-teal/65 hover:bg-teal-soft/35"
+                        >
+                          <Receipt className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
+                          <span>Receipt</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* In-App Recipient Unwrap Preview Overlay */}
       {previewGift && (
         <StudioPreviewOverlay
@@ -506,21 +984,47 @@ export function DashboardPage() {
         />
       )}
 
-      {/* Link Copied Toast Confirmation */}
+      {/* Published Keepsake QR Code Modal */}
+      <DashboardQrModal
+        record={qrRecord}
+        onClose={() => setQrRecord(null)}
+        onCopyLink={handleCopyLink}
+      />
+
+      {/* Printable Payment Receipt Modal */}
+      <PaymentReceiptModal
+        payment={selectedReceipt}
+        accountEmail={user?.email ?? null}
+        onClose={() => setSelectedReceipt(null)}
+      />
+
+      {/* Toast Confirmation / Error Banner */}
       <AnimatePresence>
-        {toastMessage && (
+        {toast && (
           <motion.div
-            role="status"
+            role={toast.tone === 'error' ? 'alert' : 'status'}
             aria-live="polite"
-            data-testid="dashboard-copied-toast"
+            data-testid={
+              toast.tone === 'error'
+                ? 'dashboard-error-toast'
+                : 'dashboard-copied-toast'
+            }
             initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
             transition={{ duration: prefersReducedMotion ? 0 : 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-teal/40 bg-ink px-5 py-2.5 text-xs font-semibold text-ivory shadow-xl sm:text-sm"
+            className={`fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border px-5 py-2.5 text-xs font-semibold shadow-xl sm:text-sm ${
+              toast.tone === 'error'
+                ? 'border-rose-deep/50 bg-[#8B1E24] text-[#FAF7F0]'
+                : 'border-teal/40 bg-ink text-ivory'
+            }`}
           >
-            <Check className="h-4 w-4 shrink-0 text-teal-soft" aria-hidden="true" />
-            <span className="max-w-[75vw] truncate">{toastMessage}</span>
+            {toast.tone === 'error' ? (
+              <AlertCircle className="h-4 w-4 shrink-0 text-[#F7D7DC]" aria-hidden="true" />
+            ) : (
+              <Check className="h-4 w-4 shrink-0 text-teal-soft" aria-hidden="true" />
+            )}
+            <span className="max-w-[75vw] truncate">{toast.message}</span>
           </motion.div>
         )}
       </AnimatePresence>

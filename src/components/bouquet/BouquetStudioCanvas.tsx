@@ -28,9 +28,11 @@ import {
   type FlowersManifest,
 } from '../../utils/bouquet';
 import { prepareLocalImageMedia } from '../../lib/mediaUpload';
+import { scheduleBouquetAssetPreload } from '../../utils/preloadAssets';
 import { BouquetStage } from './BouquetStage';
 import { BotanicalImage } from './BotanicalWatercolorSvg';
 import { PhotoPetalBouquetView } from './PhotoPetalBouquetView';
+import { AdvancedOptionsAccordion } from '../studio/AdvancedOptionsAccordion';
 
 interface BouquetStudioCanvasProps {
   data: BouquetChapterData;
@@ -54,6 +56,9 @@ export function BouquetStudioCanvas({
   const prefersReducedMotion = Boolean(useReducedMotion());
   const [uploadingPetals, setUploadingPetals] = useState(false);
   const [petalUploadError, setPetalUploadError] = useState<string | null>(null);
+
+  useEffect(() => scheduleBouquetAssetPreload(), []);
+
   const bouquetStyle: BouquetStyle =
     data.bouquetStyle === 'photo_petal' ? 'photo_petal' : 'watercolor';
   const photoPetals = data.photoPetals ?? [];
@@ -472,9 +477,9 @@ export function BouquetStudioCanvas({
         </div>
       )}
 
-      {/* Warm Heirloom Bouquet Controls: Arrangement, Greenery & 4 Florist Paper Wraps */}
-      <div className="mt-5 flex w-full max-w-2xl flex-col items-center gap-4">
-        <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+      {/* Primary Bouquet Action + Collapsible Greenery & Paper Wrap Controls */}
+      <div className="mt-5 flex w-full max-w-2xl flex-col items-center gap-3.5">
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
           <button
             type="button"
             data-testid="try-new-arrangement-btn"
@@ -490,63 +495,80 @@ export function BouquetStudioCanvas({
               {activeArrangement.label}
             </span>
           </button>
-
-          <button
-            type="button"
-            data-testid="change-greenery-btn"
-            onClick={handleCycleGreenery}
-            className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-hairline bg-ivory px-4 py-2 text-xs font-semibold text-ink shadow-2xs transition-all hover:border-teal/55 hover:text-teal active:scale-[0.98] whitespace-nowrap"
-          >
-            <Leaf className="h-3.5 w-3.5 text-botanical-teal" aria-hidden="true" />
-            <span>Greenery:</span>
-            <span
-              data-testid="active-greenery-label"
-              className="font-medium text-ink-muted"
-            >
-              {activeGreeneryLabel}
-            </span>
-          </button>
         </div>
 
-        {/* 4 Tapered Florist Wrap Paper Styles */}
-        <div
-          role="group"
-          aria-label="Florist paper wrap style"
-          className="flex flex-wrap items-center justify-center gap-1.5"
+        <AdvancedOptionsAccordion
+          testId="bouquet-advanced-options"
+          label="Advanced options"
+          summary={`${activeGreeneryLabel} · ${
+            BOUQUET_WRAP_STYLES.find(
+              (wrap) => wrap.id === (data.wrapStyle ?? 'warm_kraft')
+            )?.label ?? 'Warm Kraft'
+          }`}
         >
-          {BOUQUET_WRAP_STYLES.map((wrap) => {
-            const active =
-              data.wrapEnabled !== false &&
-              (data.wrapStyle ?? 'warm_kraft') === wrap.id;
-            return (
-              <button
-                key={wrap.id}
-                type="button"
-                aria-pressed={active}
-                data-testid={`bouquet-wrap-${wrap.id}`}
-                onClick={() =>
-                  onUpdateBouquet((prev) => ({
-                    ...prev,
-                    wrapEnabled: true,
-                    wrapStyle: wrap.id,
-                  }))
-                }
-                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  active
-                    ? 'border-teal bg-teal-soft/70 text-teal-dark'
-                    : 'border-hairline bg-ivory/85 text-ink-muted hover:border-gold/80 hover:text-ink'
-                }`}
+          <div className="flex flex-col items-center gap-3.5">
+            <button
+              type="button"
+              data-testid="change-greenery-btn"
+              onClick={handleCycleGreenery}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-hairline bg-white px-4 py-1.5 text-xs font-semibold text-ink shadow-2xs transition-all hover:border-teal/55 hover:text-teal active:scale-[0.98] whitespace-nowrap"
+            >
+              <Leaf className="h-3.5 w-3.5 text-botanical-teal" aria-hidden="true" />
+              <span>Greenery:</span>
+              <span
+                data-testid="active-greenery-label"
+                className="font-medium text-ink-muted"
               >
-                <span
-                  aria-hidden="true"
-                  className="h-3 w-3 rounded-full border border-black/15"
-                  style={{ backgroundColor: wrap.paperMid }}
-                />
-                <span>{wrap.label}</span>
-              </button>
-            );
-          })}
-        </div>
+                {activeGreeneryLabel}
+              </span>
+            </button>
+
+            {/* 4 Tapered Florist Wrap Paper Styles */}
+            <div className="w-full text-center">
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-subtle">
+                Florist Wrap Paper
+              </p>
+              <div
+                role="group"
+                aria-label="Florist paper wrap style"
+                className="flex flex-wrap items-center justify-center gap-1.5"
+              >
+                {BOUQUET_WRAP_STYLES.map((wrap) => {
+                  const active =
+                    data.wrapEnabled !== false &&
+                    (data.wrapStyle ?? 'warm_kraft') === wrap.id;
+                  return (
+                    <button
+                      key={wrap.id}
+                      type="button"
+                      aria-pressed={active}
+                      data-testid={`bouquet-wrap-${wrap.id}`}
+                      onClick={() =>
+                        onUpdateBouquet((prev) => ({
+                          ...prev,
+                          wrapEnabled: true,
+                          wrapStyle: wrap.id,
+                        }))
+                      }
+                      className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                        active
+                          ? 'border-teal bg-teal-soft/70 text-teal-dark'
+                          : 'border-hairline bg-white text-ink-muted hover:border-gold/80 hover:text-ink'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-3 w-3 rounded-full border border-black/15"
+                        style={{ backgroundColor: wrap.paperMid }}
+                      />
+                      <span>{wrap.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </AdvancedOptionsAccordion>
       </div>
         </>
       )}

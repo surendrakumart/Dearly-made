@@ -41,6 +41,7 @@ import { PolaroidLayoutSelector } from './PolaroidLayoutSelector';
 import { PhotoBoothFilmStrip } from './PhotoBoothFilmStrip';
 import { CutoutScrapbookTitle } from '../stationery/CutoutScrapbookTitle';
 import { MemoryUniverseStudioPanel } from '../studio/MemoryUniverseStudioPanel';
+import { AdvancedOptionsAccordion } from '../studio/AdvancedOptionsAccordion';
 import type { MemoryUniverseConfig } from '../../utils/memoryUniverse';
 
 interface PolaroidsStudioCanvasProps {
@@ -360,86 +361,94 @@ export function PolaroidsStudioCanvas({
           ) : null}
         </div>
 
-        {/* Compact Horizontally Scrollable Frame Style Chips + "Apply to all" Toggle */}
+        {/* Secondary Frame Style Chips + "Apply to all" tucked inside Advanced options */}
         {data.photos.length > 0 && activePhoto && layoutStyle !== 'memory_universe' && (
-          <div
-            data-testid="photo-frame-selector-bar"
-            className="w-full max-w-4xl rounded-2xl border border-hairline/90 bg-ivory/90 px-3 py-2.5 shadow-2xs"
-          >
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-0.5">
-              <span className="text-[11px] font-semibold text-ink-muted">
-                Frame Style{' '}
-                <span className="font-normal text-ink-subtle">
-                  &middot;{' '}
-                  {applyToAllFrames
-                    ? `All ${data.photos.length} photos`
-                    : `Photo ${activePhotoIndex + 1}`}
-                </span>
-              </span>
-
-              <button
-                type="button"
-                role="switch"
-                aria-checked={applyToAllFrames}
-                data-testid="apply-frame-all-toggle"
-                onClick={handleToggleApplyToAll}
-                className={`inline-flex min-h-[28px] items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
-                  applyToAllFrames
-                    ? 'border-teal bg-teal text-ivory'
-                    : 'border-hairline bg-parchment/70 text-ink-muted hover:border-teal/45 hover:text-ink'
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`inline-block h-2 w-2 rounded-full ${
-                    applyToAllFrames ? 'bg-ivory' : 'bg-ink-subtle/45'
-                  }`}
-                />
-                <span>Apply to all</span>
-              </button>
-            </div>
-
-            <div
-              role="radiogroup"
-              aria-label="Photo frame style"
-              className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:justify-center [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          <div className="w-full max-w-4xl">
+            <AdvancedOptionsAccordion
+              testId="polaroids-advanced-options"
+              label="Advanced options"
+              summary={`Frame: ${
+                POLAROID_FRAME_OPTIONS.find((opt) => opt.id === activeFrameStyle)
+                  ?.label ?? 'Classic'
+              }`}
             >
-              {POLAROID_FRAME_OPTIONS.map((option) => {
-                const isSelected = activeFrameStyle === option.id;
-                return (
+              <div data-testid="photo-frame-selector-bar">
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-0.5">
+                  <span className="text-[11px] font-semibold text-ink-muted">
+                    Frame Style{' '}
+                    <span className="font-normal text-ink-subtle">
+                      &middot;{' '}
+                      {applyToAllFrames
+                        ? `All ${data.photos.length} photos`
+                        : `Photo ${activePhotoIndex + 1}`}
+                    </span>
+                  </span>
+
                   <button
-                    key={option.id}
                     type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    data-testid={`frame-style-chip-${option.id}`}
-                    onClick={() => handleSelectFrameStyle(option.id)}
-                    className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-all sm:text-xs ${
-                      isSelected
-                        ? 'border-teal bg-teal-soft/75 text-teal-dark shadow-2xs'
-                        : 'border-hairline bg-parchment/55 text-ink-muted hover:border-gold/80 hover:text-ink'
+                    role="switch"
+                    aria-checked={applyToAllFrames}
+                    data-testid="apply-frame-all-toggle"
+                    onClick={handleToggleApplyToAll}
+                    className={`inline-flex min-h-[28px] items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                      applyToAllFrames
+                        ? 'border-teal bg-teal text-ivory'
+                        : 'border-hairline bg-parchment/70 text-ink-muted hover:border-teal/45 hover:text-ink'
                     }`}
                   >
                     <span
                       aria-hidden="true"
-                      className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border"
-                      style={{
-                        backgroundColor: option.swatchBg,
-                        borderColor: option.swatchBorder,
-                      }}
-                    >
-                      {option.swatchAccent && (
-                        <span
-                          className="h-1.5 w-1.5 rounded-[1px]"
-                          style={{ backgroundColor: option.swatchAccent }}
-                        />
-                      )}
-                    </span>
-                    <span>{option.label}</span>
+                      className={`inline-block h-2 w-2 rounded-full ${
+                        applyToAllFrames ? 'bg-ivory' : 'bg-ink-subtle/45'
+                      }`}
+                    />
+                    <span>Apply to all</span>
                   </button>
-                );
-              })}
-            </div>
+                </div>
+
+                <div
+                  role="radiogroup"
+                  aria-label="Photo frame style"
+                  className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:justify-center [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                >
+                  {POLAROID_FRAME_OPTIONS.map((option) => {
+                    const isSelected = activeFrameStyle === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        data-testid={`frame-style-chip-${option.id}`}
+                        onClick={() => handleSelectFrameStyle(option.id)}
+                        className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-all sm:text-xs ${
+                          isSelected
+                            ? 'border-teal bg-teal-soft/75 text-teal-dark shadow-2xs'
+                            : 'border-hairline bg-parchment/55 text-ink-muted hover:border-gold/80 hover:text-ink'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border"
+                          style={{
+                            backgroundColor: option.swatchBg,
+                            borderColor: option.swatchBorder,
+                          }}
+                        >
+                          {option.swatchAccent && (
+                            <span
+                              className="h-1.5 w-1.5 rounded-[1px]"
+                              style={{ backgroundColor: option.swatchAccent }}
+                            />
+                          )}
+                        </span>
+                        <span>{option.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </AdvancedOptionsAccordion>
           </div>
         )}
       </div>

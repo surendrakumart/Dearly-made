@@ -1,8 +1,24 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Check, Cloud, Eye, Play } from 'lucide-react';
 import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Cloud,
+  CopyPlus,
+  Eye,
+  Loader2,
+  Lock,
+  Play,
+  RefreshCw,
+} from 'lucide-react';
+import {
+  cloneGiftAsNewDraft,
   createProjectFromScratch,
+  formatGiftExpiryDate,
+  isGiftExpired,
+  isGiftFinalised,
   loadDraftFromStorage,
   loadGiftByIdFromStorage,
   saveDraftToStorage,
@@ -51,8 +67,28 @@ import {
   type SelectableStudioItemId,
 } from '../utils/studioPicker';
 import { useFlowersManifest } from '../hooks/useFlowersManifest';
+import { scheduleWrapAssetPreload } from '../utils/preloadAssets';
 import { BrandMark } from '../components/BrandMark';
-import { GiftPickerStage } from '../components/studio/GiftPickerStage';
+import {
+  GiftPickerStage,
+  type PickerPresentationSettings,
+} from '../components/studio/GiftPickerStage';
+import { DEFAULT_GIFT_BACKGROUND } from '../utils/giftBackgrounds';
+import { DEFAULT_OPENING_EFFECT } from '../utils/openingEffects';
+import {
+  mapPublishResultToSaveState,
+  resolveStudioSaveStatusMeta,
+  type StudioSaveState,
+} from '../utils/studioSaveStatus';
+import {
+  clearDraftRecoverySnapshot,
+  loadDraftRecoverySnapshot,
+  markDraftRecoveryHandledInSession,
+  saveDraftRecoverySnapshot,
+  shouldPromptDraftRecovery,
+  type DraftRecoverySnapshot,
+} from '../utils/draftRecovery';
+import { DraftRecoveryBanner } from '../components/studio/DraftRecoveryBanner';
 import { DirectLetterCanvas } from '../components/studio/DirectLetterCanvas';
 import { BouquetStudioCanvas } from '../components/bouquet/BouquetStudioCanvas';
 import { PolaroidsStudioCanvas } from '../components/polaroids/PolaroidsStudioCanvas';
@@ -71,7 +107,10 @@ import {
   StudioPreviewOverlay,
   StudioShareModal,
 } from '../components/studio/StudioOverlays';
-import type { GiftSaveSource } from '../lib/giftStorage';
+import type { GiftSaveErrorCode, GiftSaveSource } from '../lib/giftStorage';
+import { useAuth } from '../lib/auth';
+import { fetchUserBillingSummary } from '../lib/payments';
+import { calculateGiftPricing } from '../utils/giftPricing';
 
 export function CreatePage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -128,10 +167,34 @@ export function CreatePage() {
   const [previewOverlayMode, setPreviewOverlayMode] = useState<
     'unwrap' | 'fullscreen' | null
   >(null);
+  const [pickerPresentation, setPickerPresentation] =
+    useState<PickerPresentationSettings>(() => ({
+      openingVariant: initialSavedDraft?.openingVariant ?? 'gift_box_3tap',
+      backgroundPreset:
+        initialSavedDraft?.backgroundPreset ?? DEFAULT_GIFT_BACKGROUND,
+      openingEffect: initialSavedDraft?.openingEffect ?? DEFAULT_OPENING_EFFECT,
+    }));
+  const { user } = useAuth();
+  const [freeGiftUsed, setFreeGiftUsed] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [isAdjustingPhoto, setIsAdjustingPhoto] = useState(false);
   const [saveSource, setSaveSource] = useState<GiftSaveSource>('local');
-  const [saveStatusText, setSaveStatusText] = useState<string>('Saved Locally');
+  const [saveStatusText, setSaveStatusText] = useState<string>('Saved locally');
+  const [saveState, setSaveState] = useState<StudioSaveState>(() =>
+    isGiftFinalised(project) ? 'published_to_cloud' : 'saved_locally'
+  );
+  const [saveErrorDetail, setSaveErrorDetail] = useState<string | null>(null);
+  const saveSettleTimerRef = useRef<number | null>(null);
+  const [recoverySnapshot, setRecoverySnapshot] =
+    useState<DraftRecoverySnapshot | null>(() => {
+      const snap = loadDraftRecoverySnapshot();
+      const hasExplicitRouteIntent = Boolean(
+        templateParam || presetParam || draftParam || demoParam
+      );
+      return shouldPromptDraftRecovery(snap, { hasExplicitRouteIntent })
+        ? snap
+        : null;
+    });
 
   const handlePhotoAdjustingChange = useCallback((adjusting: boolean) => {
     setIsAdjustingPhoto(adjusting);
@@ -140,8 +203,29 @@ export function CreatePage() {
     }
   }, []);
 
+  // Scope wrap asset preloading strictly to /create mount
+  useEffect(() => scheduleWrapAssetPreload(), []);
+
+  // Load account free-gift eligibility for live Studio & Wrap pricing badges
+  useEffect(() => {
+    let cancelled = false;
+    void fetchUserBillingSummary(user?.id ?? null).then((summary) => {
+      if (!cancelled) {
+        setFreeGiftUsed(summary.freeGiftUsed);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
+
+  // Load /flowers/manifest.json only when the Bouquet editor or Bouquet dock popover is opened
+  const shouldLoadBouquetManifest =
+    stage === 'studio' &&
+    (activeCanvasTab === 'bouquet' || openPopover === 'bouquet');
+
   const { manifest: flowersManifest, loading: flowersLoading } =
-    useFlowersManifest();
+    useFlowersManifest(shouldLoadBouquetManifest);
 
   // React to URL ?template=, ?preset=, ?draft=, or ?demo= changes when navigating to /create
   useEffect(() => {
@@ -179,14 +263,103 @@ export function CreatePage() {
     setStage(resolved.initialStage);
   }, [templateParam, presetParam, draftParam, demoParam]);
 
+  const isReadOnlyFinalised = isGiftFinalised(project);
+  const finalisedExpiryLabel = formatGiftExpiryDate(project.expiresAt);
+  const isFinalisedExpired = isGiftExpired(project);
+
+  const handleDuplicateAsEditableDraft = () => {
+    const editableCopy = cloneGiftAsNewDraft(project);
+    saveDraftToStorage(editableCopy);
+    saveStudioItemsForProject(editableCopy.id, selectedItems);
+    setActiveDraftFromStorage(editableCopy.id);
+    setProject(editableCopy);
+    setSaveSource('local');
+    setSaveState('saved_locally');
+    setSaveErrorDetail(null);
+    setSaveStatusText('Saved locally');
+    setSearchParams({ draft: editableCopy.id }, { replace: true });
+  };
+
+  const persistLocalDraftNow = useCallback(
+    (targetProject: GiftProject, targetItems: SelectableStudioItemId[]) => {
+      if (saveSettleTimerRef.current !== null) {
+        window.clearTimeout(saveSettleTimerRef.current);
+        saveSettleTimerRef.current = null;
+      }
+
+      if (isGiftFinalised(targetProject)) {
+        try {
+          saveDraftToStorage(targetProject);
+          saveStudioItemsForProject(targetProject.id, targetItems);
+          clearDraftRecoverySnapshot();
+        } catch {
+          // Finalised gifts stay marked as published unless a cloud publish explicitly fails
+        }
+        setSaveState('published_to_cloud');
+        setSaveErrorDetail(null);
+        return;
+      }
+
+      setSaveState('saving_locally');
+      setSaveErrorDetail(null);
+      try {
+        saveDraftToStorage(targetProject, undefined, { throwOnError: true });
+        saveStudioItemsForProject(targetProject.id, targetItems);
+        saveDraftRecoverySnapshot(targetProject, targetItems);
+        setSaveSource('local');
+        setSaveStatusText('Saved locally');
+        saveSettleTimerRef.current = window.setTimeout(() => {
+          setSaveState('saved_locally');
+          saveSettleTimerRef.current = null;
+        }, 260);
+      } catch (err) {
+        setSaveState('save_failed');
+        setSaveErrorDetail(
+          err instanceof Error
+            ? err.message
+            : 'Browser storage could not save your draft.'
+        );
+      }
+    },
+    []
+  );
+
   // Autosave draft & selected studio dock items strictly to localStorage.
   // Cloud media upload & Supabase persistence happen only when clicking
-  // "Create Share Link" or "Download Visual QR PNG".
+  // "Finalise & Share Link" or "Download Visual QR PNG".
   useEffect(() => {
     if (stage !== 'studio' && stage !== 'wrap_flow') return;
-    saveDraftToStorage(project);
-    saveStudioItemsForProject(project.id, selectedItems);
-  }, [project, selectedItems, stage]);
+    persistLocalDraftNow(project, selectedItems);
+    return () => {
+      if (saveSettleTimerRef.current !== null) {
+        window.clearTimeout(saveSettleTimerRef.current);
+        saveSettleTimerRef.current = null;
+      }
+    };
+  }, [project, selectedItems, stage, persistLocalDraftNow]);
+
+  const handlePublishStatusChange = useCallback(
+    (
+      source: GiftSaveSource,
+      text: string,
+      errorCode?: GiftSaveErrorCode
+    ) => {
+      setSaveSource(source);
+      setSaveStatusText(text);
+      const nextState = mapPublishResultToSaveState(source, errorCode);
+      setSaveState(nextState);
+      setSaveErrorDetail(nextState === 'save_failed' ? text : null);
+    },
+    []
+  );
+
+  const handleRetrySave = () => {
+    if (saveSource === 'cloud' || isGiftFinalised(project)) {
+      setShareOpen(true);
+      return;
+    }
+    persistLocalDraftNow(project, selectedItems);
+  };
 
   const handleTogglePickerItem = (itemId: SelectableStudioItemId) => {
     setSelectedItems((prev) =>
@@ -198,11 +371,18 @@ export function CreatePage() {
 
   const handleOpenStudioFromPicker = () => {
     if (!canOpenStudio(selectedItems)) return;
-    const ordered = sortSelectedItems(selectedItems);
-    const freshOrUpdated = applySelectedItemsToProject(
+    const ordered = sortSelectedItems([...selectedItems, 'wrap']);
+    const baseProject = applySelectedItemsToProject(
       loadDraftFromStorage() ?? createProjectFromScratch(),
       ordered
     );
+    const freshOrUpdated: GiftProject = {
+      ...baseProject,
+      openingVariant: pickerPresentation.openingVariant,
+      backgroundPreset: pickerPresentation.backgroundPreset,
+      openingEffect: pickerPresentation.openingEffect,
+      updatedAt: new Date().toISOString(),
+    };
     setProject(freshOrUpdated);
     setSelectedItems(ordered);
     setActiveCanvasTab(firstAvailableCanvasTab(ordered));
@@ -386,25 +566,109 @@ export function CreatePage() {
     );
   };
 
+  const handleResumeRecoverySnapshot = () => {
+    if (!recoverySnapshot) return;
+    const restoredProject = migrateLegacyOpenWhenChapters(recoverySnapshot.project);
+    const restoredItems =
+      recoverySnapshot.selectedItems && recoverySnapshot.selectedItems.length > 0
+        ? recoverySnapshot.selectedItems
+        : deriveItemsFromProject(restoredProject);
+    markDraftRecoveryHandledInSession(restoredProject.id);
+    setProject(restoredProject);
+    setSelectedItems(restoredItems);
+    setActiveCanvasTab(firstAvailableCanvasTab(restoredItems));
+    setOpenPopover(null);
+    setRecoverySnapshot(null);
+    setStage('studio');
+  };
+
+  const handleDiscardRecoverySnapshot = () => {
+    if (recoverySnapshot) {
+      markDraftRecoveryHandledInSession(recoverySnapshot.projectId);
+    }
+    clearDraftRecoverySnapshot();
+    setRecoverySnapshot(null);
+    setSelectedItems([]);
+    setProject(createProjectFromScratch());
+  };
+
+  const handleDismissRecoverySnapshot = () => {
+    if (recoverySnapshot) {
+      markDraftRecoveryHandledInSession(recoverySnapshot.projectId);
+    }
+    setRecoverySnapshot(null);
+  };
+
   // === STAGE 1: PRE-STUDIO GIFT PICKER ===
   if (stage === 'picker') {
     return (
-      <GiftPickerStage
-        selectedItems={selectedItems}
-        onToggleItem={handleTogglePickerItem}
-        onOpenStudio={handleOpenStudioFromPicker}
-        hasExistingDraft={Boolean(initialSavedDraft)}
-        onResumeDraft={handleResumeSavedDraft}
-      />
+      <div className="paper-texture min-h-screen">
+        {recoverySnapshot && (
+          <DraftRecoveryBanner
+            snapshot={recoverySnapshot}
+            onResume={handleResumeRecoverySnapshot}
+            onDiscard={handleDiscardRecoverySnapshot}
+            onDismiss={handleDismissRecoverySnapshot}
+          />
+        )}
+        <GiftPickerStage
+          selectedItems={selectedItems}
+          presentation={pickerPresentation}
+          onToggleItem={handleTogglePickerItem}
+          onChangePresentation={(patch) =>
+            setPickerPresentation((prev) => ({ ...prev, ...patch }))
+          }
+          onOpenStudio={handleOpenStudioFromPicker}
+          hasExistingDraft={Boolean(initialSavedDraft)}
+          onResumeDraft={handleResumeSavedDraft}
+        />
+      </div>
     );
   }
+
+  const finalisedBanner = isReadOnlyFinalised ? (
+    <div
+      data-testid="studio-finalised-banner"
+      className="border-b border-[#D8C39E] bg-[#FAF7F0] px-4 py-2.5 text-ink"
+    >
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2.5 text-xs">
+        <div className="flex items-center gap-2">
+          <Lock className="h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
+          <span>
+            <strong className="font-semibold">
+              {isFinalisedExpired
+                ? 'This keepsake has expired and is read-only.'
+                : 'This keepsake is finalised and read-only.'}
+            </strong>{' '}
+            {finalisedExpiryLabel && !isFinalisedExpired
+              ? `Live until ${finalisedExpiryLabel}. `
+              : ''}
+            Duplicate it to edit a fresh draft without changing the sealed link.
+          </span>
+        </div>
+        <button
+          type="button"
+          data-testid="studio-duplicate-draft-btn"
+          onClick={handleDuplicateAsEditableDraft}
+          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-teal px-3.5 py-1 text-xs font-semibold text-ivory transition-colors hover:bg-teal-dark whitespace-nowrap"
+        >
+          <CopyPlus className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Duplicate as Editable Draft</span>
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  const pricing = calculateGiftPricing(project, { freeGiftUsed });
 
   // === STAGE 3: WRAP, FLOW & GATES ===
   if (stage === 'wrap_flow') {
     return (
       <>
+        {finalisedBanner}
         <WrapAndFlowStage
           project={project}
+          freeGiftUsed={freeGiftUsed}
           onUpdateProject={setProject}
           onBackToStudio={handleBackToStudioFromWrap}
           onTestFullUnwrap={() => setPreviewOverlayMode('unwrap')}
@@ -421,16 +685,22 @@ export function CreatePage() {
         <StudioShareModal
           open={shareOpen}
           project={project}
+          freeGiftUsed={freeGiftUsed}
+          onFreeGiftUsedChange={() => setFreeGiftUsed(true)}
           onUpdateProject={setProject}
-          onSaveStatusChange={(source, text) => {
-            setSaveSource(source);
-            setSaveStatusText(text);
-          }}
+          onSaveStatusChange={handlePublishStatusChange}
           onClose={() => setShareOpen(false)}
         />
       </>
     );
   }
+
+  const saveStatusMeta = resolveStudioSaveStatusMeta(
+    isReadOnlyFinalised && saveState !== 'save_failed'
+      ? 'published_to_cloud'
+      : saveState,
+    saveErrorDetail ?? saveStatusText
+  );
 
   // === STAGE 2: ADAPTIVE CREATE STUDIO A (CANVAS-FIRST) ===
   return (
@@ -441,12 +711,12 @@ export function CreatePage() {
       {/* Slim Studio Top Bar */}
       <header className="sticky top-0 z-30 border-b border-hairline bg-ivory">
         <div className="mx-auto flex h-15 max-w-7xl items-center justify-between gap-2 px-3 sm:h-16 sm:gap-4 sm:px-6">
-          {/* Left: Back, Envelope Emblem, Inline-Editable Gift Title, Saved ✓ */}
-          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+          {/* Left: Back, Envelope Emblem, Inline-Editable Gift Title (sm+), Live Save Status */}
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-3">
             <Link
               to="/"
               aria-label="Back to Home"
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold text-ink-muted transition-colors hover:bg-parchment hover:text-ink whitespace-nowrap shrink-0 sm:px-3 sm:text-sm"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-full px-2.5 py-2 text-xs font-semibold text-ink-muted transition-colors hover:bg-parchment hover:text-ink whitespace-nowrap shrink-0 sm:px-3.5 sm:text-sm"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Back</span>
@@ -464,64 +734,104 @@ export function CreatePage() {
               type="text"
               aria-label="Gift Title"
               value={project.title}
-              onChange={(e) =>
+              readOnly={isReadOnlyFinalised}
+              onChange={(e) => {
+                if (isReadOnlyFinalised) return;
                 setProject((prev) => ({
                   ...prev,
                   title: e.target.value,
                   updatedAt: new Date().toISOString(),
-                }))
-              }
+                }));
+              }}
               placeholder="Untitled Gift"
-              className="min-w-0 max-w-[155px] flex-1 truncate rounded-lg border border-transparent bg-transparent px-2 py-1 font-serif text-lg font-semibold text-ink transition-colors hover:border-hairline hover:bg-parchment/50 focus:border-teal focus:bg-ivory focus:outline-none sm:max-w-xs sm:text-xl"
+              className="hidden min-w-0 flex-1 truncate rounded-lg border border-transparent bg-transparent px-2 py-1 font-serif text-lg font-semibold text-ink transition-colors hover:border-hairline hover:bg-parchment/50 focus:border-teal focus:bg-ivory focus:outline-none read-only:cursor-default sm:block sm:max-w-[200px] md:max-w-xs sm:text-xl"
             />
 
+            {saveStatusMeta.canRetry ? (
+              <button
+                type="button"
+                data-testid="studio-saved-indicator"
+                data-save-source={saveSource}
+                data-save-state={saveStatusMeta.state}
+                title={saveStatusMeta.title}
+                onClick={handleRetrySave}
+                className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border border-rose-deep/45 bg-rose-soft/85 px-2.5 py-1 text-[11px] font-semibold text-crimson-deep transition-colors hover:bg-rose-soft whitespace-nowrap sm:px-3 sm:text-xs"
+              >
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">{saveStatusMeta.label}</span>
+                <span className="sm:hidden">{saveStatusMeta.shortLabel}</span>
+                <RefreshCw className="h-3 w-3 shrink-0" aria-hidden="true" />
+              </button>
+            ) : (
+              <span
+                role="status"
+                aria-live="polite"
+                data-testid="studio-saved-indicator"
+                data-save-source={saveSource}
+                data-save-state={saveStatusMeta.state}
+                title={saveStatusMeta.title}
+                className={`inline-flex min-h-[30px] shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap sm:px-3 sm:text-xs ${
+                  saveStatusMeta.tone === 'cloud'
+                    ? 'border-teal/35 bg-teal-soft/65 text-teal-dark'
+                    : 'border-[#D8C39E]/80 bg-parchment/85 text-ink-muted'
+                }`}
+              >
+                {saveStatusMeta.state === 'saving_locally' ? (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-teal" aria-hidden="true" />
+                ) : saveStatusMeta.state === 'published_to_cloud' ? (
+                  <Cloud className="h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
+                ) : (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
+                )}
+                <span className="hidden sm:inline">{saveStatusMeta.label}</span>
+                <span className="sm:hidden">{saveStatusMeta.shortLabel}</span>
+              </span>
+            )}
+
             <span
-              data-testid="studio-saved-indicator"
-              data-save-source={saveSource}
-              title={saveStatusText}
-              className="hidden items-center gap-1 text-xs font-medium text-ink-subtle whitespace-nowrap shrink-0 md:inline-flex"
+              data-testid="studio-price-badge"
+              data-feature-count={pricing.featureCount}
+              data-amount-paise={pricing.amountPaise}
+              title={pricing.tierDescription}
+              className={`inline-flex min-h-[30px] shrink-0 items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap tabular-nums sm:px-3 sm:text-xs ${
+                pricing.isFreeTrial
+                  ? 'border-teal/40 bg-teal-soft/75 text-teal-dark'
+                  : 'border-[#D8C39E] bg-[#FAF7F0] text-ink'
+              }`}
             >
-              {saveSource === 'cloud' ? (
-                <>
-                  <Cloud className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
-                  <span>Saved to Cloud</span>
-                </>
-              ) : (
-                <>
-                  <span>Saved Locally</span>
-                  <Check className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
-                </>
-              )}
+              {pricing.badgeLabel}
             </span>
           </div>
 
           {/* Right: Preview + Next: Wrap & Style -> */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 sm:gap-2">
             <button
               type="button"
+              aria-label="Preview keepsake"
               onClick={() => {
                 setOpenPopover(null);
                 setPreviewOverlayMode('fullscreen');
               }}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-2 text-xs font-semibold text-ink transition-colors hover:border-gold/80 hover:bg-parchment whitespace-nowrap shrink-0 sm:px-4 sm:text-sm"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-2.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-gold/80 hover:bg-parchment whitespace-nowrap shrink-0 sm:px-4 sm:text-sm"
             >
               <Eye className="h-4 w-4 text-ink-muted" aria-hidden="true" />
-              <span>Preview</span>
+              <span className="hidden sm:inline">Preview</span>
             </button>
 
             <button
               type="button"
               data-testid="next-wrap-style-btn"
               onClick={handleGoToWrapStage}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-teal px-3.5 py-2 text-xs font-semibold text-ivory shadow-xs transition-colors hover:bg-teal-dark whitespace-nowrap shrink-0 sm:px-5 sm:text-sm"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-teal px-3.5 py-2 text-xs font-semibold text-ivory shadow-xs transition-colors hover:bg-teal-dark whitespace-nowrap shrink-0 sm:px-5 sm:text-sm"
             >
               <span className="hidden sm:inline">Next: Wrap &amp; Style</span>
-              <span className="sm:hidden">Wrap &amp; Style</span>
+              <span className="sm:hidden">Wrap</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
         </div>
       </header>
+      {finalisedBanner}
 
       {/* Full-Bleed Muted Sage Linen Studio Canvas */}
       <div className="relative flex flex-1 flex-col overflow-x-hidden pb-28 pt-4 sm:pb-32 sm:pt-6">
@@ -533,7 +843,7 @@ export function CreatePage() {
               setOpenPopover(null);
               setPreviewOverlayMode('unwrap');
             }}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-rose/55 bg-ivory/95 px-4 py-2 text-xs font-semibold text-ink shadow-sm transition-all hover:border-rose-deep hover:bg-rose-soft/60 whitespace-nowrap"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-rose/55 bg-ivory/95 px-4 py-2 text-xs font-semibold text-ink shadow-sm transition-all hover:border-rose-deep hover:bg-rose-soft/60 whitespace-nowrap"
           >
             <Play className="h-3.5 w-3.5 fill-rose-deep text-rose-deep" aria-hidden="true" />
             <span>Play Unwrap</span>
@@ -658,11 +968,10 @@ export function CreatePage() {
       <StudioShareModal
         open={shareOpen}
         project={project}
+        freeGiftUsed={freeGiftUsed}
+        onFreeGiftUsedChange={() => setFreeGiftUsed(true)}
         onUpdateProject={setProject}
-        onSaveStatusChange={(source, text) => {
-          setSaveSource(source);
-          setSaveStatusText(text);
-        }}
+        onSaveStatusChange={handlePublishStatusChange}
         onClose={() => setShareOpen(false)}
       />
     </div>

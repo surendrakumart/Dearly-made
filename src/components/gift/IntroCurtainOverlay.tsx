@@ -14,6 +14,7 @@ import {
   type FlowerCurtainThemeId,
   type OpeningEffectId,
 } from '../../utils/openingEffects';
+import { scheduleEffectAssetPreload } from '../../utils/preloadAssets';
 
 interface IntroCurtainOverlayProps {
   effect?: OpeningEffectId;
@@ -1313,11 +1314,16 @@ export function IntroCurtainOverlay({
       return;
     }
 
+    const cancelPreload = scheduleEffectAssetPreload();
+
     if (prefersReducedMotion) {
       const timer = window.setTimeout(() => {
         onCompleteRef.current();
       }, 320);
-      return () => window.clearTimeout(timer);
+      return () => {
+        cancelPreload();
+        window.clearTimeout(timer);
+      };
     }
 
     // Safety fallback timer in case RAF is throttled in background tabs
@@ -1326,6 +1332,7 @@ export function IntroCurtainOverlay({
     }, INTRO_CURTAIN_TOTAL_MS + 180);
 
     return () => {
+      cancelPreload();
       window.clearTimeout(fallbackTimer);
     };
   }, [active, normalizedEffect, prefersReducedMotion]);

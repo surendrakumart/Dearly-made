@@ -1,7 +1,6 @@
 import { ScrapbookCraftTableHero } from '../components/home/ScrapbookCraftTableHero';
 import { StartingPathsSection } from '../components/home/StartingPathsSection';
 import { GiftGallerySection } from '../components/home/GiftGallerySection';
-import { HowItWorksSection } from '../components/home/HowItWorksSection';
 
 export function HomePage() {
   return (
@@ -9,7 +8,6 @@ export function HomePage() {
       <ScrapbookCraftTableHero />
       <StartingPathsSection />
       <GiftGallerySection />
-      <HowItWorksSection />
     </>
   );
 }

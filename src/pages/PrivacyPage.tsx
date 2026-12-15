@@ -61,7 +61,7 @@ export function PrivacyPage() {
               Privacy Policy
             </h1>
             <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-ink-muted">
-              Your letters, sketches, and photographs are personal. Here is a clear, plain-language explanation of what {SITE_NAME} collects, where it lives, and how you stay in control.
+              Your letters, sketches, voice notes, and photographs are deeply personal. This policy explains what {SITE_NAME} collects, which trusted infrastructure partners process it, how long keepsakes remain active, and how you can delete your data at any time.
             </p>
           </header>
 
@@ -73,67 +73,125 @@ export function PrivacyPage() {
               >
                 1. Information We Collect
               </h2>
-              <p className="mt-2.5">
-                When you sign in or create a keepsake on {SITE_NAME}, we collect only the information required to craft and save your gifts:
+              <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
+                We collect only the information needed to let you craft, publish, pay for, and share keepsakes:
               </p>
               <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-muted">
                 <li>
-                  <strong className="font-semibold text-[#233329]">Account details:</strong>{' '}
-                  Your email address and display name when you sign in using Supabase Authentication or Google Sign-In.
+                  <strong className="font-semibold text-[#233329]">Account &amp; authentication data:</strong>{' '}
+                  Your email address when you sign in via 6-digit Email OTP through Supabase Authentication, plus your free-gift trial status (<code className="rounded bg-[#EFEAE0] px-1 py-0.5 font-mono text-xs text-[#233329]">free_gift_used</code>).
                 </li>
                 <li>
-                  <strong className="font-semibold text-[#233329]">Keepsake content:</strong>{' '}
-                  Letters, recipient names, bouquet choices, audio voice notes, handwritten sketches, and photographs you choose to include in a gift.
+                  <strong className="font-semibold text-[#233329]">Keepsake content &amp; media:</strong>{' '}
+                  Letters, &ldquo;Open When&rdquo; notes, recipient/sender names, bouquet choices, 3D Memory Universe captions, handwritten sketches, voice notes, and photographs you attach to a gift.
                 </li>
                 <li>
-                  <strong className="font-semibold text-[#233329]">Essential session cookies &amp; local storage:</strong>{' '}
-                  Browser storage used strictly to keep you signed in and autosave your in-progress drafts on your device.
+                  <strong className="font-semibold text-[#233329]">Payment records:</strong>{' '}
+                  For paid keepsakes, we store transaction metadata (amount in INR, feature count, Razorpay Order ID, Razorpay Payment ID, timestamp, and status) so we can verify purchases and provide receipts in{' '}
+                  <Link
+                    to="/dashboard"
+                    className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
+                  >
+                    My Gifts
+                  </Link>
+                  . We never see or store your UPI PIN, bank login, or full card number.
+                </li>
+                <li>
+                  <strong className="font-semibold text-[#233329]">Browser storage &amp; session cookies:</strong>{' '}
+                  Local storage is used strictly for local-first draft autosaving and crash recovery before you publish. Session storage prevents duplicate gift view counts within a single recipient visit.
                 </li>
               </ul>
             </section>
 
             <hr className="border-t border-[#D8C39E]/65" />
 
-            <section aria-labelledby="privacy-storage">
+            <section aria-labelledby="privacy-partners">
               <h2
-                id="privacy-storage"
+                id="privacy-partners"
                 className="font-serif text-2xl font-semibold text-[#233329]"
               >
-                2. How Data &amp; Photos Are Stored
+                2. Infrastructure &amp; Third-Party Processors
               </h2>
-              <p className="mt-2.5">
-                We rely on established infrastructure partners to keep your keepsakes fast and reliable:
+              <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
+                {SITE_NAME} partners with established service providers strictly to run the service:
               </p>
-              <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-muted">
+              <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-ink-muted">
                 <li>
-                  <strong className="font-semibold text-[#233329]">Cloudinary:</strong>{' '}
-                  Hosts uploaded photos, sketches, and audio clips attached to your gifts.
+                  <strong className="font-semibold text-[#233329]">Supabase (PostgreSQL &amp; Auth):</strong>{' '}
+                  Stores user accounts, Row-Level Security (RLS) ownership rules, keepsake text/configuration, view counts, payment receipts, and abuse reports.
                 </li>
                 <li>
-                  <strong className="font-semibold text-[#233329]">Supabase (PostgreSQL):</strong>{' '}
-                  Stores gift letters, bouquet selections, keepsake settings, and user profiles.
+                  <strong className="font-semibold text-[#233329]">Cloudinary:</strong>{' '}
+                  Stores and delivers uploaded keepsake photos, sketches, and audio clips only once you choose to publish. We track Cloudinary asset IDs so deleted or expired keepsakes can be cleaned up cleanly.
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">Brevo:</strong>{' '}
-                  Delivers transactional account verification and password-reset emails.
+                  Delivers transactional 6-digit Email OTP login codes and essential account security emails.
+                </li>
+                <li>
+                  <strong className="font-semibold text-[#233329]">Razorpay:</strong>{' '}
+                  Processes one-time INR payments (UPI, cards, netbanking, and wallets) under PCI-DSS compliant checkout. Razorpay receives your order reference, amount, and optional account email to complete payment verification and issue bank/UPI refunds if required.
                 </li>
               </ul>
               <p className="mt-3 text-sm leading-relaxed text-[#233329]/90">
-                Your personal information and private keepsakes are used solely to create, display, and share your gifts. We never sell your data or share your keepsakes for third-party advertising.
+                We never sell your personal information, never display third-party ads inside keepsakes, and never use your private letters or photos to train AI models.
               </p>
             </section>
 
             <hr className="border-t border-[#D8C39E]/65" />
 
-            <section aria-labelledby="privacy-sharing">
+            <section aria-labelledby="privacy-embeds">
               <h2
-                id="privacy-sharing"
+                id="privacy-embeds"
                 className="font-serif text-2xl font-semibold text-[#233329]"
               >
-                3. Private Link Sharing
+                3. Spotify &amp; YouTube Embeds
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
-                Each shared keepsake generates a unique URL (<code className="rounded bg-[#EFEAE0] px-1.5 py-0.5 font-mono text-xs text-[#233329]">/gift/:slug</code>) that is excluded from search engine indexing via <code className="rounded bg-[#EFEAE0] px-1.5 py-0.5 font-mono text-xs text-[#233329]">noindex, nofollow</code> meta tags and <code className="rounded bg-[#EFEAE0] px-1.5 py-0.5 font-mono text-xs text-[#233329]">robots.txt</code>. However, anyone who receives that link (or scans its QR code) can open the keepsake unless you add a Passcode Gate in Stage 3.
+                If a creator includes a Spotify track or YouTube video inside a keepsake, opening or playing that chapter loads an official embed player directly from{' '}
+                <strong className="font-semibold text-[#233329]">Spotify</strong> or{' '}
+                <strong className="font-semibold text-[#233329]">Google / YouTube</strong>. Those third-party players may set their own cookies, read playback state, or collect IP/device data according to Spotify&rsquo;s and Google&rsquo;s respective privacy policies. If you prefer not to trigger third-party media embeds, you can choose built-in ambient instrumental audio or a silent keepsake in Studio.
+              </p>
+            </section>
+
+            <hr className="border-t border-[#D8C39E]/65" />
+
+            <section aria-labelledby="privacy-retention">
+              <h2
+                id="privacy-retention"
+                className="font-serif text-2xl font-semibold text-[#233329]"
+              >
+                4. 90-Day Gift &amp; Media Retention and Private Links
+              </h2>
+              <ul className="mt-2.5 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-muted">
+                <li>
+                  <strong className="font-semibold text-[#233329]">90-day active window:</strong>{' '}
+                  Published keepsakes and their attached Cloudinary photos/audio remain active for{' '}
+                  <strong className="font-semibold text-[#233329]">90 days</strong> from finalisation. Once a gift expires, its public link stops rendering gift content and displays an Expired Keepsake notice, and expired media is eligible for scheduled permanent removal.
+                </li>
+                <li>
+                  <strong className="font-semibold text-[#233329]">Unlisted private URLs:</strong>{' '}
+                  Every published link (<code className="rounded bg-[#EFEAE0] px-1.5 py-0.5 font-mono text-xs text-[#233329]">/gift/:slug</code>) is marked <code className="rounded bg-[#EFEAE0] px-1.5 py-0.5 font-mono text-xs text-[#233329]">noindex, nofollow</code> and blocked in <code className="rounded bg-[#EFEAE0] px-1.5 py-0.5 font-mono text-xs text-[#233329]">robots.txt</code>. Anyone holding the link can view the keepsake unless you enable a Passcode Lock in Wrap &amp; Style.
+                </li>
+                <li>
+                  <strong className="font-semibold text-[#233329]">Payment receipt retention:</strong>{' '}
+                  Basic transaction logs (order ID, payment ID, INR amount, date) may be retained as required for accounting, tax, fraud prevention, and refund reconciliation even after a keepsake expires or is deleted.
+                </li>
+              </ul>
+            </section>
+
+            <hr className="border-t border-[#D8C39E]/65" />
+
+            <section aria-labelledby="privacy-age">
+              <h2
+                id="privacy-age"
+                className="font-serif text-2xl font-semibold text-[#233329]"
+              >
+                5. Minimum Age Requirement
+              </h2>
+              <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
+                {SITE_NAME} is not intended for children under{' '}
+                <strong className="font-semibold text-[#233329]">13 years of age</strong> (or the minimum digital consent age required in your country, such as 16 in certain EEA regions or 18 without parental/guardian consent for payment transactions in India). By creating an account or completing a payment, you confirm that you meet the applicable age requirement or have verifiable parent/guardian consent. If we learn that a child has provided personal data without required consent, we will promptly delete it.
               </p>
             </section>
 
@@ -144,18 +202,35 @@ export function PrivacyPage() {
                 id="privacy-rights"
                 className="font-serif text-2xl font-semibold text-[#233329]"
               >
-                4. Your Rights &amp; Data Deletion
+                6. Your Rights &amp; How to Request Account or Data Deletion
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
-                Signed-in creators can delete any saved keepsake at any time from{' '}
-                <Link
-                  to="/dashboard"
-                  className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
-                >
-                  My Gifts
-                </Link>
-                , which removes the saved gift record immediately. You may also request complete deletion of your account and associated records at any time by contacting support below.
+                You remain in control of your keepsakes and account data:
               </p>
+              <ul className="mt-2.5 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-muted">
+                <li>
+                  <strong className="font-semibold text-[#233329]">Delete individual gifts immediately:</strong>{' '}
+                  Signed-in creators can delete any draft or published keepsake at any time from{' '}
+                  <Link
+                    to="/dashboard"
+                    className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
+                  >
+                    My Gifts
+                  </Link>
+                  , immediately revoking access to its link.
+                </li>
+                <li>
+                  <strong className="font-semibold text-[#233329]">Request full account &amp; data deletion:</strong>{' '}
+                  Email our support team from the address associated with your account (or submit a request via our{' '}
+                  <Link
+                    to="/support"
+                    className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
+                  >
+                    Support &amp; Contact page
+                  </Link>
+                  ) with the subject &ldquo;Account Deletion Request&rdquo;. We verify ownership and permanently erase your profile, active gifts, and uploaded media within 7 business days (except minimal legally mandated payment records).
+                </li>
+              </ul>
             </section>
 
             <hr className="border-t border-[#D8C39E]/65" />
@@ -169,10 +244,17 @@ export function PrivacyPage() {
                 id="privacy-contact"
                 className="font-serif text-2xl font-semibold text-[#233329]"
               >
-                5. Contact &amp; Privacy Requests
+                7. Contact &amp; Privacy Requests
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
-                Have a privacy question, takedown notice, or account deletion request? Reveal or copy our support address below to reach our team directly.
+                Have a privacy question, takedown notice, refund inquiry, or account deletion request? Reveal or copy our support address below, or visit our{' '}
+                <Link
+                  to="/support"
+                  className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
+                >
+                  Support page
+                </Link>
+                .
               </p>
 
               <div className="mt-4 rounded-2xl border border-[#D8C39E]/80 bg-[#FCF9F2] p-4 sm:p-5">

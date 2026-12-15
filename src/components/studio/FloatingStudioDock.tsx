@@ -54,6 +54,7 @@ import {
 import { BouquetDockPopover } from '../bouquet/BouquetDockPopover';
 import { PolaroidsDockPopover } from '../polaroids/PolaroidsDockPopover';
 import { MusicDockPopover } from '../music/MusicDockPopover';
+import { AdvancedOptionsAccordion } from './AdvancedOptionsAccordion';
 
 export type OpenPopoverId = DockCanvasTab | 'add' | null;
 
@@ -149,6 +150,9 @@ export function FloatingStudioDock({
 }: FloatingStudioDockProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const dockRootRef = useRef<HTMLDivElement | null>(null);
+  const tabsScrollRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
 
   // Persistent Studio-level upload state so file <input> elements never unmount mid-dialog
   const [polaroidUploading, setPolaroidUploading] = useState(false);
@@ -158,6 +162,25 @@ export function FloatingStudioDock({
   const [musicAudioUploading, setMusicAudioUploading] = useState(false);
   const [musicStatusNotice, setMusicStatusNotice] = useState<string | null>(null);
   const [musicAudioError, setMusicAudioError] = useState<string | null>(null);
+
+  const updateScrollFades = () => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    setCanScrollLeft(el.scrollLeft > 6);
+    setCanScrollRight(maxScroll - el.scrollLeft > 6);
+  };
+
+  useEffect(() => {
+    updateScrollFades();
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    const onResize = () => updateScrollFades();
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+    };
+  }, [selectedItems.length, activeCanvasTab]);
 
   const handlePolaroidFilesChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const fileList = event.target.files;
@@ -404,7 +427,7 @@ export function FloatingStudioDock({
                     type="button"
                     onClick={onClosePopover}
                     aria-label="Close Finale settings"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-parchment hover:text-ink"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-muted hover:bg-parchment hover:text-ink"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -473,7 +496,7 @@ export function FloatingStudioDock({
                     type="button"
                     onClick={onClosePopover}
                     aria-label="Close Letter style popover"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-parchment hover:text-ink"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-muted hover:bg-parchment hover:text-ink"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -618,132 +641,141 @@ export function FloatingStudioDock({
                   </div>
                 </div>
 
-                {/* Ink Color Dots + Text Size S/M/L */}
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="mb-1.5 text-[11px] font-semibold text-ink-subtle">
-                      Ink Color
-                    </p>
-                    <div className="flex items-center gap-2">
-                      {INK_COLORS.map((ink) => {
-                        const active = activeLetterData.inkColor === ink.id;
-                        return (
-                          <button
-                            key={ink.id}
-                            type="button"
-                            aria-pressed={active}
-                            aria-label={`Ink color: ${ink.label}`}
-                            onClick={() => onUpdateLetter({ inkColor: ink.id })}
-                            className={`flex h-8 w-8 items-center justify-center rounded-full border transition-transform ${
-                              active
-                                ? 'scale-110 border-teal ring-2 ring-teal/40'
-                                : 'border-hairline hover:scale-105'
-                            }`}
-                          >
-                            <span
-                              className="h-5 w-5 rounded-full border border-ink/15"
-                              style={{ backgroundColor: ink.hex }}
-                              aria-hidden="true"
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                {/* Progressive disclosure for secondary typography, ambience & typewriter controls */}
+                <AdvancedOptionsAccordion
+                  testId="letter-popover-advanced-options"
+                  label="Advanced options"
+                  summary={`Ink, size ${TEXT_SIZE_SHORT[activeLetterData.textSize]}, ambience`}
+                >
+                  <div className="space-y-4">
+                    {/* Ink Color Dots + Text Size S/M/L */}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="mb-1.5 text-[11px] font-semibold text-ink-subtle">
+                          Ink Color
+                        </p>
+                        <div className="flex items-center gap-2">
+                          {INK_COLORS.map((ink) => {
+                            const active = activeLetterData.inkColor === ink.id;
+                            return (
+                              <button
+                                key={ink.id}
+                                type="button"
+                                aria-pressed={active}
+                                aria-label={`Ink color: ${ink.label}`}
+                                onClick={() => onUpdateLetter({ inkColor: ink.id })}
+                                className={`flex h-8 w-8 items-center justify-center rounded-full border transition-transform ${
+                                  active
+                                    ? 'scale-110 border-teal ring-2 ring-teal/40'
+                                    : 'border-hairline hover:scale-105'
+                                }`}
+                              >
+                                <span
+                                  className="h-5 w-5 rounded-full border border-ink/15"
+                                  style={{ backgroundColor: ink.hex }}
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
 
-                  <div>
-                    <p className="mb-1.5 text-[11px] font-semibold text-ink-subtle">
-                      Size
-                    </p>
-                    <div className="inline-flex items-center gap-1 rounded-full border border-hairline bg-parchment/60 p-1">
-                      {TEXT_SIZES.map((sz) => {
-                        const active = activeLetterData.textSize === sz.id;
-                        return (
-                          <button
-                            key={sz.id}
-                            type="button"
-                            aria-pressed={active}
-                            aria-label={`Text size: ${sz.label}`}
-                            onClick={() => onUpdateLetter({ textSize: sz.id })}
-                            className={`h-7 min-w-[32px] rounded-full px-2.5 text-xs font-semibold transition-colors ${
-                              active
-                                ? 'bg-teal text-ivory'
-                                : 'text-ink-muted hover:text-ink'
-                            }`}
-                          >
-                            {TEXT_SIZE_SHORT[sz.id]}
-                          </button>
-                        );
-                      })}
+                      <div>
+                        <p className="mb-1.5 text-[11px] font-semibold text-ink-subtle">
+                          Size
+                        </p>
+                        <div className="inline-flex items-center gap-1 rounded-full border border-hairline bg-parchment/60 p-1">
+                          {TEXT_SIZES.map((sz) => {
+                            const active = activeLetterData.textSize === sz.id;
+                            return (
+                              <button
+                                key={sz.id}
+                                type="button"
+                                aria-pressed={active}
+                                aria-label={`Text size: ${sz.label}`}
+                                onClick={() => onUpdateLetter({ textSize: sz.id })}
+                                className={`h-7 min-w-[32px] rounded-full px-2.5 text-xs font-semibold transition-colors ${
+                                  active
+                                    ? 'bg-teal text-ivory'
+                                    : 'text-ink-muted hover:text-ink'
+                                }`}
+                              >
+                                {TEXT_SIZE_SHORT[sz.id]}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
 
-                {/* Background + Typewriter toggle & Replay */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline/75 pt-3">
-                  <div className="flex items-center gap-1.5">
-                    {LETTER_BACKGROUNDS.map((bg) => {
-                      const active = activeLetterData.background === bg.id;
-                      const shortLabel =
-                        bg.id === 'petals' ? 'Petals' : bg.label;
-                      return (
+                    {/* Background + Typewriter toggle & Replay */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline/75 pt-3">
+                      <div className="flex items-center gap-1.5">
+                        {LETTER_BACKGROUNDS.map((bg) => {
+                          const active = activeLetterData.background === bg.id;
+                          const shortLabel =
+                            bg.id === 'petals' ? 'Petals' : bg.label;
+                          return (
+                            <button
+                              key={bg.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => onUpdateLetter({ background: bg.id })}
+                              className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                                active
+                                  ? 'border-teal bg-teal text-ivory'
+                                  : 'border-hairline bg-ivory text-ink-muted hover:text-ink'
+                              }`}
+                            >
+                              {shortLabel}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center gap-2">
                         <button
-                          key={bg.id}
                           type="button"
-                          aria-pressed={active}
-                          onClick={() => onUpdateLetter({ background: bg.id })}
-                          className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                            active
-                              ? 'border-teal bg-teal text-ivory'
+                          role="switch"
+                          aria-checked={activeLetterData.typewriter}
+                          onClick={() => {
+                            const nextVal = !activeLetterData.typewriter;
+                            onUpdateLetter({ typewriter: nextVal });
+                            if (nextVal) {
+                              onReplayTypewriter();
+                            }
+                          }}
+                          className={`inline-flex min-h-[34px] items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                            activeLetterData.typewriter
+                              ? 'border-teal bg-teal-soft text-teal-dark'
                               : 'border-hairline bg-ivory text-ink-muted hover:text-ink'
                           }`}
                         >
-                          {shortLabel}
+                          <span>Typewriter</span>
+                          <span
+                            className={`inline-block h-2.5 w-2.5 rounded-full ${
+                              activeLetterData.typewriter ? 'bg-teal' : 'bg-hairline'
+                            }`}
+                            aria-hidden="true"
+                          />
                         </button>
-                      );
-                    })}
-                  </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={activeLetterData.typewriter}
-                      onClick={() => {
-                        const nextVal = !activeLetterData.typewriter;
-                        onUpdateLetter({ typewriter: nextVal });
-                        if (nextVal) {
-                          onReplayTypewriter();
-                        }
-                      }}
-                      className={`inline-flex min-h-[34px] items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                        activeLetterData.typewriter
-                          ? 'border-teal bg-teal-soft text-teal-dark'
-                          : 'border-hairline bg-ivory text-ink-muted hover:text-ink'
-                      }`}
-                    >
-                      <span>Typewriter</span>
-                      <span
-                        className={`inline-block h-2.5 w-2.5 rounded-full ${
-                          activeLetterData.typewriter ? 'bg-teal' : 'bg-hairline'
-                        }`}
-                        aria-hidden="true"
-                      />
-                    </button>
-
-                    {activeLetterData.typewriter && (
-                      <button
-                        type="button"
-                        onClick={onReplayTypewriter}
-                        aria-label="Replay typewriter animation"
-                        className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-hairline bg-ivory px-3 py-1 text-xs font-semibold text-ink hover:border-gold/80 whitespace-nowrap"
-                      >
-                        <RotateCcw className="h-3 w-3 text-teal" aria-hidden="true" />
-                        <span>Replay</span>
-                      </button>
-                    )}
+                        {activeLetterData.typewriter && (
+                          <button
+                            type="button"
+                            onClick={onReplayTypewriter}
+                            aria-label="Replay typewriter animation"
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-hairline bg-ivory px-3 py-1 text-xs font-semibold text-ink hover:border-gold/80 whitespace-nowrap"
+                          >
+                            <RotateCcw className="h-3 w-3 text-teal" aria-hidden="true" />
+                            <span>Replay</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                </div>
+                </AdvancedOptionsAccordion>
                   </>
                 )}
               </div>
@@ -761,7 +793,7 @@ export function FloatingStudioDock({
                     type="button"
                     onClick={onClosePopover}
                     aria-label="Close Add or Remove Items popover"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-parchment hover:text-ink"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-muted hover:bg-parchment hover:text-ink"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -829,42 +861,71 @@ export function FloatingStudioDock({
         )}
       </AnimatePresence>
 
-      {/* Adaptive Floating Bottom Pill Toolbar — Content Tabs + '+' ONLY */}
+      {/* Adaptive Floating Bottom Pill Toolbar — Scrollable Tabs with Edge Fades + Pinned "+ Add" */}
       <nav
         aria-label="Gift studio toolbar"
         data-testid="floating-studio-dock"
-        className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-hairline bg-ivory/98 p-1.5 shadow-xl"
+        className="pointer-events-auto flex max-w-full items-center rounded-full border border-[#D8C39E] bg-[#FAF7F0]/98 p-1.5 shadow-xl"
       >
-        {visibleDockTabs.map((tabId) => {
-          const meta = DOCK_META[tabId];
-          const Icon = meta.icon;
-          const isActiveCanvas = activeCanvasTab === tabId;
-          const isPopoverOpen = openPopover === tabId;
-          const highlighted = isPopoverOpen || isActiveCanvas;
+        <div className="relative min-w-0 flex-1 overflow-hidden rounded-full">
+          {/* Left horizontal overflow fade indicator */}
+          <span
+            aria-hidden="true"
+            data-testid="dock-fade-left"
+            className={`pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-gradient-to-r from-[#FAF7F0] via-[#FAF7F0]/85 to-transparent transition-opacity duration-150 ${
+              canScrollLeft ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
 
-          return (
-            <button
-              key={tabId}
-              type="button"
-              data-testid={`dock-tab-${tabId}`}
-              aria-pressed={highlighted}
-              aria-expanded={isPopoverOpen}
-              onClick={() => onSelectDockTab(tabId)}
-              className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 sm:px-4 sm:text-sm ${
-                isPopoverOpen
-                  ? 'bg-teal text-ivory shadow-xs'
-                  : isActiveCanvas
-                    ? 'bg-teal-soft text-teal-dark'
-                    : 'text-ink-muted hover:bg-parchment hover:text-ink'
-              }`}
-            >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{meta.label}</span>
-            </button>
-          );
-        })}
+          <div
+            ref={tabsScrollRef}
+            onScroll={updateScrollFades}
+            data-testid="dock-tabs-scroller"
+            className="flex items-center gap-1 overflow-x-auto scroll-smooth [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {visibleDockTabs.map((tabId) => {
+              const meta = DOCK_META[tabId];
+              const Icon = meta.icon;
+              const isActiveCanvas = activeCanvasTab === tabId;
+              const isPopoverOpen = openPopover === tabId;
+              const highlighted = isPopoverOpen || isActiveCanvas;
 
-        <span className="mx-0.5 h-5 w-px bg-hairline" aria-hidden="true" />
+              return (
+                <button
+                  key={tabId}
+                  type="button"
+                  data-testid={`dock-tab-${tabId}`}
+                  data-active={isActiveCanvas ? 'true' : 'false'}
+                  aria-pressed={highlighted}
+                  aria-expanded={isPopoverOpen}
+                  onClick={() => onSelectDockTab(tabId)}
+                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 sm:px-4 sm:text-sm ${
+                    isActiveCanvas
+                      ? `bg-[#233529] text-[#FAF7F0] shadow-sm ${
+                          isPopoverOpen ? 'ring-2 ring-[#C4A468]/80 ring-offset-1 ring-offset-[#FAF7F0]' : ''
+                        }`
+                      : 'text-ink-muted hover:bg-parchment hover:text-ink'
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{meta.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Right horizontal overflow fade indicator */}
+          <span
+            aria-hidden="true"
+            data-testid="dock-fade-right"
+            className={`pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-gradient-to-l from-[#FAF7F0] via-[#FAF7F0]/85 to-transparent transition-opacity duration-150 ${
+              canScrollRight ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+        </div>
+
+        {/* Pinned Divider + Always-Accessible "+ Add" Button */}
+        <span className="mx-1.5 h-6 w-px shrink-0 bg-[#D8C39E]/80" aria-hidden="true" />
 
         <button
           type="button"
@@ -872,13 +933,14 @@ export function FloatingStudioDock({
           aria-label="Add or remove gift items"
           aria-expanded={openPopover === 'add'}
           onClick={onToggleAddPopover}
-          className={`inline-flex h-[42px] w-[42px] items-center justify-center rounded-full transition-colors shrink-0 ${
+          className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap sm:px-4 ${
             openPopover === 'add'
-              ? 'bg-teal text-ivory'
-              : 'bg-parchment/80 text-ink hover:bg-gold-soft hover:text-ink'
+              ? 'bg-[#233529] text-[#FAF7F0] shadow-xs'
+              : 'border border-[#D8C39E]/85 bg-parchment/90 text-ink hover:border-teal/60 hover:bg-gold-soft/60'
           }`}
         >
-          <Plus className="h-4 w-4" aria-hidden="true" />
+          <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Add</span>
         </button>
       </nav>
     </div>

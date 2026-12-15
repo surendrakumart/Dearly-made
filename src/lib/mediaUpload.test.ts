@@ -5,6 +5,7 @@ import {
   audioExtensionForMimeType,
   buildCloudinaryUploadUrl,
   classifyMicrophoneError,
+  extractCloudinaryPublicIdFromUrl,
   prepareLocalAudioMedia,
   prepareLocalImageMedia,
   selectSupportedAudioMimeType,
@@ -35,7 +36,8 @@ test('uploadImageMedia uses /image/upload and returns secure_url when Cloudinary
     fileSent = body.get('file');
     return new Response(
       JSON.stringify({
-        secure_url: 'https://res.cloudinary.com/demo/image/upload/v1/photo.webp',
+        secure_url: 'https://res.cloudinary.com/demo/image/upload/v1/gifts/photo.webp',
+        public_id: 'gifts/photo',
       }),
       { status: 200, headers: { 'Content-Type': 'application/json' } }
     );
@@ -57,8 +59,9 @@ test('uploadImageMedia uses /image/upload and returns secure_url when Cloudinary
   assert.ok(fileSent instanceof Blob);
   assert.equal(
     res.url,
-    'https://res.cloudinary.com/demo/image/upload/v1/photo.webp'
+    'https://res.cloudinary.com/demo/image/upload/v1/gifts/photo.webp'
   );
+  assert.equal(res.publicId, 'gifts/photo');
   assert.equal(res.mode, 'cloudinary');
   assert.equal(res.isLocalFallback, false);
   assert.equal(res.errorMessage, undefined);
@@ -184,4 +187,45 @@ test('prepareLocalImageMedia and prepareLocalAudioMedia stay strictly local with
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('extractCloudinaryPublicIdFromUrl parses standard, nested, transformed, and audio Cloudinary URLs safely', () => {
+  assert.equal(
+    extractCloudinaryPublicIdFromUrl(
+      'https://res.cloudinary.com/demo/image/upload/v1700000000/sample.webp'
+    ),
+    'sample'
+  );
+  assert.equal(
+    extractCloudinaryPublicIdFromUrl(
+      'https://res.cloudinary.com/demo/image/upload/c_fill,w_800,q_auto/v1700000000/dearly/user_1/photo_42.jpg'
+    ),
+    'dearly/user_1/photo_42'
+  );
+  assert.equal(
+    extractCloudinaryPublicIdFromUrl(
+      'https://res.cloudinary.com/demo/video/upload/v987654/voice-notes/hello-world.webm'
+    ),
+    'voice-notes/hello-world'
+  );
+  assert.equal(
+    extractCloudinaryPublicIdFromUrl(
+      'https://res.cloudinary.com/demo/image/upload/f_auto,q_auto/folder/no-version.png'
+    ),
+    'folder/no-version'
+  );
+  assert.equal(
+    extractCloudinaryPublicIdFromUrl('https://example.com/image/upload/v1/not-cloudinary.webp'),
+    null
+  );
+  assert.equal(
+    extractCloudinaryPublicIdFromUrl('data:image/png;base64,AAAA'),
+    null
+  );
+  assert.equal(
+    extractCloudinaryPublicIdFromUrl(
+      'https://res.cloudinary.com/demo/image/upload/v1/..%2Fsecret.png'
+    ),
+    null
+  );
 });

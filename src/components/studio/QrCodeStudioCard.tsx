@@ -12,7 +12,11 @@ import {
   Sparkles,
   Tag,
 } from 'lucide-react';
-import type { GiftProject } from '../../utils/giftProject';
+import {
+  computeGiftExpiryIso,
+  isGiftFinalised,
+  type GiftProject,
+} from '../../utils/giftProject';
 import {
   QR_COLOR_PRESETS,
   extractProjectPhotos,
@@ -94,44 +98,43 @@ export function QrCodeStudioCard({
   );
 
   const ensureGiftSaved = useCallback(async (): Promise<string> => {
+    if (isGiftFinalised(project)) {
+      setSavedSlug(project.id);
+      return project.id;
+    }
+
     setSavingGift(true);
     try {
       const synced = await syncLocalMediaToCloudinary(project);
-      const published: GiftProject = {
+      const nowIso = new Date().toISOString();
+      const finalisedAt = synced.finalisedAt || nowIso;
+      const expiresAt = synced.expiresAt || computeGiftExpiryIso(finalisedAt);
+      const finalised: GiftProject = {
         ...synced,
-        status: 'published',
-        updatedAt: new Date().toISOString(),
+        status: 'finalised',
+        finalisedAt,
+        expiresAt,
+        updatedAt: nowIso,
       };
-      const result = await saveGiftToCloudOrLocal(published, {
+      const result = await saveGiftToCloudOrLocal(finalised, {
         userId: user?.id ?? null,
       });
       setSavedSlug(result.slug);
       if (onUpdateProject) {
-        onUpdateProject(() => published);
+        onUpdateProject(() => ({
+          ...finalised,
+          finalisedAt: result.finalisedAt ?? finalisedAt,
+          expiresAt: result.expiresAt ?? expiresAt,
+          ...(result.mediaPublicIds
+            ? { mediaPublicIds: result.mediaPublicIds }
+            : {}),
+        }));
       }
       return result.slug;
     } finally {
       setSavingGift(false);
     }
   }, [project, user?.id, onUpdateProject]);
-
-  // Auto-save draft to Supabase when Stage 3 QR Studio opens in Gift Link mode if still draft
-  useEffect(() => {
-    if (destinationMode !== 'gift_link') return;
-    if (project.status === 'published') return;
-    let cancelled = false;
-    void saveGiftToCloudOrLocal(project, { userId: user?.id ?? null }).then(
-      (res) => {
-        if (!cancelled) {
-          setSavedSlug(res.slug);
-        }
-      }
-    );
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project.id, destinationMode]);
 
   // Live QR preview canvas render
   useEffect(() => {

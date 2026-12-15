@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -35,6 +35,8 @@ import {
   getDefaultTeaserForOpening,
   getMoodConfig,
   getOpeningVariantMeta,
+  formatGiftExpiryDate,
+  isGiftFinalised,
   isMemoryUniversePolaroidsChapter,
   isPasscodeComplete,
   moveChapterInProject,
@@ -98,17 +100,28 @@ import {
 import { prepareLocalImageMedia } from '../../lib/mediaUpload';
 import { WrapMiniArt } from './WrapMiniArt';
 import { MoodBackdrop } from '../gift/MoodBackdrop';
-import { OpeningCelebrationOverlay } from '../gift/OpeningCelebrationOverlay';
-import { IntroCurtainOverlay } from '../gift/IntroCurtainOverlay';
 import { GiftBox3TapReveal } from '../gift/GiftBox3TapReveal';
+
+const IntroCurtainOverlay = lazy(() =>
+  import('../gift/IntroCurtainOverlay').then((m) => ({
+    default: m.IntroCurtainOverlay,
+  }))
+);
+const OpeningCelebrationOverlay = lazy(() =>
+  import('../gift/OpeningCelebrationOverlay').then((m) => ({
+    default: m.OpeningCelebrationOverlay,
+  }))
+);
 import { KeepsakeBookReveal } from '../gift/KeepsakeBookReveal';
 import { VintageMailerReveal } from '../gift/VintageMailerReveal';
 import { EmbossedSealReveal } from '../gift/EmbossedSealReveal';
 import { VisualQrCodeCard } from './VisualQrCodeCard';
 import { ScrapbookAndEndingStudioCard } from './ScrapbookAndEndingStudioCard';
+import { calculateGiftPricing } from '../../utils/giftPricing';
 
 interface WrapAndFlowStageProps {
   project: GiftProject;
+  freeGiftUsed?: boolean;
   onUpdateProject: (updater: (prev: GiftProject) => GiftProject) => void;
   onBackToStudio: () => void;
   onTestFullUnwrap: () => void;
@@ -185,11 +198,16 @@ function BgmTrackIcon({
 
 export function WrapAndFlowStage({
   project,
+  freeGiftUsed = false,
   onUpdateProject,
   onBackToStudio,
   onTestFullUnwrap,
   onOpenShare,
 }: WrapAndFlowStageProps) {
+  const pricing = useMemo(
+    () => calculateGiftPricing(project, { freeGiftUsed }),
+    [project, freeGiftUsed]
+  );
   const [wrapStep, setWrapStep] = useState<WrapSubStep>(1);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
@@ -2014,7 +2032,7 @@ export function WrapAndFlowStage({
                                 )}
                               </div>
 
-                              <div className="flex shrink-0 items-center gap-1">
+                              <div className="flex shrink-0 items-center gap-1.5">
                                 <button
                                   type="button"
                                   disabled={cantMoveUp}
@@ -2025,9 +2043,9 @@ export function WrapAndFlowStage({
                                       moveChapterInProject(prev, chapter.id, 'up')
                                     )
                                   }
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-hairline bg-ivory text-ink-muted transition-colors hover:border-teal/60 hover:text-teal disabled:cursor-not-allowed disabled:opacity-35"
+                                  className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-hairline bg-ivory text-ink-muted transition-colors hover:border-teal/60 hover:text-teal disabled:cursor-not-allowed disabled:opacity-35"
                                 >
-                                  <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <ArrowUp className="h-4 w-4" aria-hidden="true" />
                                 </button>
                                 <button
                                   type="button"
@@ -2039,9 +2057,9 @@ export function WrapAndFlowStage({
                                       moveChapterInProject(prev, chapter.id, 'down')
                                     )
                                   }
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-hairline bg-ivory text-ink-muted transition-colors hover:border-teal/60 hover:text-teal disabled:cursor-not-allowed disabled:opacity-35"
+                                  className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-hairline bg-ivory text-ink-muted transition-colors hover:border-teal/60 hover:text-teal disabled:cursor-not-allowed disabled:opacity-35"
                                 >
-                                  <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <ArrowDown className="h-4 w-4" aria-hidden="true" />
                                 </button>
                               </div>
                             </li>
@@ -2165,17 +2183,35 @@ export function WrapAndFlowStage({
                   data-testid="wrap-publish-summary-card"
                   className="card-paper rounded-3xl border border-hairline p-5 shadow-[var(--shadow-card)] sm:p-6"
                 >
-                  <p className="font-hand text-xl text-rose-deep">
-                    Almost yours to send
-                  </p>
-                  <h2
-                    id="wrap-publish-heading"
-                    className="mt-0.5 font-serif text-2xl font-semibold text-ink"
-                  >
-                    Preview &amp; Create Share Link
-                  </h2>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-hand text-xl font-medium text-rose-deep">
+                        Almost yours to send
+                      </p>
+                      <h2
+                        id="wrap-publish-heading"
+                        className="mt-0.5 font-serif text-2xl font-semibold text-ink"
+                      >
+                        Preview &amp; Create Share Link
+                      </h2>
+                    </div>
+                    <span
+                      data-testid="wrap-price-badge"
+                      data-feature-count={pricing.featureCount}
+                      data-amount-paise={pricing.amountPaise}
+                      title={pricing.tierDescription}
+                      className={`inline-flex min-h-[34px] shrink-0 items-center rounded-full border px-3.5 py-1 text-xs font-semibold tabular-nums whitespace-nowrap ${
+                        pricing.isFreeTrial
+                          ? 'border-teal/40 bg-teal-soft/75 text-teal-dark'
+                          : 'border-[#D8C39E] bg-[#FAF7F0] text-ink'
+                      }`}
+                    >
+                      {pricing.badgeLabel}
+                    </span>
+                  </div>
                   <p className="mt-1 text-xs leading-relaxed text-ink-muted sm:text-sm">
-                    Your draft stays private in this browser until you click <strong>Create Share Link</strong>. Test the full unwrap experience or publish now to upload photos and unlock your shareable URL.
+                    {pricing.tierDescription} Your draft stays private in this browser until you click{' '}
+                    <strong>Finalise &amp; Share Link</strong>.
                   </p>
 
                   {/* Gift Configuration Quick Summary */}
@@ -2219,15 +2255,15 @@ export function WrapAndFlowStage({
                     >
                       <Share2 className="h-4 w-4" aria-hidden="true" />
                       <span>
-                        {project.status === 'published'
-                          ? 'Update & Share Link'
-                          : 'Create Share Link'}
+                        {isGiftFinalised(project)
+                          ? 'View Share Link'
+                          : 'Finalise & Share Link'}
                       </span>
                     </button>
                   </div>
 
-                  {/* Published Share URL + Quick Copy (shown once published) */}
-                  {project.status === 'published' && (
+                  {/* Published Share URL + Quick Copy (shown once finalised) */}
+                  {isGiftFinalised(project) && (
                     <div
                       data-testid="published-link-bar"
                       className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal/35 bg-teal-soft/40 px-3.5 py-2.5"
@@ -2235,6 +2271,9 @@ export function WrapAndFlowStage({
                       <div className="min-w-0 flex-1">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-dark">
                           Live Share Link
+                          {formatGiftExpiryDate(project.expiresAt)
+                            ? ` · Active until ${formatGiftExpiryDate(project.expiresAt)}`
+                            : ''}
                         </p>
                         <p className="truncate font-mono text-xs text-ink">
                           {shareUrl}
@@ -2375,22 +2414,30 @@ export function WrapAndFlowStage({
               )}
 
               <MoodBackdrop mood={project.mood} showAmbientParticles={false} />
-              <IntroCurtainOverlay
-                key={`stage-curtain-${activeOpeningEffect}-${activeCurtainTheme}-${previewCurtainSeed}`}
-                effect={activeOpeningEffect}
-                curtainTheme={activeCurtainTheme}
-                active={previewCurtainActive}
-                scope="container"
-                onComplete={() => setPreviewCurtainActive(false)}
-              />
-              <OpeningCelebrationOverlay
-                key={`stage-preview-effect-${activeOpeningEffect}-${activeCurtainTheme}`}
-                effect={activeOpeningEffect}
-                curtainTheme={activeCurtainTheme}
-                active={!previewCurtainActive}
-                darkMood={darkSurface}
-                density="preview"
-              />
+              {previewCurtainActive && activeOpeningEffect !== 'none' && (
+                <Suspense fallback={null}>
+                  <IntroCurtainOverlay
+                    key={`stage-curtain-${activeOpeningEffect}-${activeCurtainTheme}-${previewCurtainSeed}`}
+                    effect={activeOpeningEffect}
+                    curtainTheme={activeCurtainTheme}
+                    active={previewCurtainActive}
+                    scope="container"
+                    onComplete={() => setPreviewCurtainActive(false)}
+                  />
+                </Suspense>
+              )}
+              {!previewCurtainActive && activeOpeningEffect !== 'none' && (
+                <Suspense fallback={null}>
+                  <OpeningCelebrationOverlay
+                    key={`stage-preview-effect-${activeOpeningEffect}-${activeCurtainTheme}`}
+                    effect={activeOpeningEffect}
+                    curtainTheme={activeCurtainTheme}
+                    active={!previewCurtainActive}
+                    darkMood={darkSurface}
+                    density="preview"
+                  />
+                </Suspense>
+              )}
 
               <div className="relative z-30 flex items-center justify-between gap-3">
                 <div>

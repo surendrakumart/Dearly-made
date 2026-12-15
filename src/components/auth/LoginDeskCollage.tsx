@@ -2,6 +2,7 @@ import coffeePhoto from '../../assets/images/demo_polaroid_coffee_1797065477135.
 import wildflowersPhoto from '../../assets/images/demo_polaroid_wildflowers_1797065477953.jpg';
 import twilightPhoto from '../../assets/images/demo_polaroid_twilight_1797065476296.jpg';
 import locketPhoto from '../../assets/images/demo_locket_keepsake_1797065476883.jpg';
+import { WrapPicture } from '../bouquet/WrapPicture';
 
 interface LoginDeskCollageProps {
   /** Normalized mouse parallax offset (-1..1), zeroed when reduced motion is preferred */
@@ -83,11 +84,10 @@ export function LoginDeskCollage({
           className="relative h-32 w-28 -rotate-[14deg] drop-shadow-[0_14px_18px_rgba(25,39,30,0.22)] sm:h-44 sm:w-36 lg:h-64 lg:w-56 lg:drop-shadow-[0_24px_30px_rgba(25,39,30,0.24)] xl:h-[310px] xl:w-[270px]"
         >
           {/* Layer 1: Sage Watercolor Back Wrap */}
-          <img
+          <WrapPicture
             src="/wraps/sage-back.png"
-            alt=""
-            className="absolute inset-0 h-full w-full object-contain"
-            draggable={false}
+            className="absolute inset-0 block h-full w-full"
+            imgClassName="h-full w-full object-contain"
           />
 
           {/* Layer 2: Real Botanical Watercolor Stems & Greenery */}
@@ -129,11 +129,10 @@ export function LoginDeskCollage({
           />
 
           {/* Layer 3: Sage Watercolor Front Wrap Sleeve */}
-          <img
+          <WrapPicture
             src="/wraps/sage-front.png"
-            alt=""
-            className="absolute inset-0 h-full w-full object-contain"
-            draggable={false}
+            className="absolute inset-0 block h-full w-full"
+            imgClassName="h-full w-full object-contain"
           />
         </div>
       </div>

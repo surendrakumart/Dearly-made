@@ -1,7 +1,11 @@
 import type { ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Check } from 'lucide-react';
-import type { ChapterType, GiftChapter } from '../../utils/giftProject';
+import {
+  resolveLetterMode,
+  type ChapterType,
+  type GiftChapter,
+} from '../../utils/giftProject';
 import type { GiftBackgroundPreset } from '../../utils/giftBackgrounds';
 import {
   getChapterEntranceMotion,
@@ -20,6 +24,8 @@ interface MadeJustForYouHubProps {
   onSelectChapter: (index: number) => void;
   onBackToHub: () => void;
   renderChapter: (chapter: GiftChapter, index: number) => ReactNode;
+  continueLabel?: string;
+  onContinueToFinale?: () => void;
 }
 
 /**
@@ -362,8 +368,11 @@ export function MadeJustForYouHub({
   onSelectChapter,
   onBackToHub,
   renderChapter,
+  continueLabel = 'Continue to Final Surprise →',
+  onContinueToFinale,
 }: MadeJustForYouHubProps) {
   const darkSurface = bgPreset.isDark;
+  const allUnwrapped = chapters.length > 0 && openedIndices.length >= chapters.length;
 
   if (activeIndex !== null) {
     const safeIndex = Math.min(activeIndex, Math.max(0, chapters.length - 1));
@@ -488,7 +497,14 @@ export function MadeJustForYouHub({
 
               {/* Bespoke illustrated heirloom keepsake SVG */}
               <div className="relative z-10 mb-3 flex h-16 w-24 items-center justify-center rounded-2xl border border-[#E5D7BC] bg-[#F5EFE2]/80 transition-transform duration-300 group-hover:scale-[1.04]">
-                <KeepsakeTileIllustration type={chapter.type} />
+                <KeepsakeTileIllustration
+                  type={
+                    chapter.type === 'letter' &&
+                    resolveLetterMode(chapter.data) === 'open_when'
+                      ? 'open_when'
+                      : chapter.type
+                  }
+                />
               </div>
 
               {/* Handwritten parcel tag */}
@@ -512,6 +528,27 @@ export function MadeJustForYouHub({
           );
         })}
       </div>
+
+      {onContinueToFinale && (
+        <div className="pt-2 text-center">
+          <button
+            type="button"
+            data-testid="hub-continue-finale-btn"
+            onClick={onContinueToFinale}
+            className={`inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full px-7 py-2.5 text-sm font-semibold shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] ${
+              darkSurface
+                ? allUnwrapped
+                  ? 'animate-pulse bg-[#E8C988] text-[#1A1A28] hover:bg-[#F2D99F]'
+                  : 'border border-[#E8C988]/55 bg-[#FAF7F0]/12 text-[#FAF7F0] hover:bg-[#FAF7F0]/20'
+                : allUnwrapped
+                  ? 'animate-pulse bg-[#233329] text-[#FAF7F0] hover:bg-[#19261E]'
+                  : 'border border-[#233329]/30 bg-[#FAF7F0] text-[#233329] hover:bg-[#EFE7D6]'
+            }`}
+          >
+            <span>{continueLabel}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

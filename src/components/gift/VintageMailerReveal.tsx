@@ -184,7 +184,7 @@ export function VintageMailerReveal({
       </h2>
 
       {/* Kraft / Parchment Mailer Sleeve */}
-      <div className="relative mt-9 flex h-[292px] w-full max-w-[330px] items-end justify-center sm:h-[304px]">
+      <div className="relative mt-7 flex w-[min(82vw,380px)] items-end justify-center pt-12">
         {/* Soft surface shadow */}
         <div
           aria-hidden="true"
@@ -202,7 +202,7 @@ export function VintageMailerReveal({
                 : { y: 12, opacity: 0.85, scale: 0.95 }
           }
           transition={{ duration: 0.56 * speedMultiplier, ease: [0.16, 1, 0.3, 1] }}
-          className="pointer-events-none absolute bottom-10 left-1/2 z-10 h-[178px] w-[264px] -translate-x-1/2 rounded-xl border border-gold/45 bg-ivory p-4 text-left shadow-md"
+          className="pointer-events-none absolute bottom-10 left-1/2 z-10 w-[84%] aspect-[264/178] -translate-x-1/2 rounded-xl border border-gold/45 bg-ivory p-4 text-left shadow-md"
         >
           <p className="font-hand text-lg text-rose-deep">Inside your mailer</p>
           <p className="mt-1 line-clamp-2 font-serif text-base font-semibold text-ink">
@@ -212,7 +212,7 @@ export function VintageMailerReveal({
 
         {/* Main Kraft Mailer Sleeve */}
         <div
-          className="relative z-20 h-[240px] w-[300px] overflow-visible rounded-b-2xl rounded-t-lg border border-[#C7AE84] shadow-[0_18px_36px_rgba(44,38,39,0.14)] sm:w-[318px]"
+          className="relative z-20 w-full aspect-[318/240] overflow-visible rounded-b-2xl rounded-t-lg border border-[#C7AE84] shadow-[0_18px_36px_rgba(44,38,39,0.14)]"
           style={{
             backgroundColor: '#E8D4B4',
             backgroundImage:
@@ -413,7 +413,13 @@ export function VintageMailerReveal({
       <p
         data-testid="mailer-tear-status"
         className={`mt-4 text-xs font-semibold tracking-wide ${
-          stoppedEarly && phase === 'sealed' ? 'text-rose-deep' : 'text-ink-muted'
+          isDarkTheme
+            ? stoppedEarly && phase === 'sealed'
+              ? 'text-[#F5B2BE]'
+              : 'text-[#E8DFCE]/85'
+            : stoppedEarly && phase === 'sealed'
+              ? 'text-rose-deep'
+              : 'text-ink-muted'
         }`}
       >
         {phase === 'falling'

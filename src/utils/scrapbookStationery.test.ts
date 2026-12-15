@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_FINALE_BANNER_THEME,
+  FINALE_BANNER_THEMES,
   buildCutoutTitleTiles,
   buildStoryChapterScreens,
   computeRunawayPosition,
+  getFinaleBannerTheme,
   normalizeDigicamCoverConfig,
+  normalizeFinaleBannerTheme,
   normalizeGiftEndingConfig,
   normalizeOpeningQuoteConfig,
   parseHighlighterSegments,
@@ -111,4 +115,26 @@ test('buildCutoutTitleTiles returns deterministic tiles matching title character
   assert.equal(tiles.length, 9);
   assert.equal(tiles[0].char, 'O');
   assert.ok(tiles[0].bg.startsWith('#'));
+});
+
+test('FINALE_BANNER_THEMES exposes 5 seasonal themes and normalizeGiftEndingConfig preserves backgroundTheme', () => {
+  assert.deepEqual(
+    FINALE_BANNER_THEMES.map((t) => t.id),
+    [
+      'cherry_blossom',
+      'autumn_maple',
+      'velvet_rose',
+      'starry_midnight',
+      'candlelit_ivory',
+    ]
+  );
+
+  assert.equal(normalizeFinaleBannerTheme(undefined), DEFAULT_FINALE_BANNER_THEME);
+  assert.equal(normalizeFinaleBannerTheme('unknown'), DEFAULT_FINALE_BANNER_THEME);
+  assert.equal(normalizeFinaleBannerTheme('autumn_maple'), 'autumn_maple');
+  assert.equal(getFinaleBannerTheme('starry_midnight').isDark, true);
+  assert.equal(getFinaleBannerTheme('cherry_blossom').isDark, false);
+
+  const ending = normalizeGiftEndingConfig({ backgroundTheme: 'velvet_rose' });
+  assert.equal(ending.backgroundTheme, 'velvet_rose');
 });

@@ -13,6 +13,7 @@ interface StarGalaxyCanvasProps {
   visitedIds: Set<string>;
   activeNodeId: string | null;
   onSelectNode: (nodeId: string) => void;
+  onHeartTap?: () => void;
 }
 
 interface ProjectedHitNode {
@@ -39,6 +40,7 @@ export function StarGalaxyCanvas({
   visitedIds,
   activeNodeId,
   onSelectNode,
+  onHeartTap,
 }: StarGalaxyCanvasProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -56,6 +58,8 @@ export function StarGalaxyCanvas({
   activeNodeIdRef.current = activeNodeId;
   const onSelectNodeRef = useRef(onSelectNode);
   onSelectNodeRef.current = onSelectNode;
+  const onHeartTapRef = useRef(onHeartTap);
+  onHeartTapRef.current = onHeartTap;
 
   // Interactive 3D camera & gesture state
   const cameraRef = useRef({
@@ -177,27 +181,41 @@ export function StarGalaxyCanvas({
     resize();
     window.addEventListener('resize', resize);
 
-    // 1-finger touch drag & mouse drag orbit + tap hit-test
+    // 1-finger touch drag & mouse drag orbit + tap hit-test (plus direct tap in heart mode)
     let dragging = false;
+    let heartPressing = false;
     let dragMoved = 0;
+    let downX = 0;
+    let downY = 0;
     let lastX = 0;
     let lastY = 0;
 
     const onPointerDown = (e: PointerEvent) => {
-      if (modeRef.current !== 'galaxy') return;
-      dragging = true;
-      dragMoved = 0;
+      downX = e.clientX;
+      downY = e.clientY;
       lastX = e.clientX;
       lastY = e.clientY;
+      dragMoved = 0;
+
+      if (modeRef.current === 'heart') {
+        heartPressing = true;
+        return;
+      }
+      if (modeRef.current === 'galaxy') {
+        dragging = true;
+      }
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!dragging || modeRef.current !== 'galaxy') return;
       const dx = e.clientX - lastX;
       const dy = e.clientY - lastY;
       lastX = e.clientX;
       lastY = e.clientY;
-      dragMoved += Math.hypot(dx, dy);
+      if (heartPressing || dragging) {
+        dragMoved += Math.hypot(dx, dy);
+      }
+
+      if (!dragging || modeRef.current !== 'galaxy') return;
 
       const cam = cameraRef.current;
       cam.targetYaw += dx * 0.0068;
@@ -205,10 +223,21 @@ export function StarGalaxyCanvas({
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if (heartPressing) {
+        heartPressing = false;
+        if (
+          modeRef.current === 'heart' &&
+          Math.hypot(e.clientX - downX, e.clientY - downY) < 18
+        ) {
+          onHeartTapRef.current?.();
+        }
+        return;
+      }
+
       if (!dragging) return;
       dragging = false;
 
-      // Tap / Click hit-test on Photo Orbs & Milestone Planets
+      // Tap / Click hit-test on Photo Orbs
       if (dragMoved < 10 && modeRef.current === 'galaxy') {
         const rect = canvas.getBoundingClientRect();
         const cx = e.clientX - rect.left;
@@ -525,8 +554,7 @@ export function StarGalaxyCanvas({
         for (const { node, proj } of projectedNodes) {
           const visited = visitedRef.current.has(node.id);
           const isActive = activeNodeIdRef.current === node.id;
-          const baseRadius = node.kind === 'photo' ? 23 : 16;
-          const r = Math.max(12, Math.min(36, baseRadius * proj.scale * (isActive ? 1.2 : 1)));
+          const r = Math.max(12, Math.min(36, 23 * proj.scale * (isActive ? 1.2 : 1)));
 
           nextHits.push({
             id: node.id,
@@ -544,11 +572,7 @@ export function StarGalaxyCanvas({
           const aura = ctx.createRadialGradient(proj.sx, proj.sy, r * 0.4, proj.sx, proj.sy, auraR);
           aura.addColorStop(
             0,
-            visited
-              ? `${pal.haloHex}66`
-              : node.kind === 'photo'
-                ? `${pal.heartPrimary}55`
-                : `${pal.accentHex}66`
+            visited ? `${pal.haloHex}66` : `${pal.heartPrimary}55`
           );
           aura.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = aura;
@@ -556,65 +580,34 @@ export function StarGalaxyCanvas({
           ctx.arc(proj.sx, proj.sy, auraR, 0, Math.PI * 2);
           ctx.fill();
 
-          if (node.kind === 'photo') {
-            // Circular clipped Photo Orb
-            const img = node.imageUrl ? imageCacheRef.current.get(node.imageUrl) : undefined;
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(proj.sx, proj.sy, r, 0, Math.PI * 2);
-            ctx.clip();
+          // Circular clipped Photo Orb
+          const img = node.imageUrl ? imageCacheRef.current.get(node.imageUrl) : undefined;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(proj.sx, proj.sy, r, 0, Math.PI * 2);
+          ctx.clip();
 
-            if (img && img.complete && img.naturalWidth > 0) {
-              const aspect = img.naturalWidth / img.naturalHeight;
-              const drawW = aspect >= 1 ? r * 2 * aspect : r * 2;
-              const drawH = aspect >= 1 ? r * 2 : (r * 2) / aspect;
-              ctx.drawImage(img, proj.sx - drawW / 2, proj.sy - drawH / 2, drawW, drawH);
-            } else {
-              ctx.fillStyle = pal.heartPrimary;
-              ctx.fillRect(proj.sx - r, proj.sy - r, r * 2, r * 2);
-            }
-            ctx.restore();
-
-            // Stardust orb border
-            ctx.beginPath();
-            ctx.arc(proj.sx, proj.sy, r, 0, Math.PI * 2);
-            ctx.strokeStyle = isActive
-              ? '#FFF8EC'
-              : visited
-                ? pal.haloHex
-                : pal.heartHighlight;
-            ctx.lineWidth = isActive ? 3 : visited ? 2.4 : 1.6;
-            ctx.stroke();
+          if (img && img.complete && img.naturalWidth > 0) {
+            const aspect = img.naturalWidth / img.naturalHeight;
+            const drawW = aspect >= 1 ? r * 2 * aspect : r * 2;
+            const drawH = aspect >= 1 ? r * 2 : (r * 2) / aspect;
+            ctx.drawImage(img, proj.sx - drawW / 2, proj.sy - drawH / 2, drawW, drawH);
           } else {
-            // Glowing Milestone Story Planet with tilted orbital ring
-            const planetGrad = ctx.createRadialGradient(
-              proj.sx - r * 0.3,
-              proj.sy - r * 0.3,
-              r * 0.15,
-              proj.sx,
-              proj.sy,
-              r
-            );
-            planetGrad.addColorStop(0, pal.heartHighlight);
-            planetGrad.addColorStop(0.5, pal.accentHex);
-            planetGrad.addColorStop(1, pal.nebulaCore);
-
-            ctx.fillStyle = planetGrad;
-            ctx.beginPath();
-            ctx.arc(proj.sx, proj.sy, r, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Delicate tilted planet ring
-            ctx.save();
-            ctx.translate(proj.sx, proj.sy);
-            ctx.rotate(-0.32);
-            ctx.beginPath();
-            ctx.ellipse(0, 0, r * 1.55, r * 0.44, 0, 0, Math.PI * 2);
-            ctx.strokeStyle = visited ? pal.haloHex : 'rgba(255, 246, 232, 0.7)';
-            ctx.lineWidth = visited ? 1.8 : 1.2;
-            ctx.stroke();
-            ctx.restore();
+            ctx.fillStyle = pal.heartPrimary;
+            ctx.fillRect(proj.sx - r, proj.sy - r, r * 2, r * 2);
           }
+          ctx.restore();
+
+          // Stardust orb border
+          ctx.beginPath();
+          ctx.arc(proj.sx, proj.sy, r, 0, Math.PI * 2);
+          ctx.strokeStyle = isActive
+            ? '#FFF8EC'
+            : visited
+              ? pal.haloHex
+              : pal.heartHighlight;
+          ctx.lineWidth = isActive ? 3 : visited ? 2.4 : 1.6;
+          ctx.stroke();
 
           // Visited golden halo ring
           if (visited) {
@@ -627,7 +620,7 @@ export function StarGalaxyCanvas({
             ctx.setLineDash([]);
           }
 
-          // Floating date / label pill beneath Milestone Planets (or dated photos)
+          // Floating date pill beneath dated photo orbs
           if (node.dateLabel && galaxyAlpha > 0.5) {
             ctx.font = '600 11px "Plus Jakarta Sans", system-ui, sans-serif';
             const labelText = node.dateLabel.slice(0, 22);
@@ -693,11 +686,15 @@ export function StarGalaxyCanvas({
       data-universe-mode={mode}
       aria-label={
         mode === 'heart'
-          ? 'Rotating 3D star particle heart'
-          : 'Interactive 3D orbiting spiral memory galaxy. Drag to orbit and tap stars to view memories.'
+          ? 'Rotating 3D star particle heart. Tap anywhere to enter the memory galaxy.'
+          : 'Interactive 3D orbiting spiral memory galaxy. Drag to orbit and tap photo stars to view memories.'
       }
       style={{ touchAction: 'none' }}
-      className="fixed inset-0 h-full w-full cursor-grab active:cursor-grabbing"
+      className={
+        mode === 'heart'
+          ? 'fixed inset-0 z-[1] h-[100dvh] w-[100vw] cursor-pointer'
+          : 'fixed inset-0 z-[1] h-[100dvh] w-[100vw] cursor-grab active:cursor-grabbing'
+      }
     />
   );
 }

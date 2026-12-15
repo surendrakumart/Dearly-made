@@ -5,6 +5,10 @@ import {
   DEFAULT_FLOWER_CURTAIN_THEME,
   DEFAULT_OPENING_EFFECT,
   FLOWER_CURTAIN_THEMES,
+  INTRO_CURTAIN_BLOOM_MS,
+  INTRO_CURTAIN_HOLD_MS,
+  INTRO_CURTAIN_PART_MS,
+  INTRO_CURTAIN_TOTAL_MS,
   OPENING_EFFECT_OPTIONS,
   generateBotanicalParticles,
   generateButterflyCurtainSpecs,
@@ -149,4 +153,11 @@ test('generateSparkleParticles creates optical bokeh, sunlit motes, and four-poi
   assert.ok(kinds.has('mote'));
   assert.ok(kinds.has('glint'));
   assert.ok(sparkles.every((s) => s.vy < 0));
+});
+
+test('intro curtain timing constants enforce 3-phase bloom, hold, and center part sequence', () => {
+  assert.equal(INTRO_CURTAIN_BLOOM_MS, 1100);
+  assert.equal(INTRO_CURTAIN_HOLD_MS, 250);
+  assert.equal(INTRO_CURTAIN_PART_MS, 1100);
+  assert.equal(INTRO_CURTAIN_TOTAL_MS, 2450);
 });

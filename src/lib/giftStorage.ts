@@ -8,6 +8,7 @@ import {
   saveDraftToStorage,
   updateBouquetChapterInProject,
   updateDrawingChapterInProject,
+  updateLetterChapterInProject,
   updateMusicChapterInProject,
   updateOpenWhenChapterInProject,
   updatePolaroidsChapterInProject,
@@ -227,6 +228,26 @@ export function prepareGiftPayloadForCloud(project: GiftProject): GiftProject {
       };
     }
 
+    if (chapter.type === 'letter' && chapter.data.openWhen) {
+      const cleanedEnvelopes = chapter.data.openWhen.envelopes.map((env) =>
+        stripTempBase64Fields(
+          env as unknown as Record<string, unknown>,
+          'photoUrl'
+        )
+      ) as unknown as typeof chapter.data.openWhen.envelopes;
+
+      return {
+        ...chapter,
+        data: {
+          ...chapter.data,
+          openWhen: {
+            ...chapter.data.openWhen,
+            envelopes: cleanedEnvelopes,
+          },
+        },
+      };
+    }
+
     return chapter;
   });
 
@@ -387,6 +408,37 @@ export async function syncLocalMediaToCloudinary(
                 env.id === envelope.id ? { ...env, photoUrl: res.url } : env
               ),
             }));
+          }
+        } catch {
+          // Keep local envelope photo URL cleanly
+        }
+      }
+    }
+
+    if (chapter.type === 'letter' && chapter.data.openWhen) {
+      for (const envelope of chapter.data.openWhen.envelopes) {
+        if (!isBase64DataUrl(envelope.photoUrl)) continue;
+        try {
+          const res = await uploadDataUrlImage(
+            envelope.photoUrl,
+            `dearly-open-when-${envelope.id}.webp`
+          );
+          if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
+            const latestLetter = updated.chapters.find(
+              (ch) => ch.id === chapter.id && ch.type === 'letter'
+            );
+            const currentOw =
+              latestLetter?.type === 'letter' && latestLetter.data.openWhen
+                ? latestLetter.data.openWhen
+                : chapter.data.openWhen;
+            updated = updateLetterChapterInProject(updated, chapter.id, {
+              openWhen: {
+                ...currentOw,
+                envelopes: currentOw.envelopes.map((env) =>
+                  env.id === envelope.id ? { ...env, photoUrl: res.url } : env
+                ),
+              },
+            });
           }
         } catch {
           // Keep local envelope photo URL cleanly

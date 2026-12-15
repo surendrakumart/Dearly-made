@@ -17,6 +17,8 @@ interface KeepsakeBookPagesProps {
   activePageIndex: number;
   onChangePage: (nextIndex: number) => void;
   renderChapter: (chapter: GiftChapter, index: number) => ReactNode;
+  finaleCtaLabel?: string;
+  onFinishChapters?: () => void;
 }
 
 type TurnDirection = 'next' | 'prev' | null;
@@ -27,6 +29,8 @@ export function KeepsakeBookPages({
   activePageIndex,
   onChangePage,
   renderChapter,
+  finaleCtaLabel = 'Continue to Final Surprise →',
+  onFinishChapters,
 }: KeepsakeBookPagesProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const palette = BOOK_PALETTES[mood] ?? BOOK_PALETTES.sweet;
@@ -215,7 +219,7 @@ export function KeepsakeBookPages({
     >
       {/* Strict Fixed-Height Cloth-Bound Open Book Frame */}
       <div
-        className="relative mx-auto w-[92vw] max-w-[440px] rounded-[22px] p-2.5 shadow-[0_26px_54px_-18px_rgba(24,18,20,0.34)] sm:p-3"
+        className="relative mx-auto w-[min(94vw,520px)] rounded-[22px] p-2.5 shadow-[0_26px_54px_-18px_rgba(24,18,20,0.34)] sm:p-3"
         style={{
           backgroundColor: palette.cover,
           backgroundImage:
@@ -241,14 +245,14 @@ export function KeepsakeBookPages({
           }}
         />
 
-        {/* Fixed-Height Page Well (540px mobile / 600px sm+) — NEVER jumps height */}
+        {/* Fixed-Height Page Well (74dvh, capped at calc(100dvh - 130px)) — Zero Internal Scroll */}
         <div
           data-testid="keepsake-book-page-well"
           onPointerDown={handleBookPointerDown}
           onPointerMove={(e) => handlePointerMoveCommon(e.clientX, e.clientY)}
           onPointerUp={handlePointerUpCommon}
           onPointerCancel={clearDragState}
-          className="relative h-[540px] w-full overflow-hidden rounded-[14px] border border-[#E5D7BF] bg-[#FFFDF8] shadow-[inset_10px_0_20px_-10px_rgba(44,38,39,0.2)] sm:h-[600px]"
+          className="relative h-[74dvh] max-h-[calc(100dvh-130px)] w-full overflow-hidden rounded-[14px] border border-[#E5D7BF] bg-[#FFFDF8] shadow-[inset_10px_0_20px_-10px_rgba(44,38,39,0.2)]"
           style={{
             transformStyle: 'preserve-3d',
             touchAction: 'pan-y',
@@ -309,8 +313,8 @@ export function KeepsakeBookPages({
                   Page {underneathChapter.index + 1} of {chapters.length}
                 </span>
               </div>
-              <div className="flex-1 overflow-hidden px-4 py-4 sm:px-5 sm:py-5">
-                <div className="flex min-h-full flex-col justify-center">
+              <div className="min-h-0 flex-1 overflow-hidden px-3 py-2 sm:px-4 sm:py-3">
+                <div className="flex h-full flex-col justify-center">
                   {renderChapter(underneathChapter.chapter, underneathChapter.index)}
                 </div>
               </div>
@@ -354,12 +358,9 @@ export function KeepsakeBookPages({
                 </span>
               </div>
 
-              {/* Scrollable inner page viewport (centers short content, scrolls tall content) */}
-              <div
-                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 pb-10 sm:px-5 sm:py-5 sm:pb-12"
-                style={{ touchAction: 'pan-y' }}
-              >
-                <div className="flex min-h-full flex-col justify-center">
+              {/* Zero-scroll inner page viewport */}
+              <div className="min-h-0 flex-1 overflow-hidden px-3 py-2 sm:px-4 sm:py-3">
+                <div className="flex h-full flex-col justify-center">
                   {renderChapter(activeChapter, safeIndex)}
                 </div>
               </div>
@@ -418,8 +419,8 @@ export function KeepsakeBookPages({
                   Page {safeIndex} of {chapters.length}
                 </span>
               </div>
-              <div className="flex-1 overflow-hidden px-4 py-4 sm:px-5 sm:py-5">
-                <div className="flex min-h-full flex-col justify-center">
+              <div className="min-h-0 flex-1 overflow-hidden px-3 py-2 sm:px-4 sm:py-3">
+                <div className="flex h-full flex-col justify-center">
                   {renderChapter(prevChapter, safeIndex - 1)}
                 </div>
               </div>
@@ -510,6 +511,21 @@ export function KeepsakeBookPages({
               ? 'Final page · Swipe right or tap spine to turn back'
               : 'Keepsake Volume'}
         </p>
+
+        {!hasNext && onFinishChapters && (
+          <button
+            type="button"
+            data-testid="keepsake-book-finish-btn"
+            onClick={onFinishChapters}
+            className={`mt-1 inline-flex min-h-[44px] items-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] ${
+              dark
+                ? 'bg-[#E6C987] text-[#1A1A28] hover:bg-[#F1D89F]'
+                : 'bg-[#233329] text-[#FAF7F0] hover:bg-[#19261E]'
+            }`}
+          >
+            <span>{finaleCtaLabel}</span>
+          </button>
+        )}
       </div>
     </div>
   );

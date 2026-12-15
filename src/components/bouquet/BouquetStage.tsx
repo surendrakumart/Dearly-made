@@ -19,6 +19,7 @@ interface BouquetStageProps {
   selectedStemUid?: string | null;
   openedNoteUids?: Set<string>;
   onSelectStem?: (stem: BouquetStemItem) => void;
+  compact?: boolean;
 }
 
 /**
@@ -51,6 +52,7 @@ export function BouquetStage({
   selectedStemUid = null,
   openedNoteUids,
   onSelectStem,
+  compact = false,
 }: BouquetStageProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
 
@@ -89,7 +91,11 @@ export function BouquetStage({
       data-wrap-style={data.wrapStyle ?? 'warm_kraft'}
       data-wrap-key={wrapAssets.key}
       data-stem-count={data.items.length}
-      className="relative isolate mx-auto aspect-[3/4] w-full max-w-[340px] select-none overflow-visible sm:max-w-[380px]"
+      className={`relative isolate mx-auto aspect-[3/4] select-none overflow-visible ${
+        compact
+          ? 'h-[37dvh] max-h-[300px] w-auto max-w-[260px] sm:max-w-[285px]'
+          : 'w-full max-w-[340px] sm:max-w-[380px]'
+      }`}
     >
       {/* Layer 0: Soft ambient pastel halo behind the wrapped bouquet */}
       <div

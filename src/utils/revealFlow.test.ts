@@ -6,6 +6,7 @@ import {
   REVEAL_TRANSITION_OPTIONS,
   computeBookPageTurnCommit,
   computeMailerTearResult,
+  expandChaptersForPagedDisplay,
   generateJaggedTearPath,
   generateJaggedTearPoints,
   getChapterEntranceMotion,
@@ -14,6 +15,7 @@ import {
   nextThreeTapState,
   normalizeRevealFlow,
   reorderListItems,
+  splitLetterTextIntoPages,
 } from './revealFlow';
 import {
   createBouquetChapter,
@@ -26,10 +28,10 @@ import {
   updateRevealFlowInProject,
 } from './giftProject';
 
-test('exposes 5 interactive pacing modes, 3 entrance transitions, legacy migration, and keepsake_stack default', () => {
+test('exposes 4 interactive pacing modes, 3 entrance transitions, legacy migration, and keepsake_stack default', () => {
   assert.deepEqual(
     REVEAL_PACING_OPTIONS.map((p) => p.id),
-    ['keepsake_stack', 'gift_box_hub', 'scroll_story', 'story_chapters', 'memory_universe']
+    ['keepsake_stack', 'gift_box_hub', 'scroll_story', 'story_chapters']
   );
   assert.deepEqual(
     REVEAL_TRANSITION_OPTIONS.map((t) => t.id),
@@ -50,6 +52,10 @@ test('exposes 5 interactive pacing modes, 3 entrance transitions, legacy migrati
   assert.deepEqual(
     normalizeRevealFlow({ pacing: 'auto_cascade', transition: 'petal_drift' }),
     { pacing: 'keepsake_stack', transition: 'petal_drift' }
+  );
+  assert.deepEqual(
+    normalizeRevealFlow({ pacing: 'memory_universe' as never, transition: 'fade_rise' }),
+    { pacing: 'keepsake_stack', transition: 'fade_rise' }
   );
   assert.deepEqual(
     normalizeRevealFlow({ pacing: 'invalid' as never, transition: 'paper_unfold' }),
@@ -159,4 +165,41 @@ test('provides handwritten parcel tags and reduced-motion-safe entrance specs', 
   assert.equal(reduced.transition.duration, 0);
   assert.equal(reduced.transition.delay, 0);
   assert.equal(reduced.initial.opacity, 1);
+});
+
+test('splitLetterTextIntoPages and expandChaptersForPagedDisplay split long letters cleanly without clipping', () => {
+  assert.deepEqual(splitLetterTextIntoPages('Short note.', 420), ['Short note.']);
+
+  const paragraphA = 'First cherished memory together. '.repeat(8).trim();
+  const paragraphB = 'Second sunlit afternoon walk. '.repeat(8).trim();
+  const paragraphC = 'Final warm closing wish. '.repeat(8).trim();
+  const longMessage = `${paragraphA}\n\n${paragraphB}\n\n${paragraphC}`;
+
+  const pages = splitLetterTextIntoPages(longMessage, 300);
+  assert.ok(pages.length >= 2);
+  assert.ok(pages.every((page) => page.length <= 300));
+  assert.ok(pages.join(' ').includes('First cherished memory together.'));
+  assert.ok(pages.join(' ').includes('Final warm closing wish.'));
+
+  const letter = createLetterChapter();
+  letter.data.message = longMessage;
+  letter.data.recipientName = 'Clara';
+  letter.data.signature = 'With love, Sam';
+  const bouquet = createBouquetChapter();
+
+  const expanded = expandChaptersForPagedDisplay([letter, bouquet], 300);
+  assert.equal(expanded.length, pages.length + 1);
+  assert.equal(expanded[0].id, `${letter.id}__page_1`);
+  const firstPage = expanded[0];
+  const lastPage = expanded[pages.length - 1];
+  assert.equal(firstPage.type, 'letter');
+  assert.equal(lastPage.type, 'letter');
+  if (firstPage.type === 'letter' && lastPage.type === 'letter') {
+    assert.equal(firstPage.data.message, pages[0]);
+    assert.equal(firstPage.data.recipientName, 'Clara');
+    assert.equal(firstPage.data.signature, 'Continued on next page →');
+    assert.equal(lastPage.data.recipientName, `Continued (${pages.length}/${pages.length})`);
+    assert.equal(lastPage.data.signature, 'With love, Sam');
+  }
+  assert.equal(expanded[expanded.length - 1].id, bouquet.id);
 });

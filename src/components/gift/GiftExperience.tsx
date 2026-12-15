@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { RotateCcw, Volume2, VolumeX, ArrowLeft } from 'lucide-react';
 import {
   DEFAULT_YES_NO_GATE,
   getMoodConfig,
   normalizeGiftProject,
+  partitionChaptersWithUniverse,
   resolveDisplayTeaser,
   resolveInitialOpeningStage,
+  resolveLetterMode,
   resolvePasscodeLength,
+  resolveProjectAmbientTrack,
   resolveStageAfterPopup,
   type GiftChapter,
   type GiftProject,
 } from '../../utils/giftProject';
+import { normalizeOpenWhenData } from '../../utils/openWhen';
 import {
   getGiftBackgroundPreset,
   type GiftBackgroundPreset,
@@ -22,6 +26,7 @@ import {
   normalizeOpeningEffect,
 } from '../../utils/openingEffects';
 import {
+  expandChaptersForPagedDisplay,
   getChapterEntranceMotion,
   getChapterFlowMeta,
   normalizeRevealFlow,
@@ -31,7 +36,6 @@ import {
   getAmbientBgmOption,
   type AmbientChimeController,
 } from '../../utils/ambientChime';
-import { resolveAmbientTrack } from '../../utils/chaptersMedia';
 import { audioCoordinator } from '../../utils/audioCoordinator';
 import { BrandMark } from '../BrandMark';
 import { LetterPaperPreview } from '../letter/LetterPaperPreview';
@@ -174,12 +178,11 @@ export function GiftExperience({
   // Wrapped Keepsake Table (gift_box_hub) state
   const [hubActiveIndex, setHubActiveIndex] = useState<number | null>(null);
   const [hubOpenedIndices, setHubOpenedIndices] = useState<number[]>([]);
+  // Explicit keepsake progression: keepsake chapters -> (optional) Memory Universe -> Finale
+  const [revealedSubstage, setRevealedSubstage] = useState<'chapters' | 'universe' | 'finale'>('chapters');
 
-  // Invisible background soundscape (persists across book page turns, stack swipes & hub parcels)
-  const musicChapter = project.chapters.find(
-    (ch) => ch.type === 'spotify_songs'
-  )?.data;
-  const ambientTrack = resolveAmbientTrack(musicChapter);
+  // Invisible instrumental background music (persists across book page turns, stack swipes & hub parcels)
+  const ambientTrack = resolveProjectAmbientTrack(project);
   const ambientEnabled = ambientTrack !== 'none';
   const ambientOption = getAmbientBgmOption(ambientTrack);
 
@@ -224,10 +227,12 @@ export function GiftExperience({
   }, [ambientEnabled]);
 
   useEffect(() => {
+    audioCoordinator.setAudioMuted(false);
     return () => {
       rootChimeRef.current?.stop();
       audioCoordinator.pauseAllSpotify();
       audioCoordinator.pauseAllYouTube();
+      audioCoordinator.setAudioMuted(false);
     };
   }, []);
 
@@ -236,6 +241,7 @@ export function GiftExperience({
     if (!rootChimeRef.current) {
       rootChimeRef.current = createAmbientChimeController();
     }
+    audioCoordinator.setAudioMuted(false);
     audioCoordinator.notifyBgmStarted();
     rootChimeRef.current.start(project.mood, ambientTrack);
     setIsChimePlaying(true);
@@ -252,6 +258,7 @@ export function GiftExperience({
     if (!ambientEnabled) return;
     if (isChimePlaying) {
       rootChimeRef.current?.fadeOutAndStop();
+      audioCoordinator.setAudioMuted(true);
       setIsChimePlaying(false);
     } else {
       startAmbientBgm();
@@ -284,6 +291,7 @@ export function GiftExperience({
     setActivePageIndex(0);
     setHubActiveIndex(null);
     setHubOpenedIndices([]);
+    setRevealedSubstage('chapters');
     setReplaySeed((s) => s + 1);
   }, [
     activeOpeningEffect,
@@ -302,6 +310,7 @@ export function GiftExperience({
     setHubActiveIndex(null);
     setHubOpenedIndices([]);
     setMidGiftUnlocked(false);
+    setRevealedSubstage('chapters');
   }, [revealFlow.pacing, replaySeed]);
 
   // Sync browser tab title to teaserTitle when viewing standalone /gift/:id
@@ -323,6 +332,7 @@ export function GiftExperience({
     setActivePageIndex(0);
     setHubActiveIndex(null);
     setHubOpenedIndices([]);
+    setRevealedSubstage('chapters');
     const nextInitial = resolveInitialOpeningStage({
       hasPopup: hasYesNoGate,
       hasPasscode: hasPreOpenPasscode,
@@ -374,45 +384,90 @@ export function GiftExperience({
     }
   };
 
-  const isMemoryUniverse =
-    project.openingVariant !== 'keepsake_book' &&
-    revealFlow.pacing === 'memory_universe';
+  const { regularChapters, finaleChapters, universeChapter } =
+    partitionChaptersWithUniverse(project.chapters);
+  const pagedChapters = expandChaptersForPagedDisplay(regularChapters, 420);
+
   const isKeepsakeBook = project.openingVariant === 'keepsake_book';
   const isStoryChapters =
-    !isKeepsakeBook &&
-    !isMemoryUniverse &&
-    revealFlow.pacing === 'story_chapters';
+    !isKeepsakeBook && revealFlow.pacing === 'story_chapters';
   const isKeepsakeStack =
     !isKeepsakeBook &&
-    !isMemoryUniverse &&
     revealFlow.pacing === 'keepsake_stack' &&
-    project.chapters.length > 1;
+    pagedChapters.length >= 1;
   const isGiftBoxHub =
     !isKeepsakeBook &&
-    !isMemoryUniverse &&
     revealFlow.pacing === 'gift_box_hub' &&
-    project.chapters.length >= 1;
+    regularChapters.length >= 1;
 
   const showMidGiftPadlock = isMidGiftLock && !midGiftUnlocked;
-  const storyScreens = isStoryChapters ? buildStoryChapterScreens(project) : [];
+  const hasFinaleContent =
+    endingConfig.enabled || finaleChapters.length > 0 || mode === 'standalone';
+  const effectiveSubstage: 'chapters' | 'universe' | 'finale' =
+    revealedSubstage === 'chapters' && regularChapters.length === 0
+      ? universeChapter
+        ? 'universe'
+        : hasFinaleContent
+          ? 'finale'
+          : 'chapters'
+      : revealedSubstage;
 
-  const renderChapterBody = (chapter: GiftChapter, idx: number) => {
+  const afterChaptersTarget: 'universe' | 'finale' = universeChapter
+    ? 'universe'
+    : 'finale';
+  const afterChaptersLabel = universeChapter
+    ? 'Enter Memory Universe →'
+    : 'Continue to Final Surprise →';
+  const canAdvanceAfterChapters = Boolean(universeChapter || hasFinaleContent);
+
+  const storyScreens = isStoryChapters
+    ? buildStoryChapterScreens({
+        chapters: regularChapters,
+        digicamCover: project.digicamCover,
+        openingQuote: project.openingQuote,
+        ending: { ...endingConfig, enabled: false },
+      })
+    : [];
+
+  const renderChapterBody = (
+    chapter: GiftChapter,
+    idx: number,
+    compact = false
+  ) => {
     switch (chapter.type) {
       case 'letter':
+        if (resolveLetterMode(chapter.data) === 'open_when') {
+          return (
+            <RecipientOpenWhenChapter
+              data={normalizeOpenWhenData(chapter.data.openWhen)}
+              isDark={darkSurface}
+              compact={compact}
+            />
+          );
+        }
         return (
           <LetterPaperPreview
             data={chapter.data}
             chapterIndex={idx}
             showControls
+            viewportFit={compact}
           />
         );
       case 'bouquet':
         return (
-          <RecipientBouquetChapter data={chapter.data} chapterIndex={idx} />
+          <RecipientBouquetChapter
+            data={chapter.data}
+            chapterIndex={idx}
+            compact={compact}
+          />
         );
       case 'polaroids':
         return (
-          <RecipientPolaroidsChapter data={chapter.data} chapterIndex={idx} />
+          <RecipientPolaroidsChapter
+            data={chapter.data}
+            chapterIndex={idx}
+            compact={compact}
+          />
         );
       case 'spotify_songs':
         return (
@@ -421,30 +476,48 @@ export function GiftExperience({
               data={chapter.data}
               mood={project.mood}
               chapterIndex={idx}
+              compact={compact}
             />
           </div>
         );
       case 'drawing':
         return (
-          <RecipientDrawingChapter data={chapter.data} chapterIndex={idx} />
+          <RecipientDrawingChapter
+            data={chapter.data}
+            chapterIndex={idx}
+            compact={compact}
+          />
         );
       case 'balloons':
         return (
-          <RecipientBalloonsChapter data={chapter.data} chapterIndex={idx} />
+          <RecipientBalloonsChapter
+            data={chapter.data}
+            chapterIndex={idx}
+            compact={compact}
+          />
         );
       case 'love_notes':
         return (
-          <RecipientLoveNotesChapter data={chapter.data} chapterIndex={idx} />
+          <RecipientLoveNotesChapter
+            data={chapter.data}
+            chapterIndex={idx}
+            compact={compact}
+          />
         );
       case 'scratch_card':
         return (
-          <RecipientScratchCardChapter data={chapter.data} chapterIndex={idx} />
+          <RecipientScratchCardChapter
+            data={chapter.data}
+            chapterIndex={idx}
+            compact={compact}
+          />
         );
       case 'open_when':
         return (
           <RecipientOpenWhenChapter
             data={chapter.data}
             isDark={darkSurface}
+            compact={compact}
           />
         );
       case 'finale':
@@ -462,56 +535,63 @@ export function GiftExperience({
 
   const isStandaloneDemo = mode === 'standalone' && isDemoGiftId(project.id);
 
-  // Full-bleed 3D Star Galaxy ("Memory Universe") takes over once any pre-open popup/lock clears
-  if (isMemoryUniverse && (stage === 'opening' || stage === 'revealed')) {
+  // When Memory Universe (3D Galaxy on Images) is unlocked as the final non-finale chapter
+  if (
+    stage === 'revealed' &&
+    !showMidGiftPadlock &&
+    effectiveSubstage === 'universe' &&
+    universeChapter
+  ) {
     return (
       <MemoryUniverseExperience
         key={`memory-universe-${replaySeed}`}
         project={project}
         mode={mode}
+        startAtHeart
         ambientEnabled={ambientEnabled}
         isAmbientPlaying={isChimePlaying}
         onStartAmbient={startAmbientBgm}
         onToggleAmbient={handleToggleChime}
         onReplayAll={handleReplay}
+        onBackToChapters={
+          regularChapters.length > 0
+            ? () => setRevealedSubstage('chapters')
+            : undefined
+        }
+        onContinueToFinale={
+          hasFinaleContent ? () => setRevealedSubstage('finale') : undefined
+        }
       />
     );
   }
 
   return (
-    <div
-      style={bgPreset.canvasStyle}
-      className={`${bgPreset.primaryTextClass} relative flex flex-col items-center justify-between overflow-hidden ${
-        mode === 'standalone'
-          ? 'min-h-screen px-4 pt-16 pb-12 sm:px-6 sm:pt-16 sm:pb-16'
-          : `min-h-[600px] rounded-3xl border px-4 pt-8 pb-8 sm:px-8 sm:pt-10 sm:pb-10 ${
-              darkSurface ? 'border-[#E8C988]/25' : 'border-hairline'
-            }`
-      }`}
-      data-testid="gift-experience"
-      data-stage={stage}
-      data-variant={project.openingVariant}
-      data-mood={project.mood}
-      data-theme={darkSurface ? 'dark' : 'light'}
-      data-background-preset={bgPreset.id}
-      data-curtain-theme={activeCurtainTheme}
-      data-pacing={revealFlow.pacing}
-      data-transition={revealFlow.transition}
-      data-opening-effect={activeOpeningEffect}
-    >
-      {/* Curated Full-Screen Background Texture Overlay (starlight / gingham / fine paper grain) */}
-      <GiftBackgroundTextureOverlay preset={bgPreset} />
+    <>
+      {/* Dedicated fixed full-viewport gift background layer — fills 100% edge-to-edge on every stage */}
+      <div
+        aria-hidden="true"
+        data-testid="gift-fixed-backdrop"
+        style={{
+          ...bgPreset.canvasStyle,
+          position: 'fixed',
+          inset: 0,
+          width: '100vw',
+          height: '100dvh',
+          zIndex: 0,
+          pointerEvents: 'none',
+        }}
+      >
+        <GiftBackgroundTextureOverlay preset={bgPreset} />
+        <MoodBackdrop mood={project.mood} showAmbientParticles={false} />
+      </div>
 
-      {/* Soft mood-reactive ambient glow */}
-      <MoodBackdrop mood={project.mood} showAmbientParticles={false} />
-
-      {/* Center-Bloom -> Curtain-Part Intro right after popup/lock clears */}
+      {/* Center-Bloom -> Curtain-Part Intro right after popup/lock clears (Portal on document.body) */}
       <IntroCurtainOverlay
         key={`intro-curtain-${activeOpeningEffect}-${activeCurtainTheme}-${curtainRunId}`}
         effect={activeOpeningEffect}
         curtainTheme={activeCurtainTheme}
         active={curtainActive}
-        scope={mode === 'standalone' ? 'viewport' : 'container'}
+        scope="viewport"
         onComplete={() => setCurtainActive(false)}
       />
 
@@ -523,7 +603,33 @@ export function GiftExperience({
         active={stage === 'revealed'}
         darkMood={darkSurface}
         density="full"
+        scope="viewport"
       />
+
+      <div
+        style={{
+          position: 'relative',
+          zIndex: 10,
+          minHeight: '100dvh',
+          width: '100%',
+          background: 'transparent',
+        }}
+        className={`${bgPreset.primaryTextClass} flex flex-col items-center justify-between ${
+          mode === 'standalone'
+            ? 'px-4 pt-16 pb-12 sm:px-6 sm:pt-16 sm:pb-16'
+            : 'px-4 pt-8 pb-12 sm:px-6 sm:pt-10 sm:pb-16'
+        }`}
+        data-testid="gift-experience"
+        data-stage={stage}
+        data-variant={project.openingVariant}
+        data-mood={project.mood}
+        data-theme={darkSurface ? 'dark' : 'light'}
+        data-background-preset={bgPreset.id}
+        data-curtain-theme={activeCurtainTheme}
+        data-pacing={revealFlow.pacing}
+        data-transition={revealFlow.transition}
+        data-opening-effect={activeOpeningEffect}
+      >
 
       {/* Style 2: Top-Right Corner Wax-Seal Pill (ONLY on shared /gift/:slug, NEVER on /preview) */}
       {mode === 'standalone' && <TopRightCreatePill />}
@@ -552,14 +658,20 @@ export function GiftExperience({
       {/* Top header shown when chapters are revealed */}
       <div className="relative z-10 w-full max-w-2xl">
         {stage === 'revealed' && (
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div
+            className={`flex flex-wrap items-center justify-between gap-3 ${
+              effectiveSubstage === 'chapters' && (isKeepsakeBook || isKeepsakeStack)
+                ? 'mb-3'
+                : 'mb-6'
+            }`}
+          >
             <div>
               <p className={`font-hand text-xl ${bgPreset.accentTextClass}`}>
                 {project.occasion} &middot; {moodConfig.label}
               </p>
               {!digicamCover.showCutoutTitle && (
                 <h1
-                  className={`font-serif text-3xl font-semibold sm:text-4xl ${bgPreset.primaryTextClass}`}
+                  className={`font-serif text-2xl font-semibold sm:text-4xl ${bgPreset.primaryTextClass}`}
                 >
                   {displayTeaser}
                 </h1>
@@ -637,6 +749,7 @@ export function GiftExperience({
               recipientPreview={firstLetter?.recipientName}
               firstChapterLabel={firstChapterLabel}
               mood={project.mood}
+              isDarkTheme={darkSurface}
               speedMultiplier={moodConfig.speedMultiplier}
               onComplete={handleGiftRevealed}
             />
@@ -671,9 +784,9 @@ export function GiftExperience({
               style={isKeepsakeBook ? { perspective: 1100 } : undefined}
               data-testid="revealed-chapters"
             >
-              {/* Optional Opening Retro Digicam Cover & Pastel Highlighter Quote Card (shown above chapters & above Mid-Gift Padlock) */}
-              {!isStoryChapters && (
-                <div className="mb-8 space-y-6">
+              {/* Optional Opening Retro Digicam Cover & Pastel Highlighter Quote Card */}
+              {effectiveSubstage === 'chapters' && !isStoryChapters && (digicamCover.enabled || digicamCover.showCutoutTitle || (openingQuote.enabled && openingQuote.text.trim())) && (
+                <div className="mb-6 space-y-5">
                   {digicamCover.enabled ? (
                     <RetroDigicamCoverCard
                       config={digicamCover}
@@ -712,9 +825,53 @@ export function GiftExperience({
                     onUnlocked={() => setMidGiftUnlocked(true)}
                   />
                 </div>
+              ) : effectiveSubstage === 'finale' ? (
+                /* === FINALE STAGE (ONLY SHOWN AFTER ALL KEEPSAKES COMPLETE) === */
+                <div data-testid="gift-finale-substage" className="space-y-8">
+                  {(regularChapters.length > 0 || Boolean(universeChapter)) && (
+                    <div className="flex justify-start">
+                      <button
+                        type="button"
+                        data-testid="finale-back-to-keepsakes-btn"
+                        onClick={() =>
+                          setRevealedSubstage(universeChapter ? 'universe' : 'chapters')
+                        }
+                        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-semibold shadow-xs transition-colors ${bgPreset.controlSurfaceClass}`}
+                      >
+                        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          {universeChapter ? 'Back to Memory Universe' : 'Back to Keepsakes'}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+
+                  {finaleChapters.map((chapter, idx) => (
+                    <div key={chapter.id} data-testid="revealed-chapter-finale">
+                      {renderChapterBody(chapter, idx, false)}
+                    </div>
+                  ))}
+
+                  {endingConfig.enabled && (
+                    <InteractiveKeepsakeEnding
+                      config={endingConfig}
+                      createdAt={project.createdAt}
+                      fallbackAvatarUrl={fallbackCoverPhoto}
+                      fallbackSenderName={firstLetter?.signature}
+                      fallbackRecipientName={firstLetter?.recipientName}
+                      surfaceMode={darkSurface ? 'dark' : 'light'}
+                      onReplay={handleReplay}
+                    />
+                  )}
+
+                  {/* Style 4: Closing Deckled-Edge Keepsake Card (ONLY on /gift/:slug, strictly on Finale) */}
+                  {mode === 'standalone' && (
+                    <ClosingKeepsakeCtaCard isDarkSurface={darkSurface} />
+                  )}
+                </div>
               ) : (
                 <>
-                  {project.chapters.length === 0 ? (
+                  {regularChapters.length === 0 ? (
                     <div className="card-paper rounded-3xl border border-hairline p-8 text-center">
                       <p className="font-serif text-2xl text-ink">
                         This envelope is empty for now
@@ -728,6 +885,12 @@ export function GiftExperience({
                     <StoryChaptersPager
                       screens={storyScreens}
                       isDark={darkSurface}
+                      finalStepLabel={afterChaptersLabel}
+                      onFinishStory={
+                        canAdvanceAfterChapters
+                          ? () => setRevealedSubstage(afterChaptersTarget)
+                          : undefined
+                      }
                       renderScreen={(screen) => {
                         if (screen.kind === 'cover') {
                           return (
@@ -758,42 +921,10 @@ export function GiftExperience({
                             </div>
                           );
                         }
-                        if (screen.kind === 'ending') {
-                          return (
-                            <div className="space-y-8">
-                              {screen.chapters.map((chapter) => {
-                                const origIdx = project.chapters.findIndex(
-                                  (c) => c.id === chapter.id
-                                );
-                                return (
-                                  <div key={chapter.id}>
-                                    {renderChapterBody(
-                                      chapter,
-                                      origIdx >= 0 ? origIdx : 0
-                                    )}
-                                  </div>
-                                );
-                              })}
-                              {endingConfig.enabled && (
-                                <InteractiveKeepsakeEnding
-                                  config={endingConfig}
-                                  createdAt={project.createdAt}
-                                  fallbackAvatarUrl={fallbackCoverPhoto}
-                                  fallbackSenderName={firstLetter?.signature}
-                                  fallbackRecipientName={
-                                    firstLetter?.recipientName
-                                  }
-                                  surfaceMode={darkSurface ? 'dark' : 'light'}
-                                  onReplay={handleReplay}
-                                />
-                              )}
-                            </div>
-                          );
-                        }
                         return (
                           <div className="space-y-8">
                             {screen.chapters.map((chapter) => {
-                              const origIdx = project.chapters.findIndex(
+                              const origIdx = regularChapters.findIndex(
                                 (c) => c.id === chapter.id
                               );
                               return (
@@ -803,7 +934,8 @@ export function GiftExperience({
                                 >
                                   {renderChapterBody(
                                     chapter,
-                                    origIdx >= 0 ? origIdx : 0
+                                    origIdx >= 0 ? origIdx : 0,
+                                    false
                                   )}
                                 </div>
                               );
@@ -813,27 +945,39 @@ export function GiftExperience({
                       }}
                     />
                   ) : isKeepsakeBook ? (
-                    /* === TRUE 3D DRAG-TO-TURN KEEPSAKE BOOK === */
+                    /* === TRUE 3D DRAG-TO-TURN KEEPSAKE BOOK (Zero-scroll 74dvh) === */
                     <KeepsakeBookPages
-                      chapters={project.chapters}
+                      chapters={pagedChapters}
                       mood={project.mood}
                       activePageIndex={activePageIndex}
                       onChangePage={setActivePageIndex}
-                      renderChapter={renderChapterBody}
+                      finaleCtaLabel={afterChaptersLabel}
+                      onFinishChapters={
+                        canAdvanceAfterChapters
+                          ? () => setRevealedSubstage(afterChaptersTarget)
+                          : undefined
+                      }
+                      renderChapter={(ch, idx) => renderChapterBody(ch, idx, true)}
                     />
                   ) : isKeepsakeStack ? (
-                    /* === LAYERED KEEPSAKE STACK === */
+                    /* === LAYERED KEEPSAKE STACK (Zero-scroll 74dvh) === */
                     <KeepsakeCardStack
-                      chapters={project.chapters}
+                      chapters={pagedChapters}
                       mood={project.mood}
                       activeIndex={activePageIndex}
                       onChangeIndex={setActivePageIndex}
-                      renderChapter={renderChapterBody}
+                      finaleCtaLabel={afterChaptersLabel}
+                      onFinishChapters={
+                        canAdvanceAfterChapters
+                          ? () => setRevealedSubstage(afterChaptersTarget)
+                          : undefined
+                      }
+                      renderChapter={(ch, idx) => renderChapterBody(ch, idx, true)}
                     />
                   ) : isGiftBoxHub ? (
                     /* === INTERACTIVE "MADE JUST FOR YOU" GIFT-BOX HUB === */
                     <MadeJustForYouHub
-                      chapters={project.chapters}
+                      chapters={regularChapters}
                       bgPreset={bgPreset}
                       revealFlow={revealFlow}
                       speedMultiplier={moodConfig.speedMultiplier}
@@ -847,12 +991,18 @@ export function GiftExperience({
                         );
                       }}
                       onBackToHub={() => setHubActiveIndex(null)}
-                      renderChapter={renderChapterBody}
+                      continueLabel={afterChaptersLabel}
+                      onContinueToFinale={
+                        canAdvanceAfterChapters
+                          ? () => setRevealedSubstage(afterChaptersTarget)
+                          : undefined
+                      }
+                      renderChapter={(ch, idx) => renderChapterBody(ch, idx, false)}
                     />
                   ) : (
                     /* === CRAFT TABLE SCROLL === */
                     <div data-testid="scroll-story-view" className="space-y-10">
-                      {project.chapters.map((chapter, idx) => {
+                      {regularChapters.map((chapter, idx) => {
                         const motionSpec = getChapterEntranceMotion(
                           revealFlow.transition,
                           {
@@ -882,33 +1032,30 @@ export function GiftExperience({
                             transition={motionSpec.transition}
                             className="scroll-mt-24"
                           >
-                            {renderChapterBody(chapter, idx)}
+                            {renderChapterBody(chapter, idx, false)}
                           </motion.div>
                         );
                       })}
-                    </div>
-                  )}
 
-                  {/* Interactive Keepsake Ending ("One Last Question" + Keepsake Stamp + Reflection Note) strictly above Style 4 Closing CTA */}
-                  {!isStoryChapters && endingConfig.enabled && (
-                    <div className="mt-10">
-                      <InteractiveKeepsakeEnding
-                        config={endingConfig}
-                        createdAt={project.createdAt}
-                        fallbackAvatarUrl={fallbackCoverPhoto}
-                        fallbackSenderName={firstLetter?.signature}
-                        fallbackRecipientName={firstLetter?.recipientName}
-                        surfaceMode={darkSurface ? 'dark' : 'light'}
-                        onReplay={handleReplay}
-                      />
+                      {canAdvanceAfterChapters && (
+                        <div className="pt-4 text-center">
+                          <button
+                            type="button"
+                            data-testid="scroll-continue-finale-btn"
+                            onClick={() => setRevealedSubstage(afterChaptersTarget)}
+                            className={`inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full px-7 py-2.5 text-sm font-semibold shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] ${
+                              darkSurface
+                                ? 'bg-[#E6C987] text-[#1A1A28] hover:bg-[#F1D89F]'
+                                : 'bg-[#233329] text-[#FAF7F0] hover:bg-[#19261E]'
+                            }`}
+                          >
+                            <span>{afterChaptersLabel}</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </>
-              )}
-
-              {/* Style 4: Closing Deckled-Edge Keepsake Card (ONLY on shared /gift/:slug, strictly at very bottom after all chapters) */}
-              {mode === 'standalone' && (
-                <ClosingKeepsakeCtaCard isDarkSurface={darkSurface} />
               )}
             </div>
           )}
@@ -966,6 +1113,7 @@ export function GiftExperience({
           )}
         </button>
       )}
-    </div>
+      </div>
+    </>
   );
 }

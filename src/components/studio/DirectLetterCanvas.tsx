@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Highlighter, RotateCcw, Sparkles } from 'lucide-react';
+import { Highlighter, MailOpen, RotateCcw, Sparkles } from 'lucide-react';
 import {
   INK_COLORS,
+  resolveLetterMode,
   type LetterChapterData,
   type LetterFontId,
   type OpeningQuoteConfig,
   type PaperStyleId,
   type TextSizeId,
 } from '../../utils/giftProject';
+import { normalizeOpenWhenData } from '../../utils/openWhen';
 import { WaxSealOrnament } from '../BrandMark';
+import { OpenWhenStudioCanvas } from '../openWhen/OpenWhenStudioCanvas';
 import { PastelHighlighterQuoteCard } from '../stationery/PastelHighlighterQuoteCard';
 
 interface DirectLetterCanvasProps {
@@ -89,8 +92,11 @@ export function DirectLetterCanvas({
   const [isPlayingTypewriter, setIsPlayingTypewriter] = useState(false);
   const [visibleChars, setVisibleChars] = useState(data.message.length);
 
-  const isRuledTypewriter = Boolean(data.ruledPaperTypewriter);
-  const isTypewriterEnabled = isRuledTypewriter || Boolean(data.typewriter);
+  const letterMode = resolveLetterMode(data);
+  const isOpenWhenMode = letterMode === 'open_when';
+  const isRuledTypewriter = letterMode === 'typewriter';
+  const isTypewriterEnabled =
+    !isOpenWhenMode && (isRuledTypewriter || Boolean(data.typewriter));
   const inkHex = isRuledTypewriter
     ? '#2C2627'
     : INK_COLORS.find((color) => color.id === data.inkColor)?.hex ?? '#2C2627';
@@ -274,46 +280,73 @@ export function DirectLetterCanvas({
         </div>
       )}
 
-      {/* Centered Styled Letter Paper Card (Direct Click-to-Type Editing) */}
-      <div className="relative z-10 w-full max-w-2xl">
-        {/* Letter Reveal Style Toggle: Classic Static vs. Live Typewriter on Ruled Paper */}
+      {/* Centered Styled Letter Paper Card or Embedded Open When Envelope Library */}
+      <div className={`relative z-10 w-full ${isOpenWhenMode ? 'max-w-5xl' : 'max-w-2xl'}`}>
+        {/* Letter Mode Switcher: Classic Letter | Typewriter on Ruled Paper | Open When... Envelopes */}
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 px-1">
           <div
             role="radiogroup"
-            aria-label="Letter reveal style"
-            className="inline-flex rounded-xl border border-[#D8C39E]/75 bg-[#FAF7F0] p-1 shadow-xs"
+            aria-label="Letter mode"
+            className="inline-flex flex-wrap gap-1 rounded-xl border border-[#D8C39E]/75 bg-[#FAF7F0] p-1 shadow-xs"
           >
             <button
               type="button"
               role="radio"
-              aria-checked={!isRuledTypewriter}
+              aria-checked={letterMode === 'classic'}
               data-testid="letter-mode-static"
-              onClick={() => onChange({ ruledPaperTypewriter: false })}
+              onClick={() =>
+                onChange({ letterMode: 'classic', ruledPaperTypewriter: false })
+              }
               className={`min-h-[34px] rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
-                !isRuledTypewriter
+                letterMode === 'classic'
                   ? 'bg-[#2C3B31] text-[#FAF7F0] shadow-xs'
                   : 'text-[#5C534E] hover:text-[#2C2627]'
               }`}
             >
-              Classic Static Letter
+              Classic Letter
             </button>
             <button
               type="button"
               role="radio"
-              aria-checked={isRuledTypewriter}
+              aria-checked={letterMode === 'typewriter'}
               data-testid="letter-mode-ruled-typewriter"
               onClick={() => {
-                onChange({ ruledPaperTypewriter: true, typewriter: true });
+                onChange({
+                  letterMode: 'typewriter',
+                  ruledPaperTypewriter: true,
+                  typewriter: true,
+                });
                 onReplayTypewriter();
               }}
               className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
-                isRuledTypewriter
+                letterMode === 'typewriter'
                   ? 'bg-[#2C3B31] text-[#FAF7F0] shadow-xs'
                   : 'text-[#5C534E] hover:text-[#2C2627]'
               }`}
             >
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Live Typewriter on Ruled Paper</span>
+              <span>Typewriter on Ruled Paper</span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={letterMode === 'open_when'}
+              data-testid="letter-mode-open-when"
+              onClick={() =>
+                onChange({
+                  letterMode: 'open_when',
+                  ruledPaperTypewriter: false,
+                  openWhen: normalizeOpenWhenData(data.openWhen),
+                })
+              }
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+                letterMode === 'open_when'
+                  ? 'bg-[#2C3B31] text-[#FAF7F0] shadow-xs'
+                  : 'text-[#5C534E] hover:text-[#2C2627]'
+              }`}
+            >
+              <MailOpen className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Open When… Envelopes</span>
             </button>
           </div>
 
@@ -329,6 +362,21 @@ export function DirectLetterCanvas({
           )}
         </div>
 
+        {isOpenWhenMode ? (
+          <OpenWhenStudioCanvas
+            embedded
+            data={normalizeOpenWhenData(data.openWhen)}
+            onChange={(updater) =>
+              onChange({
+                letterMode: 'open_when',
+                openWhen: normalizeOpenWhenData(
+                  updater(normalizeOpenWhenData(data.openWhen))
+                ),
+              })
+            }
+          />
+        ) : (
+          <>
         <div className={isTorn ? 'paper-torn-vintage-wrap' : ''}>
           <div
             data-testid="live-letter-paper"
@@ -511,6 +559,8 @@ export function DirectLetterCanvas({
               </div>
             )}
           </div>
+        )}
+          </>
         )}
       </div>
     </div>

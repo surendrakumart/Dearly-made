@@ -6,7 +6,6 @@ import {
   createLetterChapter,
   createLoveNotesChapter,
   createMusicChapter,
-  createOpenWhenChapter,
   createPolaroidsChapter,
   createProjectFromScratch,
   createProjectFromTemplate,
@@ -16,12 +15,12 @@ import {
   type GiftChapter,
   type GiftProject,
 } from './giftProject';
+import { createDefaultOpenWhenData, normalizeOpenWhenData } from './openWhen';
 import { findGiftTemplateById, type TemplateId } from './templates';
 import { createEditableProjectFromDemo, findDemoGiftById } from './demoGifts';
 
 export type DockCanvasTab =
   | 'letter'
-  | 'open_when'
   | 'bouquet'
   | 'polaroids'
   | 'music'
@@ -49,15 +48,7 @@ export const STUDIO_PICKER_ITEMS: StudioPickerItem[] = [
     id: 'letter',
     title: 'Letter',
     dockLabel: 'Letter',
-    description: 'Wax-sealed handwritten note',
-    selectable: true,
-    isContent: true,
-  },
-  {
-    id: 'open_when',
-    title: 'Open When… Envelopes',
-    dockLabel: 'Open When',
-    description: 'Sealed envelope library for every mood & moment',
+    description: 'Handcrafted note, ruled typewriter or Open When envelopes',
     selectable: true,
     isContent: true,
   },
@@ -145,7 +136,6 @@ export const STUDIO_PICKER_ITEMS: StudioPickerItem[] = [
 
 export const CONTENT_CANVAS_ORDER: DockCanvasTab[] = [
   'letter',
-  'open_when',
   'bouquet',
   'polaroids',
   'music',
@@ -158,7 +148,6 @@ export const CONTENT_CANVAS_ORDER: DockCanvasTab[] = [
 
 export const SELECTABLE_ITEM_ORDER: SelectableStudioItemId[] = [
   'letter',
-  'open_when',
   'bouquet',
   'polaroids',
   'music',
@@ -205,6 +194,17 @@ export function formatSelectedItemsLabel(items: SelectableStudioItemId[]): strin
     .join(', ');
 }
 
+export function isOpenWhenPresetParam(raw?: string | null): boolean {
+  if (!raw) return false;
+  const normalized = raw.trim().toLowerCase();
+  return (
+    normalized === 'open_when' ||
+    normalized === 'openwhen' ||
+    normalized === 'open-when' ||
+    normalized === 'envelopes'
+  );
+}
+
 export function parseStudioPreset(raw?: string | null): StudioPreset | null {
   if (!raw) return null;
   const normalized = raw.trim().toLowerCase();
@@ -217,12 +217,11 @@ export function parseStudioPreset(raw?: string | null): StudioPreset | null {
   if (normalized === 'scratch' || normalized === 'scratchcard') {
     return 'scratch_card';
   }
-  if (normalized === 'openwhen' || normalized === 'open-when' || normalized === 'envelopes') {
-    return 'open_when';
+  if (isOpenWhenPresetParam(normalized)) {
+    return 'letter';
   }
   if (
     normalized === 'letter' ||
-    normalized === 'open_when' ||
     normalized === 'bouquet' ||
     normalized === 'polaroids' ||
     normalized === 'music' ||
@@ -360,8 +359,6 @@ function createChapterForTab(tab: DockCanvasTab): GiftChapter {
   switch (tab) {
     case 'letter':
       return createLetterChapter();
-    case 'open_when':
-      return createOpenWhenChapter();
     case 'bouquet':
       return createBouquetChapter();
     case 'polaroids':
@@ -379,6 +376,54 @@ function createChapterForTab(tab: DockCanvasTab): GiftChapter {
     case 'finale':
       return createFinaleChapter();
   }
+}
+
+/**
+ * Migrates any legacy standalone `open_when` chapters into the project's
+ * `letter` chapter (`letterMode: 'open_when'`, `openWhen: ...`) so Studio
+ * shows Open When directly inside Letter settings without losing existing data.
+ */
+export function migrateLegacyOpenWhenChapters(project: GiftProject): GiftProject {
+  const legacyOpenWhen = project.chapters.find((ch) => ch.type === 'open_when');
+  if (!legacyOpenWhen || legacyOpenWhen.type !== 'open_when') {
+    return project;
+  }
+
+  const normalizedOpenWhen = normalizeOpenWhenData(legacyOpenWhen.data);
+  const hasLetter = project.chapters.some((ch) => ch.type === 'letter');
+
+  const nextChapters: GiftChapter[] = [];
+  for (const ch of project.chapters) {
+    if (ch.type === 'open_when') {
+      if (!hasLetter && !nextChapters.some((x) => x.type === 'letter')) {
+        nextChapters.push(
+          createLetterChapter({
+            letterMode: 'open_when',
+            openWhen: normalizedOpenWhen,
+          })
+        );
+      }
+      continue;
+    }
+    if (ch.type === 'letter') {
+      nextChapters.push({
+        ...ch,
+        data: {
+          ...ch.data,
+          openWhen: ch.data.openWhen
+            ? normalizeOpenWhenData(ch.data.openWhen)
+            : normalizedOpenWhen,
+        },
+      });
+      continue;
+    }
+    nextChapters.push(ch);
+  }
+
+  return normalizeGiftProject({
+    ...project,
+    chapters: nextChapters,
+  });
 }
 
 /**
@@ -424,18 +469,25 @@ export function applySelectedItemsToProject(
 
 export function buildProjectForStudioEntry(
   resolution: InitialStudioResolution,
-  savedDraft: GiftProject | null
+  savedDraft: GiftProject | null,
+  rawPresetParam?: string | null
 ): GiftProject {
   if (resolution.demoId) {
     const cloned = createEditableProjectFromDemo(resolution.demoId);
     if (cloned) {
-      return applySelectedItemsToProject(cloned, resolution.items);
+      return applySelectedItemsToProject(
+        migrateLegacyOpenWhenChapters(cloned),
+        resolution.items
+      );
     }
   }
 
   if (resolution.templateId) {
     if (savedDraft && savedDraft.templateId === resolution.templateId) {
-      return applySelectedItemsToProject(savedDraft, resolution.items);
+      return applySelectedItemsToProject(
+        migrateLegacyOpenWhenChapters(savedDraft),
+        resolution.items
+      );
     }
     return applySelectedItemsToProject(
       createProjectFromTemplate(resolution.templateId),
@@ -444,11 +496,35 @@ export function buildProjectForStudioEntry(
   }
 
   if (resolution.preset) {
-    const base = savedDraft ?? createProjectFromScratch();
-    return applySelectedItemsToProject(base, resolution.items);
+    const base = migrateLegacyOpenWhenChapters(
+      savedDraft ?? createProjectFromScratch()
+    );
+    const applied = applySelectedItemsToProject(base, resolution.items);
+    if (isOpenWhenPresetParam(rawPresetParam)) {
+      return normalizeGiftProject({
+        ...applied,
+        chapters: applied.chapters.map((ch) =>
+          ch.type === 'letter'
+            ? {
+                ...ch,
+                data: {
+                  ...ch.data,
+                  letterMode: 'open_when',
+                  openWhen: ch.data.openWhen
+                    ? normalizeOpenWhenData(ch.data.openWhen)
+                    : createDefaultOpenWhenData(),
+                },
+              }
+            : ch
+        ),
+      });
+    }
+    return applied;
   }
 
-  return savedDraft ?? createProjectFromScratch();
+  return savedDraft
+    ? migrateLegacyOpenWhenChapters(savedDraft)
+    : createProjectFromScratch();
 }
 
 export function toggleStudioItemInDock(
@@ -480,11 +556,12 @@ export function toggleStudioItemInDock(
 
 export function deriveItemsFromProject(project: GiftProject): SelectableStudioItemId[] {
   const items: SelectableStudioItemId[] = [];
-  if (project.chapters.some((ch) => ch.type === 'letter')) {
+  if (
+    project.chapters.some(
+      (ch) => ch.type === 'letter' || ch.type === 'open_when'
+    )
+  ) {
     items.push('letter');
-  }
-  if (project.chapters.some((ch) => ch.type === 'open_when')) {
-    items.push('open_when');
   }
   if (project.chapters.some((ch) => ch.type === 'bouquet')) {
     items.push('bouquet');

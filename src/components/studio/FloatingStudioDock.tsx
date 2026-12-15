@@ -8,7 +8,6 @@ import {
   Layers,
   Loader2,
   Mail,
-  MailOpen,
   Music2,
   Pencil,
   Plus,
@@ -24,10 +23,12 @@ import {
   LETTER_FONTS,
   PAPER_STYLES,
   TEXT_SIZES,
+  resolveLetterMode,
   type GiftProject,
   type LetterChapterData,
   type PaperStyleId,
 } from '../../utils/giftProject';
+import { normalizeOpenWhenData } from '../../utils/openWhen';
 import {
   STUDIO_PICKER_ITEMS,
   canOpenStudio,
@@ -108,7 +109,6 @@ const DOCK_META: Record<
   { label: string; icon: typeof Mail }
 > = {
   letter: { label: 'Letter', icon: Mail },
-  open_when: { label: 'Open When', icon: MailOpen },
   bouquet: { label: 'Bouquet', icon: Flower2 },
   polaroids: { label: 'Polaroids', icon: Camera },
   music: { label: 'Music', icon: Music2 },
@@ -461,7 +461,9 @@ export function FloatingStudioDock({
             )}
 
             {/* LETTER POPOVER */}
-            {openPopover === 'letter' && activeLetterData && (
+            {openPopover === 'letter' && activeLetterData && (() => {
+              const currentMode = resolveLetterMode(activeLetterData);
+              return (
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-serif text-lg font-semibold text-ink">
@@ -477,6 +479,78 @@ export function FloatingStudioDock({
                   </button>
                 </div>
 
+                {/* Letter Mode Switcher inside Letter Settings */}
+                <div>
+                  <p className="mb-1.5 text-[11px] font-semibold text-ink-subtle">
+                    Letter Mode
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="dock-letter-mode-classic"
+                      aria-pressed={currentMode === 'classic'}
+                      onClick={() =>
+                        onUpdateLetter({
+                          letterMode: 'classic',
+                          ruledPaperTypewriter: false,
+                        })
+                      }
+                      className={`min-h-[34px] rounded-xl border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        currentMode === 'classic'
+                          ? 'border-teal bg-teal text-ivory'
+                          : 'border-hairline bg-parchment/50 text-ink hover:border-gold/80'
+                      }`}
+                    >
+                      Classic
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="dock-letter-mode-typewriter"
+                      aria-pressed={currentMode === 'typewriter'}
+                      onClick={() => {
+                        onUpdateLetter({
+                          letterMode: 'typewriter',
+                          ruledPaperTypewriter: true,
+                          typewriter: true,
+                        });
+                        onReplayTypewriter();
+                      }}
+                      className={`min-h-[34px] rounded-xl border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        currentMode === 'typewriter'
+                          ? 'border-teal bg-teal text-ivory'
+                          : 'border-hairline bg-parchment/50 text-ink hover:border-gold/80'
+                      }`}
+                    >
+                      Typewriter
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="dock-letter-mode-open-when"
+                      aria-pressed={currentMode === 'open_when'}
+                      onClick={() =>
+                        onUpdateLetter({
+                          letterMode: 'open_when',
+                          ruledPaperTypewriter: false,
+                          openWhen: normalizeOpenWhenData(activeLetterData.openWhen),
+                        })
+                      }
+                      className={`min-h-[34px] rounded-xl border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        currentMode === 'open_when'
+                          ? 'border-teal bg-teal text-ivory'
+                          : 'border-hairline bg-parchment/50 text-ink hover:border-gold/80'
+                      }`}
+                    >
+                      Open When…
+                    </button>
+                  </div>
+                </div>
+
+                {currentMode === 'open_when' ? (
+                  <p className="rounded-2xl border border-hairline bg-parchment/55 px-3.5 py-2.5 text-xs leading-relaxed text-ink-muted">
+                    Use the envelope tabs right on the canvas to edit labels, companion moods, heartfelt letters, and optional Polaroid photos.
+                  </p>
+                ) : (
+                  <>
                 {/* 7 CSS Paper Styles Visual Mini Swatches */}
                 <div>
                   <p className="mb-2 text-[11px] font-semibold text-ink-subtle">
@@ -670,8 +744,11 @@ export function FloatingStudioDock({
                     )}
                   </div>
                 </div>
+                  </>
+                )}
               </div>
-            )}
+              );
+            })()}
 
             {/* '+' ADD OR REMOVE CONTENT ITEMS POPOVER */}
             {openPopover === 'add' && (

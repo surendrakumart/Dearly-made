@@ -16,11 +16,13 @@ import { PhotoPetalBouquetView } from './PhotoPetalBouquetView';
 interface RecipientBouquetChapterProps {
   data: BouquetChapterData;
   chapterIndex: number;
+  compact?: boolean;
 }
 
 export function RecipientBouquetChapter({
   data,
   chapterIndex,
+  compact = false,
 }: RecipientBouquetChapterProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const { manifest } = useFlowersManifest();
@@ -69,12 +71,14 @@ export function RecipientBouquetChapter({
         duration: prefersReducedMotion ? 0 : 0.55,
         ease: [0.16, 1, 0.3, 1],
       }}
-      className="card-paper relative overflow-hidden rounded-[2rem] border border-hairline px-3 py-6 sm:px-8 sm:py-9"
+      className={`card-paper relative overflow-hidden rounded-[2rem] border border-hairline ${
+        compact ? 'px-3 py-3 sm:px-5 sm:py-4' : 'px-3 py-6 sm:px-8 sm:py-9'
+      }`}
     >
       {/* Subtle chapter eyebrow */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 sm:px-0">
         <div>
-          <p className="font-hand text-xl text-rose-deep">
+          <p className={`font-hand text-rose-deep ${compact ? 'text-lg' : 'text-xl'}`}>
             Chapter 0{chapterIndex + 1} &middot;{' '}
             {data.bouquetStyle === 'photo_petal'
               ? 'Photo-Petal Bouquet'
@@ -121,17 +125,18 @@ export function RecipientBouquetChapter({
 
       {/* Gentle prompt for Memory Bouquet */}
       {data.bouquetStyle !== 'photo_petal' && isMemoryWithNotes && (
-        <p className="mt-2 text-xs text-ink-muted">
+        <p className={`${compact ? 'mt-1 text-[11px]' : 'mt-2 text-xs'} text-ink-muted`}>
           Tap the sparkling blooms to reveal the hidden messages tucked inside.
         </p>
       )}
 
       {/* Bouquet Visual Stage */}
-      <div className="relative mt-2">
+      <div className={`relative ${compact ? 'mt-1' : 'mt-2'}`}>
         {data.bouquetStyle === 'photo_petal' ? (
           <PhotoPetalBouquetView
             photos={data.photoPetals ?? []}
             vaseLabel={data.vaseLabel}
+            compact={compact}
           />
         ) : (
           <BouquetStage
@@ -141,6 +146,7 @@ export function RecipientBouquetChapter({
             selectedStemUid={activeNoteStem?.uid ?? null}
             openedNoteUids={openedUids}
             onSelectStem={handleSelectBloom}
+            compact={compact}
           />
         )}
 
@@ -213,24 +219,36 @@ export function RecipientBouquetChapter({
       {hasCardNote && data.cardNote && (
         <div
           data-testid="recipient-bouquet-card-note"
-          className="mx-auto mt-5 max-w-sm rounded-2xl border border-gold/55 bg-parchment/75 px-5 py-4 text-center shadow-xs"
+          className={`mx-auto rounded-2xl border border-gold/55 bg-parchment/75 text-center shadow-xs ${
+            compact ? 'mt-2 max-w-xs px-3.5 py-2' : 'mt-5 max-w-sm px-5 py-4'
+          }`}
         >
-          <span
-            aria-hidden="true"
-            className="mx-auto mb-2 block h-2.5 w-2.5 rounded-full bg-rose/80 ring-4 ring-ivory"
-          />
+          {!compact && (
+            <span
+              aria-hidden="true"
+              className="mx-auto mb-2 block h-2.5 w-2.5 rounded-full bg-rose/80 ring-4 ring-ivory"
+            />
+          )}
           {data.cardNote.to.trim() && (
-            <p className="font-serif text-sm font-semibold text-ink-muted">
+            <p className="font-serif text-xs font-semibold text-ink-muted sm:text-sm">
               {data.cardNote.to}
             </p>
           )}
           {data.cardNote.message.trim() && (
-            <p className="mt-1 font-hand text-2xl leading-snug text-ink">
+            <p
+              className={`font-hand leading-snug text-ink ${
+                compact ? 'mt-0.5 line-clamp-2 text-lg sm:text-xl' : 'mt-1 text-2xl'
+              }`}
+            >
               {data.cardNote.message}
             </p>
           )}
           {data.cardNote.from.trim() && (
-            <p className="mt-1.5 font-serif text-xs font-medium italic text-ink-subtle">
+            <p
+              className={`font-serif text-xs font-medium italic text-ink-subtle ${
+                compact ? 'mt-0.5' : 'mt-1.5'
+              }`}
+            >
               {data.cardNote.from}
             </p>
           )}

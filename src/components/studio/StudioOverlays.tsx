@@ -69,10 +69,10 @@ export function StudioPreviewOverlay({
           animate={{ opacity: 1 }}
           exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0 }}
           transition={{ duration: prefersReducedMotion ? 0 : 0.18 }}
-          className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-parchment"
+          className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-transparent"
         >
           {/* Clean "<- Back to Edit" Bar */}
-          <div className="sticky top-0 z-30 border-b border-hairline bg-ivory/95 px-4 py-3 sm:px-6">
+          <div className="sticky top-0 z-40 border-b border-hairline/75 bg-ivory/90 px-4 py-3 backdrop-blur-md sm:px-6">
             <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
               <button
                 type="button"
@@ -98,7 +98,7 @@ export function StudioPreviewOverlay({
             </div>
           </div>
 
-          <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center px-4 py-6 sm:px-6 sm:py-8">
+          <div className="relative flex w-full flex-1 flex-col bg-transparent">
             <GiftExperience project={project} mode="preview" />
           </div>
         </motion.div>

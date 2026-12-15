@@ -163,7 +163,7 @@ export function EmbossedSealReveal({
 
       {/* Luxury Gold-Edge Cotton Stationery Envelope */}
       <div
-        className="relative mt-8 w-full max-w-[336px] select-none"
+        className="relative mt-8 w-[min(82vw,380px)] select-none"
         style={{
           perspective: 1400,
           WebkitUserSelect: 'none',
@@ -179,7 +179,7 @@ export function EmbossedSealReveal({
         />
 
         <div
-          className="relative h-[228px] w-full overflow-hidden rounded-2xl border border-[#D4B475]/85 shadow-[0_22px_48px_-16px_rgba(44,38,39,0.28)]"
+          className="relative w-full aspect-[336/232] overflow-hidden rounded-2xl border border-[#D4B475]/85 shadow-[0_22px_48px_-16px_rgba(44,38,39,0.28)]"
           style={{
             backgroundColor: isDarkTheme ? '#1C2640' : '#FCF7EC',
             backgroundImage: isDarkTheme

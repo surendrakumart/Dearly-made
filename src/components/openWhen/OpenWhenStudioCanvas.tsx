@@ -23,11 +23,13 @@ import { OpenWhenCharacterSvg } from './OpenWhenCharacterSvg';
 interface OpenWhenStudioCanvasProps {
   data: OpenWhenChapterData;
   onChange: (updater: (prev: OpenWhenChapterData) => OpenWhenChapterData) => void;
+  embedded?: boolean;
 }
 
 export function OpenWhenStudioCanvas({
   data,
   onChange,
+  embedded = false,
 }: OpenWhenStudioCanvasProps) {
   const [selectedId, setSelectedId] = useState<string>(
     () => data.envelopes[0]?.id ?? ''
@@ -90,7 +92,7 @@ export function OpenWhenStudioCanvas({
   return (
     <div
       data-testid="open-when-studio-canvas"
-      className="mx-auto w-full max-w-5xl space-y-5"
+      className={embedded ? 'w-full space-y-5' : 'mx-auto w-full max-w-5xl space-y-5'}
     >
       {/* Library Title & Envelope Shelf */}
       <section className="rounded-3xl border border-[#D8C39E] bg-[#FAF7F0] p-5 shadow-[var(--shadow-card)] sm:p-6">

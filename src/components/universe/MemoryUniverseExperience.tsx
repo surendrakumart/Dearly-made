@@ -37,6 +37,9 @@ interface MemoryUniverseExperienceProps {
   onStartAmbient?: () => void;
   onToggleAmbient?: () => void;
   onReplayAll?: () => void;
+  startAtHeart?: boolean;
+  onContinueToFinale?: () => void;
+  onBackToChapters?: () => void;
 }
 
 type UniverseStage = 'constellation' | 'heart' | 'galaxy' | 'finale';
@@ -49,6 +52,9 @@ export function MemoryUniverseExperience({
   onStartAmbient,
   onToggleAmbient,
   onReplayAll,
+  startAtHeart = false,
+  onContinueToFinale,
+  onBackToChapters,
 }: MemoryUniverseExperienceProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const config = useMemo(
@@ -59,10 +65,7 @@ export function MemoryUniverseExperience({
     () => getNebulaPalette(config.paletteId),
     [config.paletteId]
   );
-  const nodes = useMemo(
-    () => buildGalaxyStarNodes(project, config),
-    [project, config]
-  );
+  const nodes = useMemo(() => buildGalaxyStarNodes(project), [project]);
 
   const musicChapter = useMemo(
     () => project.chapters.find((ch) => ch.type === 'spotify_songs')?.data,
@@ -72,7 +75,9 @@ export function MemoryUniverseExperience({
   const youtubeTrack = musicChapter?.youtubeTrack ?? null;
   const hasAttachableMusic = Boolean(firstSpotify || youtubeTrack);
 
-  const [stage, setStage] = useState<UniverseStage>('constellation');
+  const [stage, setStage] = useState<UniverseStage>(
+    startAtHeart ? 'heart' : 'constellation'
+  );
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
   const [visitedIds, setVisitedIds] = useState<Set<string>>(() => new Set());
   const [musicOpen, setMusicOpen] = useState(false);
@@ -142,22 +147,41 @@ export function MemoryUniverseExperience({
     setVisitedIds(new Set());
     setActiveNodeId(null);
     setMusicOpen(false);
-    setStage('constellation');
+    setStage(startAtHeart ? 'heart' : 'constellation');
     onReplayAll?.();
   };
 
   return (
-    <div
-      data-testid="memory-universe-experience"
-      data-universe-stage={stage}
-      data-nebula-palette={palette.id}
-      className={`relative w-full overflow-x-clip text-[#FAF7F0] ${
-        mode === 'standalone' ? 'min-h-screen' : 'min-h-[680px] rounded-3xl overflow-hidden'
-      }`}
-      style={{ backgroundColor: palette.bgBottom }}
-    >
-      {/* Style 2 Top-Right Corner Pill (ONLY on /gift/:slug, NEVER on /preview) */}
-      {mode === 'standalone' && <TopRightCreatePill />}
+    <>
+      <div
+        aria-hidden="true"
+        data-testid="universe-fixed-backdrop"
+        style={{
+          position: 'fixed',
+          inset: 0,
+          width: '100vw',
+          height: '100dvh',
+          zIndex: 0,
+          pointerEvents: 'none',
+          backgroundColor: palette.bgBottom,
+        }}
+      />
+
+      <div
+        data-testid="memory-universe-experience"
+        data-universe-stage={stage}
+        data-nebula-palette={palette.id}
+        style={{
+          position: 'relative',
+          zIndex: 10,
+          minHeight: '100dvh',
+          width: '100%',
+          background: 'transparent',
+        }}
+        className="w-full overflow-x-clip text-[#FAF7F0]"
+      >
+        {/* Style 2 Top-Right Corner Pill (ONLY on /gift/:slug, NEVER on /preview) */}
+        {mode === 'standalone' && <TopRightCreatePill />}
 
       {/* STAGE 1: Press & Hold Constellation Heart Unlock */}
       {stage === 'constellation' && (
@@ -182,15 +206,31 @@ export function MemoryUniverseExperience({
           onSelectNode={(id) => {
             if (stage === 'galaxy') openNode(id);
           }}
+          onHeartTap={handleStartJourney}
         />
       )}
 
-      {/* STAGE 2 OVERLAY: Glowing Stardust Names + "✦ Start the Journey" */}
+      {/* STAGE 2 OVERLAY: Glowing Stardust Names + Tap Heart / "✦ Start the Journey" */}
       {stage === 'heart' && (
         <div
           data-testid="universe-stage-heart"
-          className="pointer-events-none relative z-10 flex min-h-screen w-full flex-col items-center justify-between px-6 pb-12 pt-16 text-center"
+          onClick={handleStartJourney}
+          className="pointer-events-auto relative z-10 flex min-h-screen w-full cursor-pointer flex-col items-center justify-between px-6 pb-12 pt-16 text-center"
         >
+          {onBackToChapters && (
+            <button
+              type="button"
+              data-testid="universe-back-to-chapters-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onBackToChapters();
+              }}
+              className="fixed left-4 top-4 z-30 inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/20 bg-[#100B1C]/75 px-3.5 py-1.5 text-xs font-semibold text-[#FAF7F0] backdrop-blur-md transition-colors hover:bg-white/20"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Keepsakes</span>
+            </button>
+          )}
           <motion.div
             initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -12 }}
             animate={{ opacity: 1, y: 0 }}
@@ -220,13 +260,16 @@ export function MemoryUniverseExperience({
             transition={{ duration: prefersReducedMotion ? 0 : 0.7, delay: 0.3 }}
             className="pointer-events-auto flex flex-col items-center gap-3"
           >
-            <p className="font-serif text-base italic text-white/75">
-              Every star holds a moment we kept
+            <p className="font-serif text-base italic text-white/80">
+              Tap the heart or Start the Journey
             </p>
             <button
               type="button"
               data-testid="universe-start-journey-btn"
-              onClick={handleStartJourney}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleStartJourney();
+              }}
               className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-white/25 bg-white/12 px-7 py-2.5 text-sm font-semibold text-[#FAF7F0] shadow-[0_12px_36px_-10px_rgba(0,0,0,0.65)] backdrop-blur-md transition-all hover:scale-105 hover:bg-white/20 active:scale-95"
               style={{
                 boxShadow: `0 0 26px ${palette.heartPrimary}44`,
@@ -247,8 +290,19 @@ export function MemoryUniverseExperience({
           data-testid="universe-stage-galaxy"
           className="pointer-events-none relative z-10 flex min-h-screen w-full flex-col justify-between px-4 pb-6 pt-5 sm:px-6"
         >
-          {/* Top-Left Explored Counter Pill (stays completely clear of Top-Right Corner Pill) */}
-          <div className="flex items-start justify-between gap-3 pr-36 sm:pr-44">
+          {/* Top-Left Explored Counter Pill + optional Back to Keepsakes button (clear of Top-Right Corner Pill) */}
+          <div className="flex flex-wrap items-center gap-2 pr-36 sm:pr-44">
+            {onBackToChapters && (
+              <button
+                type="button"
+                data-testid="universe-back-to-chapters-btn"
+                onClick={onBackToChapters}
+                className="pointer-events-auto inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/20 bg-[#100B1C]/65 px-3.5 py-1.5 text-xs font-semibold text-[#FAF7F0] shadow-lg backdrop-blur-md transition-colors hover:bg-white/18"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Keepsakes</span>
+              </button>
+            )}
             <div
               data-testid="universe-explored-hud"
               className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-white/20 bg-[#100B1C]/65 px-4 py-2 text-xs font-semibold text-[#FAF7F0] shadow-lg backdrop-blur-md"
@@ -292,9 +346,7 @@ export function MemoryUniverseExperience({
                       className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/8 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.16em]"
                       style={{ color: palette.accentHex }}
                     >
-                      {activeNode.kind === 'photo'
-                        ? `Photo ${activeNode.indexInKind + 1} of ${activeNode.totalInKind}`
-                        : `Moment ${activeNode.indexInKind + 1} of ${activeNode.totalInKind}`}
+                      {`Photo ${activeNode.indexInKind + 1} of ${activeNode.totalInKind}`}
                     </span>
 
                     <button
@@ -309,50 +361,27 @@ export function MemoryUniverseExperience({
                     </button>
                   </div>
 
-                  {/* Card Body: Photo Orb vs Milestone Story Planet */}
-                  {activeNode.kind === 'photo' ? (
-                    <div>
-                      <div className="overflow-hidden rounded-2xl border border-white/15 bg-black/40">
-                        <img
-                          src={activeNode.imageUrl}
-                          alt={activeNode.caption || 'Memory star photo'}
-                          className="max-h-[320px] w-full object-cover"
-                        />
-                      </div>
-                      {activeNode.dateLabel && (
-                        <p
-                          className="mt-3 font-mono text-[11px] uppercase tracking-[0.18em]"
-                          style={{ color: palette.accentHex }}
-                        >
-                          {activeNode.dateLabel}
-                        </p>
-                      )}
-                      <p className="mt-1.5 font-serif text-xl leading-snug text-[#FAF7F0]">
-                        {activeNode.caption}
-                      </p>
+                  {/* Card Body: Photo Memory */}
+                  <div>
+                    <div className="overflow-hidden rounded-2xl border border-white/15 bg-black/40">
+                      <img
+                        src={activeNode.imageUrl}
+                        alt={activeNode.caption || 'Memory star photo'}
+                        className="max-h-[320px] w-full object-cover"
+                      />
                     </div>
-                  ) : (
-                    <div className="py-2">
-                      {activeNode.dateLabel && (
-                        <span
-                          className="inline-block rounded-full px-3 py-1 font-mono text-[11px] font-semibold tracking-wider"
-                          style={{
-                            backgroundColor: `${palette.nebulaCore}2E`,
-                            color: palette.heartHighlight,
-                            border: `1px solid ${palette.accentHex}55`,
-                          }}
-                        >
-                          {activeNode.dateLabel}
-                        </span>
-                      )}
-                      <h2 className="mt-3 font-serif text-2xl font-semibold text-[#FAF7F0] sm:text-3xl">
-                        {activeNode.title}
-                      </h2>
-                      <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-white/85 sm:text-base">
-                        {activeNode.story}
+                    {activeNode.dateLabel && (
+                      <p
+                        className="mt-3 font-mono text-[11px] uppercase tracking-[0.18em]"
+                        style={{ color: palette.accentHex }}
+                      >
+                        {activeNode.dateLabel}
                       </p>
-                    </div>
-                  )}
+                    )}
+                    <p className="mt-1.5 font-serif text-xl leading-snug text-[#FAF7F0]">
+                      {activeNode.caption}
+                    </p>
+                  </div>
 
                   {/* Tour Controls: ← Prev | X / Total | Next → */}
                   <div className="mt-5 flex items-center justify-between gap-2 border-t border-white/12 pt-4">
@@ -407,13 +436,9 @@ export function MemoryUniverseExperience({
                           : 'border-white/18 bg-white/8 text-white/85 hover:bg-white/18'
                       }`}
                     >
-                      <span aria-hidden="true">
-                        {node.kind === 'photo' ? '◎' : '✦'}
-                      </span>
+                      <span aria-hidden="true">◎</span>
                       <span>
-                        {node.kind === 'milestone'
-                          ? node.dateLabel || node.title || `Moment ${idx + 1}`
-                          : `Photo ${node.indexInKind + 1}`}
+                        {node.dateLabel || `Photo ${node.indexInKind + 1}`}
                       </span>
                     </button>
                   );
@@ -492,7 +517,11 @@ export function MemoryUniverseExperience({
                 data-testid="universe-final-surprise-btn"
                 onClick={() => {
                   setActiveNodeId(null);
-                  setStage('finale');
+                  if (onContinueToFinale) {
+                    onContinueToFinale();
+                  } else {
+                    setStage('finale');
+                  }
                 }}
                 className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-5 py-2 text-xs font-semibold shadow-lg backdrop-blur-md transition-all hover:scale-105 ${
                   allExplored
@@ -501,7 +530,9 @@ export function MemoryUniverseExperience({
                 }`}
               >
                 <span aria-hidden="true">✦</span>
-                <span>Final Surprise</span>
+                <span>
+                  {onContinueToFinale ? 'Continue to Final Surprise →' : 'Final Surprise'}
+                </span>
               </button>
             </div>
           </div>
@@ -544,6 +575,7 @@ export function MemoryUniverseExperience({
           )}
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }

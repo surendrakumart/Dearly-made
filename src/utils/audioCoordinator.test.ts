@@ -118,41 +118,62 @@ describe('AudioCoordinator — strict single-audio mutual exclusion', () => {
     assert.equal(coord.getActiveSpotifyId(), null);
     assert.equal(yt2Paused, 3);
   });
+
+  it('tracks explicit mute state cleanly via setAudioMuted/isAudioMuted', () => {
+    const coord = createAudioCoordinator();
+    assert.equal(coord.isAudioMuted(), false);
+    coord.setAudioMuted(true);
+    assert.equal(coord.isAudioMuted(), true);
+    coord.setAudioMuted(false);
+    assert.equal(coord.isAudioMuted(), false);
+  });
 });
 
-describe('Ambient BGM library & backward-compatible music normalization', () => {
-  it('exposes all 7 built-in soothing and nature soundscapes', () => {
-    assert.equal(AMBIENT_BGM_OPTIONS.length, 7);
+describe('Instrumental-only BGM library & backward-compatible music normalization', () => {
+  it('exposes all 6 soothing instrumental music options with zero nature or noise tracks', () => {
+    assert.equal(AMBIENT_BGM_OPTIONS.length, 6);
     const ids = AMBIENT_BGM_OPTIONS.map((o) => o.id);
     assert.deepEqual(ids, [
-      'personal_chime',
-      'soft_rain',
-      'warm_white_noise',
-      'forest_breeze',
-      'ocean_waves',
-      'piano_lullaby',
+      'soft_felt_piano',
+      'warm_violin_strings',
+      'acoustic_guitar',
+      'harp_flute_serenade',
+      'music_box_chime',
       'none',
     ]);
-    assert.equal(isValidAmbientTrackId('ocean_waves'), true);
-    assert.equal(isValidAmbientTrackId('invalid_track'), false);
-    assert.equal(getAmbientBgmOption('soft_rain').label, 'Soft Rain & Drizzle');
+    assert.equal(isValidAmbientTrackId('soft_felt_piano'), true);
+    assert.equal(isValidAmbientTrackId('warm_violin_strings'), true);
+    assert.equal(isValidAmbientTrackId('ocean_waves'), false);
+    assert.equal(isValidAmbientTrackId('soft_rain'), false);
+    assert.equal(isValidAmbientTrackId('warm_white_noise'), false);
+    assert.equal(getAmbientBgmOption('soft_felt_piano').label, 'Soft Felt Piano');
   });
 
-  it('migrates legacy ambientEnabled booleans smoothly into ambientTrack', () => {
-    assert.equal(resolveAmbientTrack({ ambientEnabled: true }), 'personal_chime');
+  it('migrates legacy ambientEnabled booleans and deprecated nature tracks into soothing instrumentals', () => {
+    assert.equal(resolveAmbientTrack({ ambientEnabled: true }), 'soft_felt_piano');
     assert.equal(resolveAmbientTrack({ ambientEnabled: false }), 'none');
     assert.equal(
-      resolveAmbientTrack({ ambientEnabled: false, ambientTrack: 'ocean_waves' }),
-      'ocean_waves'
+      resolveAmbientTrack({
+        ambientEnabled: false,
+        ambientTrack: 'ocean_waves' as never,
+      }),
+      'acoustic_guitar'
+    );
+    assert.equal(
+      resolveAmbientTrack({
+        ambientEnabled: true,
+        ambientTrack: 'personal_chime' as never,
+      }),
+      'music_box_chime'
     );
 
-    const normalizedRain = normalizeMusicData({
-      ambientTrack: 'soft_rain',
+    const normalizedViolin = normalizeMusicData({
+      ambientTrack: 'warm_violin_strings',
       tracks: [],
       voiceNote: null,
     });
-    assert.equal(normalizedRain.ambientTrack, 'soft_rain');
-    assert.equal(normalizedRain.ambientEnabled, true);
+    assert.equal(normalizedViolin.ambientTrack, 'warm_violin_strings');
+    assert.equal(normalizedViolin.ambientEnabled, true);
 
     const normalizedSilent = normalizeMusicData({
       ambientTrack: 'none',

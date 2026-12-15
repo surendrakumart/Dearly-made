@@ -13,11 +13,13 @@ interface RecipientMusicChapterProps {
   data: MusicChapterData;
   mood: GiftMood;
   chapterIndex: number;
+  compact?: boolean;
 }
 
 export function RecipientMusicChapter({
   data,
   chapterIndex,
+  compact = false,
 }: RecipientMusicChapterProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const ambientTrack = resolveAmbientTrack(data);
@@ -36,9 +38,11 @@ export function RecipientMusicChapter({
         duration: prefersReducedMotion ? 0 : 0.45,
         ease: [0.16, 1, 0.3, 1],
       }}
-      className="card-paper relative overflow-hidden rounded-[2rem] border border-hairline px-4 py-7 sm:px-8 sm:py-9"
+      className={`card-paper relative overflow-hidden rounded-[2rem] border border-hairline ${
+        compact ? 'px-3.5 py-3.5 sm:px-5 sm:py-4' : 'px-4 py-7 sm:px-8 sm:py-9'
+      }`}
     >
-      <div className="mb-5">
+      <div className={compact ? 'mb-2.5' : 'mb-5'}>
         <p className="font-hand text-xl text-rose-deep">
           Chapter 0{chapterIndex + 1} &middot; Soundtrack
         </p>

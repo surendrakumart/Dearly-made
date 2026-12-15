@@ -13,8 +13,8 @@ import {
   updateFinaleChapterInProject,
   updateLetterChapterInProject,
   updateLoveNotesChapterInProject,
+  updateMemoryUniverseInProject,
   updateMusicChapterInProject,
-  updateOpenWhenChapterInProject,
   updateOpeningQuoteInProject,
   updatePolaroidsChapterInProject,
   updateScratchCardChapterInProject,
@@ -23,7 +23,6 @@ import {
   type OpeningQuoteConfig,
   type ScratchCardChapterData,
 } from '../utils/giftProject';
-import type { OpenWhenChapterData } from '../utils/openWhen';
 import type { BouquetChapterData } from '../utils/bouquet';
 import type {
   FinaleChapterData,
@@ -42,6 +41,7 @@ import {
   deriveItemsFromProject,
   firstAvailableCanvasTab,
   loadStudioItemsForProject,
+  migrateLegacyOpenWhenChapters,
   resolveInitialStudioRoute,
   saveStudioItemsForProject,
   sortSelectedItems,
@@ -61,7 +61,6 @@ import { DrawingStudioCanvas } from '../components/drawing/DrawingStudioCanvas';
 import { BalloonsStudioCanvas } from '../components/balloons/BalloonsStudioCanvas';
 import { LoveNotesStudioCanvas } from '../components/loveNotes/LoveNotesStudioCanvas';
 import { ScratchCardStudioCanvas } from '../components/scratch/ScratchCardStudioCanvas';
-import { OpenWhenStudioCanvas } from '../components/openWhen/OpenWhenStudioCanvas';
 import { FinaleStage } from '../components/finale/FinaleStage';
 import {
   FloatingStudioDock,
@@ -87,8 +86,11 @@ export function CreatePage() {
     draftParam,
     demoParam
   );
-  const initialDraftFromParam = draftParam
+  const initialRawDraftFromParam = draftParam
     ? loadGiftByIdFromStorage(draftParam)
+    : null;
+  const initialDraftFromParam = initialRawDraftFromParam
+    ? migrateLegacyOpenWhenChapters(initialRawDraftFromParam)
     : null;
   const initialSavedDraft = initialDraftFromParam ?? loadDraftFromStorage();
   const initialDraftItems = initialDraftFromParam
@@ -103,7 +105,11 @@ export function CreatePage() {
   const [project, setProject] = useState<GiftProject>(() =>
     initialDraftFromParam
       ? initialDraftFromParam
-      : buildProjectForStudioEntry(initialResolution, initialSavedDraft)
+      : buildProjectForStudioEntry(
+          initialResolution,
+          initialSavedDraft,
+          presetParam
+        )
   );
 
   const [selectedItems, setSelectedItems] = useState<SelectableStudioItemId[]>(() =>
@@ -148,8 +154,9 @@ export function CreatePage() {
     if (!resolved.skipPicker) return;
 
     if (resolved.draftId) {
-      const targetDraft = loadGiftByIdFromStorage(resolved.draftId);
-      if (targetDraft) {
+      const rawDraft = loadGiftByIdFromStorage(resolved.draftId);
+      if (rawDraft) {
+        const targetDraft = migrateLegacyOpenWhenChapters(rawDraft);
         setActiveDraftFromStorage(targetDraft.id);
         const restoredItems =
           loadStudioItemsForProject(targetDraft.id) ??
@@ -164,7 +171,7 @@ export function CreatePage() {
     }
 
     const saved = loadDraftFromStorage();
-    const nextProject = buildProjectForStudioEntry(resolved, saved);
+    const nextProject = buildProjectForStudioEntry(resolved, saved, presetParam);
     setProject(nextProject);
     setSelectedItems(resolved.items);
     setActiveCanvasTab(resolved.initialCanvasTab);
@@ -207,9 +214,10 @@ export function CreatePage() {
   const handleResumeSavedDraft = () => {
     const saved = loadDraftFromStorage();
     if (!saved) return;
+    const migrated = migrateLegacyOpenWhenChapters(saved);
     const restoredItems =
-      loadStudioItemsForProject(saved.id) ?? deriveItemsFromProject(saved);
-    const synced = applySelectedItemsToProject(saved, restoredItems);
+      loadStudioItemsForProject(migrated.id) ?? deriveItemsFromProject(migrated);
+    const synced = applySelectedItemsToProject(migrated, restoredItems);
     setProject(synced);
     setSelectedItems(restoredItems);
     setActiveCanvasTab(firstAvailableCanvasTab(restoredItems));
@@ -251,9 +259,8 @@ export function CreatePage() {
     if (tabId !== 'bouquet') {
       setSelectedStemUid(null);
     }
-    // Open When, Doodles, Balloons, Little Notes, and Scratch Card edit directly on canvas without a floating popover
+    // Doodles, Balloons, Little Notes, and Scratch Card edit directly on canvas without a floating popover
     if (
-      tabId === 'open_when' ||
       tabId === 'drawing' ||
       tabId === 'balloons' ||
       tabId === 'love_notes' ||
@@ -280,7 +287,6 @@ export function CreatePage() {
   };
 
   const letterChapter = project.chapters.find((ch) => ch.type === 'letter') ?? null;
-  const openWhenChapter = project.chapters.find((ch) => ch.type === 'open_when') ?? null;
   const bouquetChapter = project.chapters.find((ch) => ch.type === 'bouquet') ?? null;
   const polaroidsChapter = project.chapters.find((ch) => ch.type === 'polaroids') ?? null;
   const musicChapter = project.chapters.find((ch) => ch.type === 'spotify_songs') ?? null;
@@ -294,15 +300,6 @@ export function CreatePage() {
   const handleUpdateLetter = (patch: Partial<LetterChapterData>) => {
     if (!letterChapter) return;
     setProject((prev) => updateLetterChapterInProject(prev, letterChapter.id, patch));
-  };
-
-  const handleUpdateOpenWhen = (
-    updater: (prev: OpenWhenChapterData) => OpenWhenChapterData
-  ) => {
-    if (!openWhenChapter) return;
-    setProject((prev) =>
-      updateOpenWhenChapterInProject(prev, openWhenChapter.id, updater)
-    );
   };
 
   const handleUpdateBouquet = (
@@ -327,9 +324,19 @@ export function CreatePage() {
     updater: (prev: MusicChapterData) => MusicChapterData
   ) => {
     if (!musicChapter) return;
-    setProject((prev) =>
-      updateMusicChapterInProject(prev, musicChapter.id, updater)
-    );
+    setProject((prev) => {
+      const updated = updateMusicChapterInProject(prev, musicChapter.id, updater);
+      const nextMusic = updated.chapters.find(
+        (ch) => ch.id === musicChapter.id && ch.type === 'spotify_songs'
+      );
+      if (nextMusic && nextMusic.type === 'spotify_songs') {
+        return {
+          ...updated,
+          ambientTrack: nextMusic.data.ambientTrack,
+        };
+      }
+      return updated;
+    });
   };
 
   const drawingChapterId = drawingChapter?.id ?? null;
@@ -545,11 +552,6 @@ export function CreatePage() {
               setProject((prev) => updateOpeningQuoteInProject(prev, patch))
             }
           />
-        ) : activeCanvasTab === 'open_when' && openWhenChapter ? (
-          <OpenWhenStudioCanvas
-            data={openWhenChapter.data}
-            onChange={handleUpdateOpenWhen}
-          />
         ) : activeCanvasTab === 'bouquet' && bouquetChapter ? (
           <BouquetStudioCanvas
             data={bouquetChapter.data}
@@ -563,6 +565,10 @@ export function CreatePage() {
         ) : activeCanvasTab === 'polaroids' && polaroidsChapter ? (
           <PolaroidsStudioCanvas
             data={polaroidsChapter.data}
+            memoryUniverse={project.memoryUniverse}
+            onUpdateMemoryUniverse={(updater) =>
+              setProject((prev) => updateMemoryUniverseInProject(prev, updater))
+            }
             onUpdatePolaroids={handleUpdatePolaroids}
             onOpenPolaroidsPicker={() => setOpenPopover('polaroids')}
             onAdjustingChange={handlePhotoAdjustingChange}

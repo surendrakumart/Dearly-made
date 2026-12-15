@@ -1,76 +1,104 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addMilestonePlanet,
   buildGalaxyStarNodes,
+  collectGiftPhotoItems,
+  countGiftPhotos,
   createDefaultMemoryUniverseConfig,
   generateConstellationHeartPoints,
   generateHeartParticleTargets,
   getNebulaPalette,
   normalizeMemoryUniverseConfig,
-  removeMilestonePlanet,
-  updateMilestonePlanet,
 } from './memoryUniverse';
 import {
+  createBouquetChapter,
+  createOpenWhenChapter,
   createPolaroidsChapter,
   createProjectFromScratch,
 } from './giftProject';
 import { addPolaroidPhoto } from './chaptersMedia';
+import { normalizeDigicamCoverConfig } from './scrapbookStationery';
 
 test('normalizeMemoryUniverseConfig preserves valid palette and sanitizes invalid palette', () => {
   const valid = normalizeMemoryUniverseConfig({
     senderName: 'Ananya',
     recipientName: 'Arjun',
     paletteId: 'midnight_sapphire',
-    milestones: [{ id: 'm1', date: 'June 2019', title: 'First Rain', story: 'Shared an umbrella.' }],
   });
   assert.equal(valid.senderName, 'Ananya');
   assert.equal(valid.recipientName, 'Arjun');
   assert.equal(valid.paletteId, 'midnight_sapphire');
-  assert.equal(valid.milestones.length, 1);
 
   const fallback = normalizeMemoryUniverseConfig({
     paletteId: 'unknown' as never,
   });
   assert.equal(fallback.paletteId, 'rose_gold');
   assert.equal(getNebulaPalette(fallback.paletteId).label, 'Rose-Gold Nebula');
+
+  const defaults = createDefaultMemoryUniverseConfig();
+  assert.equal(defaults.senderName, 'Me');
+  assert.equal(defaults.recipientName, 'You');
 });
 
-test('milestone CRUD helpers add, update, and remove planets cleanly', () => {
-  let cfg = createDefaultMemoryUniverseConfig({ milestones: [] });
-  cfg = addMilestonePlanet(cfg, { date: 'March 2022', title: 'Paris Walk', story: 'Warm croissants.' });
-  assert.equal(cfg.milestones.length, 1);
-  const id = cfg.milestones[0].id;
-
-  cfg = updateMilestonePlanet(cfg, id, { title: 'Paris Evening Walk' });
-  assert.equal(cfg.milestones[0].title, 'Paris Evening Walk');
-
-  cfg = removeMilestonePlanet(cfg, id);
-  assert.equal(cfg.milestones.length, 0);
-});
-
-test('buildGalaxyStarNodes merges gift photos and milestone planets onto deterministic 3D spiral arms', () => {
+test('collectGiftPhotoItems & countGiftPhotos aggregate unique photos across Polaroids, Open When, Bouquet, and Digicam', () => {
   const project = createProjectFromScratch();
-  const pol = createPolaroidsChapter();
-  pol.data = addPolaroidPhoto(pol.data, 'https://example.com/p1.jpg', { caption: 'Beach day' });
-  pol.data = addPolaroidPhoto(pol.data, 'https://example.com/p2.jpg', { caption: 'Sunset roof' });
-  project.chapters.push(pol);
+  assert.equal(countGiftPhotos(project), 0);
 
-  const cfg = createDefaultMemoryUniverseConfig({
-    milestones: [
-      { id: 'm1', date: 'June 2019', title: 'Met in Cafe', story: 'Two oat lattes.' },
-      { id: 'm2', date: 'Dec 2023', title: 'Snowfall', story: 'Midnight train.' },
-    ],
+  const pol = createPolaroidsChapter();
+  pol.data = addPolaroidPhoto(pol.data, 'https://example.com/p1.jpg', {
+    caption: 'Beach day',
+    date: 'June 2024',
+  });
+  pol.data = addPolaroidPhoto(pol.data, 'https://example.com/p2.jpg', {
+    caption: 'Sunset roof',
+  });
+  // Duplicate URL should deduplicate
+  pol.data = addPolaroidPhoto(pol.data, 'https://example.com/p1.jpg', {
+    caption: 'Duplicate',
   });
 
-  const nodes = buildGalaxyStarNodes(project, cfg);
-  assert.equal(nodes.length, 4);
-  const photos = nodes.filter((n) => n.kind === 'photo');
-  const milestones = nodes.filter((n) => n.kind === 'milestone');
-  assert.equal(photos.length, 2);
-  assert.equal(milestones.length, 2);
-  assert.equal(photos[0].totalInKind, 2);
-  assert.equal(milestones[0].dateLabel, 'June 2019');
+  const ow = createOpenWhenChapter();
+  ow.data.envelopes[0].photoUrl = 'https://example.com/ow1.jpg';
+
+  const bouquet = createBouquetChapter();
+  bouquet.data.photoPetals = ['https://example.com/petal1.jpg'];
+
+  project.chapters.push(pol, ow, bouquet);
+  project.digicamCover = normalizeDigicamCoverConfig({
+    enabled: true,
+    photoUrl: 'https://example.com/cover.jpg',
+    dateStamp: '2025.02.14',
+  });
+
+  const items = collectGiftPhotoItems(project);
+  assert.equal(items.length, 5);
+  assert.equal(countGiftPhotos(project), 5);
+  assert.equal(items[0].caption, 'Beach day');
+  assert.equal(items[0].date, 'June 2024');
+  assert.equal(items[4].caption, 'Captured 2025.02.14');
+});
+
+test('buildGalaxyStarNodes maps uploaded photos onto deterministic 3D spiral arms with zero milestones', () => {
+  const emptyProject = createProjectFromScratch();
+  assert.deepEqual(buildGalaxyStarNodes(emptyProject), []);
+
+  const project = createProjectFromScratch();
+  const pol = createPolaroidsChapter();
+  pol.data = addPolaroidPhoto(pol.data, 'https://example.com/p1.jpg', {
+    caption: 'Beach day',
+    date: 'June 2024',
+  });
+  pol.data = addPolaroidPhoto(pol.data, 'https://example.com/p2.jpg', {
+    caption: 'Sunset roof',
+  });
+  project.chapters.push(pol);
+
+  const nodes = buildGalaxyStarNodes(project);
+  assert.equal(nodes.length, 2);
+  assert.ok(nodes.every((n) => n.kind === 'photo'));
+  assert.equal(nodes[0].totalInKind, 2);
+  assert.equal(nodes[0].dateLabel, 'June 2024');
+  assert.equal(nodes[1].caption, 'Sunset roof');
 
   for (const node of nodes) {
     assert.ok(Number.isFinite(node.x) && Number.isFinite(node.y) && Number.isFinite(node.z));

@@ -15,6 +15,7 @@ interface RecipientLoveNotesChapterProps {
   data: LoveNotesChapterData;
   chapterIndex?: number;
   previewMode?: boolean;
+  compact?: boolean;
 }
 
 export function LoveNoteFlipCard({
@@ -24,6 +25,7 @@ export function LoveNoteFlipCard({
   isFlipped,
   onToggleFlip,
   prefersReducedMotion,
+  cardHeightClass = 'h-[168px] sm:h-[176px]',
 }: {
   note: LoveNoteItem;
   index: number;
@@ -31,6 +33,7 @@ export function LoveNoteFlipCard({
   isFlipped: boolean;
   onToggleFlip: () => void;
   prefersReducedMotion: boolean;
+  cardHeightClass?: string;
 }) {
   const accent = LOVE_NOTE_ACCENT_STYLES[note.accentColor];
   const tiltDeg = getLoveNoteTiltDeg(index);
@@ -48,7 +51,7 @@ export function LoveNoteFlipCard({
         perspective: 950,
         transform: `rotate(${tiltDeg}deg)`,
       }}
-      className="h-[168px] w-full sm:h-[176px]"
+      className={`${cardHeightClass} w-full`}
     >
       <motion.button
         type="button"
@@ -201,8 +204,8 @@ export function LoveNoteFlipCard({
             />
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-0.5 py-1.5">
-            <p className="font-hand text-[17px] leading-snug text-ink sm:text-[18px]">
+          <div className="min-h-0 flex-1 overflow-hidden px-0.5 py-1">
+            <p className="line-clamp-4 font-hand text-[clamp(0.9rem,2.1vh,1.12rem)] leading-snug text-ink">
               {note.message}
             </p>
           </div>
@@ -220,6 +223,7 @@ export function RecipientLoveNotesChapter({
   data,
   chapterIndex = 0,
   previewMode = false,
+  compact = false,
 }: RecipientLoveNotesChapterProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const normalized = normalizeLoveNotesData(data);
@@ -244,29 +248,46 @@ export function RecipientLoveNotesChapter({
     setDiscoveredIds((prev) => (prev.includes(noteId) ? prev : [...prev, noteId]));
   };
 
+  const compactCardHeightClass =
+    normalized.notes.length > 4
+      ? 'h-[108px] sm:h-[120px]'
+      : 'h-[132px] sm:h-[148px]';
+
   return (
     <section
       data-testid="recipient-love-notes-chapter"
       data-chapter-index={chapterIndex}
-      className={`card-paper relative overflow-hidden rounded-3xl border border-hairline px-4 pt-6 sm:px-7 sm:pt-7 ${
-        previewMode ? 'pb-6' : 'pb-10'
+      className={`card-paper relative overflow-hidden rounded-3xl border border-hairline ${
+        compact
+          ? 'px-3 py-3.5 sm:px-5 sm:py-4'
+          : `px-4 pt-6 sm:px-7 sm:pt-7 ${previewMode ? 'pb-6' : 'pb-10'}`
       }`}
     >
       <div className="text-center">
-        <p className="font-hand text-xl text-rose-deep">
+        <p className={`font-hand text-rose-deep ${compact ? 'text-lg' : 'text-xl'}`}>
           Keep flipping each card
         </p>
-        <h2 className="mt-0.5 font-serif text-2xl font-semibold text-ink sm:text-3xl">
+        <h2
+          className={`mt-0.5 font-serif font-semibold text-ink ${
+            compact ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
+          }`}
+        >
           {normalized.title}
         </h2>
       </div>
 
-      {/* Container-responsive grid: 2 wide cards inside narrow stack/book frames, 3 across on wide scroll pages */}
+      {/* Container-responsive grid */}
       <div
         data-testid="love-notes-grid"
-        className={`mt-5 grid grid-cols-[repeat(auto-fit,minmax(136px,1fr))] gap-3 px-1 py-2 sm:gap-3.5 ${
-          normalized.notes.length > 6 ? 'max-h-[420px] overflow-y-auto' : ''
-        }`}
+        className={
+          compact
+            ? `mt-2.5 grid ${
+                normalized.notes.length > 4
+                  ? 'grid-cols-2 sm:grid-cols-3'
+                  : 'grid-cols-2'
+              } gap-2 px-0.5 py-1`
+            : 'mt-5 grid grid-cols-[repeat(auto-fit,minmax(136px,1fr))] gap-3 px-1 py-2 sm:gap-3.5'
+        }
       >
         {normalized.notes.map((note, idx) => (
           <LoveNoteFlipCard
@@ -277,12 +298,17 @@ export function RecipientLoveNotesChapter({
             isFlipped={flippedIds.includes(note.id)}
             onToggleFlip={() => handleToggleFlip(note.id)}
             prefersReducedMotion={prefersReducedMotion}
+            cardHeightClass={compact ? compactCardHeightClass : undefined}
           />
         ))}
       </div>
 
       {/* Progress Whisper & All-Discovered Golden Heart Flourish */}
-      <div className="mt-4 flex flex-col items-center justify-center gap-1.5 text-center">
+      <div
+        className={`flex flex-col items-center justify-center gap-1 text-center ${
+          compact ? 'mt-2' : 'mt-4 gap-1.5'
+        }`}
+      >
         <p
           data-testid="love-notes-progress"
           className="text-xs font-medium text-ink-muted tabular-nums"

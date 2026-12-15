@@ -60,10 +60,37 @@ export function CuteKeepsakeMascot({
   }
 
   const isKitten = mascot === 'kitten';
-  const furMain = isKitten ? '#F3DEC9' : '#C9986E';
-  const furShade = isKitten ? '#E3C3A7' : '#AF7E56';
-  const earInner = isKitten ? '#F2B9C0' : '#EBC0B8';
-  const muzzleFill = isKitten ? '#FFF8F0' : '#F4E2CE';
+  const isBunny = mascot === 'bunny';
+  const isShiba = mascot === 'shiba';
+
+  const furMain = isBunny
+    ? '#FBF4EE'
+    : isShiba
+      ? '#DDA163'
+      : isKitten
+        ? '#F3DEC9'
+        : '#C9986E';
+  const furShade = isBunny
+    ? '#EADBD0'
+    : isShiba
+      ? '#C38547'
+      : isKitten
+        ? '#E3C3A7'
+        : '#AF7E56';
+  const earInner = isBunny
+    ? '#F4B6C2'
+    : isShiba
+      ? '#F2BCC2'
+      : isKitten
+        ? '#F2B9C0'
+        : '#EBC0B8';
+  const muzzleFill = isBunny
+    ? '#FFFFFF'
+    : isShiba
+      ? '#FFF6EB'
+      : isKitten
+        ? '#FFF8F0'
+        : '#F4E2CE';
   const strokeInk = '#3D2B24';
 
   const bodyAnimate = prefersReducedMotion
@@ -186,11 +213,15 @@ export function CuteKeepsakeMascot({
           </g>
         )}
 
-        {/* Kitten swishing tail behind body */}
-        {isKitten && (
+        {/* Kitten or Shiba swishing tail behind body */}
+        {(isKitten || isShiba) && (
           <motion.path
-            d="M126 146 C148 144, 158 128, 150 112 C146 105, 138 108, 141 116 C145 125, 139 135, 124 137"
-            fill={furMain}
+            d={
+              isShiba
+                ? 'M124 146 C149 144, 159 124, 149 109 C143 100, 131 104, 134 114 C136 121, 144 123, 140 131 C136 137, 129 138, 122 138'
+                : 'M126 146 C148 144, 158 128, 150 112 C146 105, 138 108, 141 116 C145 125, 139 135, 124 137'
+            }
+            fill={isShiba ? muzzleFill : furMain}
             stroke={strokeInk}
             strokeWidth="2.4"
             strokeLinecap="round"
@@ -200,9 +231,27 @@ export function CuteKeepsakeMascot({
                 ? { rotate: 0 }
                 : expression === 'pleading'
                   ? { rotate: [-3, 1, -3] }
-                  : { rotate: [-6, 8, -6] }
+                  : expression === 'excited'
+                    ? { rotate: [-12, 14, -12] }
+                    : { rotate: [-6, 8, -6] }
             }
-            transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+            transition={{
+              duration: expression === 'excited' ? 0.6 : 2.2,
+              repeat: Infinity,
+              ease: 'easeInOut',
+            }}
+          />
+        )}
+
+        {/* Bunny fluffy cotton tail */}
+        {isBunny && (
+          <circle
+            cx="131"
+            cy="144"
+            r="10"
+            fill="#FFFFFF"
+            stroke={strokeInk}
+            strokeWidth="2.2"
           />
         )}
 
@@ -237,42 +286,106 @@ export function CuteKeepsakeMascot({
           }
           transition={{ duration: 0.3 }}
         >
-          {isKitten ? (
+          {isBunny ? (
             <>
-              {/* Pointed kitten ears */}
+              {/* Tall plush Bunny ears (flop down tenderly when pleading) */}
+              <motion.g
+                style={{ transformBox: 'view-box', transformOrigin: '69px 56px' }}
+                animate={{
+                  rotate:
+                    expression === 'pleading'
+                      ? -48
+                      : expression === 'excited'
+                        ? [-7, -2, -7]
+                        : -10,
+                }}
+                transition={{
+                  duration: expression === 'excited' ? 0.55 : 0.35,
+                  repeat: expression === 'excited' ? Infinity : 0,
+                }}
+              >
+                <ellipse
+                  cx="67"
+                  cy="31"
+                  rx="11.5"
+                  ry="27"
+                  fill={furMain}
+                  stroke={strokeInk}
+                  strokeWidth="2.5"
+                />
+                <ellipse cx="67" cy="33" rx="6" ry="18" fill={earInner} />
+              </motion.g>
+              <motion.g
+                style={{ transformBox: 'view-box', transformOrigin: '111px 56px' }}
+                animate={{
+                  rotate:
+                    expression === 'pleading'
+                      ? 48
+                      : expression === 'excited'
+                        ? [7, 2, 7]
+                        : 10,
+                }}
+                transition={{
+                  duration: expression === 'excited' ? 0.55 : 0.35,
+                  repeat: expression === 'excited' ? Infinity : 0,
+                }}
+              >
+                <ellipse
+                  cx="113"
+                  cy="31"
+                  rx="11.5"
+                  ry="27"
+                  fill={furMain}
+                  stroke={strokeInk}
+                  strokeWidth="2.5"
+                />
+                <ellipse cx="113" cy="33" rx="6" ry="18" fill={earInner} />
+              </motion.g>
+            </>
+          ) : isKitten || isShiba ? (
+            <>
+              {/* Pointed kitten / Shiba triangle ears */}
               <motion.g
                 style={{ transformBox: 'view-box', transformOrigin: '64px 58px' }}
                 animate={{
-                  rotate: expression === 'pleading' ? -12 : 0,
-                  x: expression === 'pleading' ? -1 : 0,
+                  rotate: expression === 'pleading' ? (isShiba ? -16 : -12) : 0,
+                  x: expression === 'pleading' ? -1.5 : 0,
                 }}
                 transition={{ duration: 0.35 }}
               >
                 <path
-                  d="M48 70 L53 38 C54 33, 60 32, 64 36 L78 54 Z"
+                  d={
+                    isShiba
+                      ? 'M46 72 L50 36 C51 31, 58 30, 62 35 L78 54 Z'
+                      : 'M48 70 L53 38 C54 33, 60 32, 64 36 L78 54 Z'
+                  }
                   fill={furMain}
                   stroke={strokeInk}
                   strokeWidth="2.5"
                   strokeLinejoin="round"
                 />
-                <path d="M55 62 L57 44 L70 55 Z" fill={earInner} />
+                <path d="M55 62 L56.5 43 L70 55 Z" fill={earInner} />
               </motion.g>
               <motion.g
                 style={{ transformBox: 'view-box', transformOrigin: '116px 58px' }}
                 animate={{
-                  rotate: expression === 'pleading' ? 12 : 0,
-                  x: expression === 'pleading' ? 1 : 0,
+                  rotate: expression === 'pleading' ? (isShiba ? 16 : 12) : 0,
+                  x: expression === 'pleading' ? 1.5 : 0,
                 }}
                 transition={{ duration: 0.35 }}
               >
                 <path
-                  d="M132 70 L127 38 C126 33, 120 32, 116 36 L102 54 Z"
+                  d={
+                    isShiba
+                      ? 'M134 72 L130 36 C129 31, 122 30, 118 35 L102 54 Z'
+                      : 'M132 70 L127 38 C126 33, 120 32, 116 36 L102 54 Z'
+                  }
                   fill={furMain}
                   stroke={strokeInk}
                   strokeWidth="2.5"
                   strokeLinejoin="round"
                 />
-                <path d="M125 62 L123 44 L110 55 Z" fill={earInner} />
+                <path d="M125 62 L123.5 43 L110 55 Z" fill={earInner} />
               </motion.g>
             </>
           ) : (
@@ -329,6 +442,18 @@ export function CuteKeepsakeMascot({
           strokeWidth="2.5"
         />
 
+        {/* Shiba cream urajiro cheek mask + signature brow dots */}
+        {isShiba && (
+          <g>
+            <path
+              d="M50 86 C50 106, 67 116, 90 116 C113 116, 130 106, 130 86 C122 86, 114 82, 106 84 C99 86, 95 79, 90 79 C85 79, 81 86, 74 84 C66 82, 58 86, 50 86 Z"
+              fill={muzzleFill}
+            />
+            <ellipse cx="72" cy="64" rx="4.2" ry="2.6" fill={muzzleFill} />
+            <ellipse cx="108" cy="64" rx="4.2" ry="2.6" fill={muzzleFill} />
+          </g>
+        )}
+
         {/* Subtle tabby forehead stripes for kitten */}
         {isKitten && (
           <g stroke={furShade} strokeWidth="2.6" strokeLinecap="round">
@@ -375,9 +500,9 @@ export function CuteKeepsakeMascot({
           style={{ transformBox: 'view-box', transformOrigin: '118px 89px' }}
         />
 
-        {/* Kitten whiskers */}
-        {isKitten && (
-          <g stroke={strokeInk} strokeWidth="1.5" strokeLinecap="round" strokeOpacity="0.65">
+        {/* Kitten & Bunny whiskers */}
+        {(isKitten || isBunny) && (
+          <g stroke={strokeInk} strokeWidth="1.5" strokeLinecap="round" strokeOpacity="0.6">
             <path d="M46 86 L57 88" />
             <path d="M45 93 L57 93" />
             <path d="M134 86 L123 88" />
@@ -467,11 +592,11 @@ export function CuteKeepsakeMascot({
         {/* Nose */}
         <path
           d={
-            isKitten
+            isKitten || isBunny
               ? 'M86 86.5 L94 86.5 L90 91 Z'
               : 'M85 86 C85 84, 95 84, 95 86 C95 89.2, 92 91.2, 90 91.2 C88 91.2, 85 89.2, 85 86 Z'
           }
-          fill={isKitten ? '#D98692' : strokeInk}
+          fill={isKitten || isBunny ? '#D98692' : strokeInk}
         />
 
         {/* Mouth by Expression State */}

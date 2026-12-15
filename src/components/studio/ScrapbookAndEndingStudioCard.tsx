@@ -8,7 +8,9 @@ import {
   type PopupMascotKind,
 } from '../../utils/giftProject';
 import {
+  FINALE_BANNER_THEMES,
   normalizeDigicamCoverConfig,
+  normalizeFinaleBannerTheme,
   normalizeGiftEndingConfig,
   normalizeOpeningQuoteConfig,
 } from '../../utils/scrapbookStationery';
@@ -449,6 +451,62 @@ export function ScrapbookAndEndingStudioCard({
               </div>
             </div>
 
+            {/* Finale Card Background / Banner Theme Picker (5 seasonal themes) */}
+            <div className="rounded-xl border border-[#D8C39E]/75 bg-[#FAF7F0]/70 p-3">
+              <div className="mb-2 flex items-baseline justify-between gap-2">
+                <p className="text-xs font-semibold text-[#5C534E]">
+                  Finale Card Background Theme
+                </p>
+                <span className="text-[11px] font-medium text-[#2C3B31]">
+                  {
+                    FINALE_BANNER_THEMES.find(
+                      (t) =>
+                        t.id ===
+                        normalizeFinaleBannerTheme(ending.backgroundTheme)
+                    )?.label
+                  }
+                </span>
+              </div>
+              <div
+                data-testid="ending-theme-selector"
+                className="grid grid-cols-2 gap-2 sm:grid-cols-5"
+              >
+                {FINALE_BANNER_THEMES.map((theme) => {
+                  const active =
+                    normalizeFinaleBannerTheme(ending.backgroundTheme) ===
+                    theme.id;
+                  return (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      aria-pressed={active}
+                      data-testid={`ending-theme-${theme.id}`}
+                      onClick={() =>
+                        onUpdateProject((prev) =>
+                          updateGiftEndingInProject(prev, {
+                            backgroundTheme: theme.id,
+                          })
+                        )
+                      }
+                      className={`flex flex-col items-start overflow-hidden rounded-xl border-2 text-left transition-all ${
+                        active
+                          ? 'border-[#2C3B31] bg-white shadow-xs'
+                          : 'border-[#D8C39E]/75 bg-white/80 hover:border-[#2C3B31]/55'
+                      }`}
+                    >
+                      <div
+                        className="h-8 w-full border-b border-black/10"
+                        style={{ background: theme.swatchGradient }}
+                      />
+                      <span className="px-2 py-1.5 text-[11px] font-semibold leading-tight text-[#2C2627]">
+                        {theme.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Stamp Avatar Photo */}
             <div className="flex flex-wrap items-center gap-2">
               <input
@@ -529,7 +587,7 @@ export function ScrapbookAndEndingStudioCard({
                     placeholder="If you've made it through these letters..."
                     className="w-full rounded-xl border border-[#D8C39E] bg-white px-3 py-2 text-xs text-[#2C2627] focus:border-[#2C3B31] focus:outline-none"
                   />
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[11px] font-semibold text-[#6E625B]">
                       Character:
                     </span>
@@ -537,6 +595,8 @@ export function ScrapbookAndEndingStudioCard({
                       [
                         { id: 'bear', label: 'Honey Bear' },
                         { id: 'kitten', label: 'Cream Kitten' },
+                        { id: 'bunny', label: 'Fluffy Bunny' },
+                        { id: 'shiba', label: 'Blushing Shiba' },
                       ] as Array<{ id: PopupMascotKind; label: string }>
                     ).map((opt) => (
                       <button

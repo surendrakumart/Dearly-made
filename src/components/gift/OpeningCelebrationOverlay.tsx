@@ -19,6 +19,7 @@ interface OpeningCelebrationOverlayProps {
   active: boolean;
   darkMood?: boolean;
   density?: 'full' | 'preview';
+  scope?: 'viewport' | 'container';
 }
 
 /* ============================================================================
@@ -781,6 +782,7 @@ export function OpeningCelebrationOverlay({
   active,
   darkMood = false,
   density = 'full',
+  scope = 'container',
 }: OpeningCelebrationOverlayProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const normalized = normalizeOpeningEffect(effect);
@@ -795,7 +797,24 @@ export function OpeningCelebrationOverlay({
       data-testid="opening-celebration-overlay"
       data-opening-effect={normalized}
       data-curtain-theme={normalizedTheme}
-      className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
+      style={
+        scope === 'viewport'
+          ? {
+              position: 'fixed',
+              inset: 0,
+              width: '100vw',
+              height: '100dvh',
+              zIndex: 15,
+              pointerEvents: 'none',
+              overflow: 'hidden',
+            }
+          : undefined
+      }
+      className={
+        scope === 'viewport'
+          ? 'pointer-events-none overflow-hidden'
+          : 'pointer-events-none absolute inset-0 z-20 overflow-hidden'
+      }
       aria-hidden="true"
     >
       {normalized === 'flowers' && (

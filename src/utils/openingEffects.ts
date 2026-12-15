@@ -14,10 +14,11 @@ export type FlowerCurtainThemeId =
 export const DEFAULT_OPENING_EFFECT: OpeningEffectId = 'flowers';
 export const DEFAULT_FLOWER_CURTAIN_THEME: FlowerCurtainThemeId = 'lush_garden';
 
-export const INTRO_CURTAIN_BLOOM_MS = 1000;
+export const INTRO_CURTAIN_BLOOM_MS = 1100;
+export const INTRO_CURTAIN_HOLD_MS = 250;
 export const INTRO_CURTAIN_PART_MS = 1100;
 export const INTRO_CURTAIN_TOTAL_MS =
-  INTRO_CURTAIN_BLOOM_MS + INTRO_CURTAIN_PART_MS;
+  INTRO_CURTAIN_BLOOM_MS + INTRO_CURTAIN_HOLD_MS + INTRO_CURTAIN_PART_MS;
 
 export interface OpeningEffectOption {
   id: OpeningEffectId;

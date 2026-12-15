@@ -208,7 +208,7 @@ export function GiftBox3TapReveal({
 
       {/* Interactive 3D Tactile Keepsake Box Stage */}
       <div
-        className="relative mt-6 flex h-[288px] w-full max-w-[336px] items-center justify-center sm:h-[304px]"
+        className="relative mt-6 flex w-[min(82vw,380px)] aspect-[320/268] items-center justify-center"
         style={{ perspective: 1300 }}
       >
         {/* Soft Ground Contact Shadow */}
@@ -273,7 +273,7 @@ export function GiftBox3TapReveal({
             userSelect: 'none',
             WebkitUserSelect: 'none',
           }}
-          className="relative flex h-[256px] w-[320px] cursor-pointer items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-teal"
+          className="relative flex w-full aspect-[320/260] cursor-pointer items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-teal"
         >
           <svg
             viewBox="0 0 320 260"

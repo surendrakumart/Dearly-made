@@ -145,6 +145,17 @@ export function extractProjectPhotos(project: GiftProject): ProjectPhotoChoice[]
           label: env.label?.trim() || `Envelope ${idx + 1}`,
         });
       });
+    } else if (chapter.type === 'letter' && chapter.data.openWhen) {
+      chapter.data.openWhen.envelopes.forEach((env, idx) => {
+        const url = env.photoUrl?.trim();
+        if (!url || seen.has(url)) return;
+        seen.add(url);
+        photos.push({
+          id: `${env.id}-photo-${idx}`,
+          url,
+          label: env.label?.trim() || `Envelope ${idx + 1}`,
+        });
+      });
     } else if (chapter.type === 'bouquet' && Array.isArray(chapter.data.photoPetals)) {
       chapter.data.photoPetals.forEach((petalUrl, idx) => {
         const url = typeof petalUrl === 'string' ? petalUrl.trim() : '';

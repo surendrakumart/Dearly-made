@@ -1,3 +1,5 @@
+import { audioCoordinator } from './audioCoordinator';
+
 export type BalloonsPaletteId = 'blush_gold' | 'sage_cream' | 'twilight_pastel';
 
 export interface BalloonsChapterData {
@@ -232,11 +234,13 @@ export function splitMessageIntoBalloonChunks(rawMessage: string): string[] {
 }
 
 /**
- * Plays a gentle, non-startling Web Audio "pop" on user tap.
+ * Plays a realistic synthesized Web Audio latex balloon "pop" on user tap.
+ * Plays even when ambient BGM is 'none' — silenced only if user explicitly muted audio.
  * Safe in headless/muted environments—never throws if AudioContext is unavailable.
  */
 export function playSoftBalloonPop(): void {
   if (typeof window === 'undefined') return;
+  if (audioCoordinator.isAudioMuted()) return;
   try {
     const AudioCtx =
       window.AudioContext ||
@@ -246,21 +250,58 @@ export function playSoftBalloonPop(): void {
 
     const ctx = new AudioCtx();
     const now = ctx.currentTime;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => undefined);
+    }
 
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(240, now);
-    osc.frequency.exponentialRampToValueAtTime(72, now + 0.065);
+    // 1. Crisp latex snap: short white noise burst shaped with a resonant bandpass
+    const noiseDuration = 0.045;
+    const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * noiseDuration));
+    const noiseBuffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const channel = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i += 1) {
+      const env = Math.pow(1 - i / sampleCount, 2.4);
+      channel[i] = (Math.random() * 2 - 1) * env;
+    }
 
-    gain.gain.setValueAtTime(0.08, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+    const noiseSrc = ctx.createBufferSource();
+    noiseSrc.buffer = noiseBuffer;
 
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.08);
-    osc.onended = () => {
+    const bandpass = ctx.createBiquadFilter();
+    bandpass.type = 'bandpass';
+    bandpass.frequency.setValueAtTime(1650, now);
+    bandpass.frequency.exponentialRampToValueAtTime(620, now + 0.035);
+    bandpass.Q.setValueAtTime(1.5, now);
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.001, now);
+    noiseGain.gain.linearRampToValueAtTime(0.42, now + 0.002);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + noiseDuration);
+
+    noiseSrc.connect(bandpass);
+    bandpass.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+
+    // 2. Hollow air-cavity pressure release thump (210Hz -> 46Hz in 75ms)
+    const thumpOsc = ctx.createOscillator();
+    const thumpGain = ctx.createGain();
+    thumpOsc.type = 'triangle';
+    thumpOsc.frequency.setValueAtTime(215, now);
+    thumpOsc.frequency.exponentialRampToValueAtTime(46, now + 0.075);
+
+    thumpGain.gain.setValueAtTime(0.001, now);
+    thumpGain.gain.linearRampToValueAtTime(0.28, now + 0.003);
+    thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+
+    thumpOsc.connect(thumpGain);
+    thumpGain.connect(ctx.destination);
+
+    noiseSrc.start(now);
+    noiseSrc.stop(now + noiseDuration);
+    thumpOsc.start(now);
+    thumpOsc.stop(now + 0.09);
+
+    thumpOsc.onended = () => {
       void ctx.close().catch(() => undefined);
     };
   } catch {

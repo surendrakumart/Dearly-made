@@ -5,12 +5,18 @@ import {
   type BouquetChapterData,
 } from './bouquet';
 import {
+  normalizeAmbientTrackId,
+  type AmbientBgmTrackId,
+} from './ambientChime';
+import {
   createDefaultFinaleData,
   createDefaultMusicData,
   createDefaultPolaroidsData,
   normalizeFinaleData,
   normalizeMusicData,
+  normalizePolaroidLayoutStyle,
   normalizePolaroidsData,
+  resolveAmbientTrack,
   type FinaleChapterData,
   type MusicChapterData,
   type PolaroidsChapterData,
@@ -143,6 +149,8 @@ export type TextSizeId = 'sm' | 'md' | 'lg';
 
 export type LetterBackgroundId = 'static' | 'petals' | 'sparkles';
 
+export type LetterMode = 'classic' | 'typewriter' | 'open_when';
+
 export interface LetterChapterData {
   recipientName: string;
   message: string;
@@ -154,6 +162,18 @@ export interface LetterChapterData {
   background: LetterBackgroundId;
   typewriter: boolean;
   ruledPaperTypewriter?: boolean;
+  letterMode?: LetterMode;
+  openWhen?: OpenWhenChapterData;
+}
+
+export function resolveLetterMode(
+  data?: Partial<LetterChapterData> | null
+): LetterMode {
+  if (data?.letterMode === 'open_when') return 'open_when';
+  if (data?.letterMode === 'typewriter' || Boolean(data?.ruledPaperTypewriter)) {
+    return 'typewriter';
+  }
+  return 'classic';
 }
 
 export interface LetterGiftChapter {
@@ -230,7 +250,14 @@ export type GiftChapter =
 
 export type LockVisualStyle = 'classic' | 'heart_keypad';
 export type LockPlacement = 'before_open' | 'mid_gift';
-export type PopupMascotKind = 'bear' | 'kitten';
+export type PopupMascotKind = 'bear' | 'kitten' | 'bunny' | 'shiba';
+
+export function normalizePopupMascotKind(raw: unknown): PopupMascotKind {
+  if (raw === 'kitten' || raw === 'bunny' || raw === 'shiba') {
+    return raw;
+  }
+  return 'bear';
+}
 
 export interface GiftLock {
   enabled: boolean;
@@ -259,6 +286,7 @@ export interface GiftProject {
   openingVariant: OpeningVariant;
   keepsakeBox?: KeepsakeBoxConfig;
   mood: GiftMood;
+  ambientTrack?: AmbientBgmTrackId;
   backgroundPreset?: GiftBackgroundPresetId;
   openingEffect?: OpeningEffectId;
   curtainTheme?: FlowerCurtainThemeId;
@@ -1014,6 +1042,68 @@ export function removeChapterFromProject(
   };
 }
 
+export function isMemoryUniversePolaroidsChapter(
+  chapter: Pick<GiftChapter, 'type'> & { data?: unknown }
+): chapter is PolaroidsGiftChapter {
+  if (chapter.type !== 'polaroids' || !chapter.data || typeof chapter.data !== 'object') {
+    return false;
+  }
+  const raw = chapter.data as Partial<PolaroidsChapterData>;
+  return normalizePolaroidLayoutStyle(raw.layoutStyle) === 'memory_universe';
+}
+
+export function hasActiveMemoryUniverse(
+  project: Pick<GiftProject, 'chapters'>
+): boolean {
+  return project.chapters.some(
+    (ch) => isMemoryUniversePolaroidsChapter(ch) && ch.data.photos.length > 0
+  );
+}
+
+export function enforceLockedLastUniverseChapters(
+  chapters: GiftChapter[]
+): GiftChapter[] {
+  const universeChapters = chapters.filter((ch) =>
+    isMemoryUniversePolaroidsChapter(ch)
+  );
+  if (universeChapters.length === 0) return chapters;
+
+  const otherNonFinale = chapters.filter(
+    (ch) => ch.type !== 'finale' && !isMemoryUniversePolaroidsChapter(ch)
+  );
+  const finaleChapters = chapters.filter((ch) => ch.type === 'finale');
+  const next = [...otherNonFinale, ...universeChapters, ...finaleChapters];
+  const unchanged =
+    next.length === chapters.length &&
+    next.every((ch, idx) => ch.id === chapters[idx]?.id);
+  return unchanged ? chapters : next;
+}
+
+export function partitionChaptersWithUniverse(chapters: GiftChapter[]): {
+  regularChapters: GiftChapter[];
+  finaleChapters: GiftChapter[];
+  universeChapter: PolaroidsGiftChapter | null;
+} {
+  let universeChapter: PolaroidsGiftChapter | null = null;
+  const regularChapters: GiftChapter[] = [];
+  const finaleChapters: GiftChapter[] = [];
+
+  for (const ch of chapters) {
+    if (ch.type === 'finale') {
+      finaleChapters.push(ch);
+    } else if (
+      isMemoryUniversePolaroidsChapter(ch) &&
+      ch.data.photos.length > 0
+    ) {
+      universeChapter = ch;
+    } else {
+      regularChapters.push(ch);
+    }
+  }
+
+  return { regularChapters, finaleChapters, universeChapter };
+}
+
 export function moveChapterInProject(
   project: GiftProject,
   chapterId: string,
@@ -1021,6 +1111,9 @@ export function moveChapterInProject(
 ): GiftProject {
   const index = project.chapters.findIndex((ch) => ch.id === chapterId);
   if (index === -1) return project;
+  if (isMemoryUniversePolaroidsChapter(project.chapters[index])) {
+    return project;
+  }
 
   const targetIndex = direction === 'up' ? index - 1 : index + 1;
   if (targetIndex < 0 || targetIndex >= project.chapters.length) {
@@ -1030,11 +1123,15 @@ export function moveChapterInProject(
   const nextChapters = [...project.chapters];
   const [moved] = nextChapters.splice(index, 1);
   nextChapters.splice(targetIndex, 0, moved);
+  const enforced = enforceLockedLastUniverseChapters(nextChapters);
+  if (enforced.every((ch, idx) => ch.id === project.chapters[idx]?.id)) {
+    return project;
+  }
 
   return {
     ...project,
     updatedAt: new Date().toISOString(),
-    chapters: nextChapters,
+    chapters: enforced,
   };
 }
 
@@ -1075,14 +1172,22 @@ export function updatePolaroidsChapterInProject(
   chapterId: string,
   updater: (prev: PolaroidsChapterData) => PolaroidsChapterData
 ): GiftProject {
+  const updatedChapters: GiftChapter[] = project.chapters.map((ch): GiftChapter => {
+    if (ch.id !== chapterId || ch.type !== 'polaroids') return ch;
+    const nextData = normalizePolaroidsData(updater(normalizePolaroidsData(ch.data)));
+    if (nextData.layoutStyle === 'memory_universe' && nextData.photos.length === 0) {
+      return {
+        ...ch,
+        data: { ...nextData, layoutStyle: 'scrapbook' as const },
+      };
+    }
+    return { ...ch, data: nextData };
+  });
+
   return {
     ...project,
     updatedAt: new Date().toISOString(),
-    chapters: project.chapters.map((ch) =>
-      ch.id === chapterId && ch.type === 'polaroids'
-        ? { ...ch, data: updater(normalizePolaroidsData(ch.data)) }
-        : ch
-    ),
+    chapters: enforceLockedLastUniverseChapters(updatedChapters),
   };
 }
 
@@ -1231,17 +1336,63 @@ export function updateBackgroundPresetInProject(
   };
 }
 
+export function resolveProjectAmbientTrack(
+  project: Pick<GiftProject, 'ambientTrack' | 'chapters'>
+): AmbientBgmTrackId {
+  if (project.ambientTrack !== undefined) {
+    return normalizeAmbientTrackId(project.ambientTrack, false);
+  }
+  const musicChapter = project.chapters.find(
+    (ch): ch is MusicGiftChapter => ch.type === 'spotify_songs'
+  );
+  return resolveAmbientTrack(musicChapter?.data);
+}
+
+export function updateAmbientTrackInProject(
+  project: GiftProject,
+  trackId: AmbientBgmTrackId
+): GiftProject {
+  const normalized = normalizeAmbientTrackId(trackId, false);
+  return {
+    ...project,
+    updatedAt: new Date().toISOString(),
+    ambientTrack: normalized,
+    chapters: project.chapters.map((ch) =>
+      ch.type === 'spotify_songs'
+        ? {
+            ...ch,
+            data: {
+              ...normalizeMusicData(ch.data),
+              ambientTrack: normalized,
+              ambientEnabled: normalized !== 'none',
+            },
+          }
+        : ch
+    ),
+  };
+}
+
 export function reorderChaptersInProject(
   project: GiftProject,
   fromIndex: number,
   toIndex: number
 ): GiftProject {
-  const nextChapters = reorderListItems(project.chapters, fromIndex, toIndex);
-  if (nextChapters === project.chapters) return project;
+  if (
+    project.chapters[fromIndex] &&
+    isMemoryUniversePolaroidsChapter(project.chapters[fromIndex])
+  ) {
+    return project;
+  }
+  const reordered = reorderListItems(project.chapters, fromIndex, toIndex);
+  if (reordered === project.chapters) return project;
+  const enforced = enforceLockedLastUniverseChapters(reordered);
+  if (enforced.every((ch, idx) => ch.id === project.chapters[idx]?.id)) {
+    return project;
+  }
   return {
     ...project,
     updatedAt: new Date().toISOString(),
-    chapters: nextChapters,
+    chapters: enforced,
   };
 }
 
@@ -1375,8 +1526,7 @@ export function normalizeGiftProject(raw: GiftProject): GiftProject {
     photoUrl: typeof raw.lock?.photoUrl === 'string' ? raw.lock.photoUrl : '',
   };
 
-  const mascot: PopupMascotKind =
-    raw.yesNoGate?.mascot === 'kitten' ? 'kitten' : 'bear';
+  const mascot = normalizePopupMascotKind(raw.yesNoGate?.mascot);
   const yesNoGate: YesNoGateConfig = {
     enabled:
       typeof raw.yesNoGate?.enabled === 'boolean'
@@ -1397,10 +1547,28 @@ export function normalizeGiftProject(raw: GiftProject): GiftProject {
         : '',
   };
 
+  const wasLegacyMemoryUniverse =
+    (raw.revealFlow as { pacing?: string } | undefined)?.pacing === 'memory_universe';
   const revealFlow = normalizeRevealFlow(raw.revealFlow);
 
   const normalizedChapters: GiftChapter[] = Array.isArray(raw.chapters)
     ? raw.chapters.map((ch) => {
+        if (ch.type === 'letter') {
+          const mode = resolveLetterMode(ch.data);
+          return {
+            id: ch.id,
+            type: 'letter',
+            data: {
+              ...ch.data,
+              letterMode: mode,
+              ruledPaperTypewriter:
+                mode === 'typewriter' || Boolean(ch.data?.ruledPaperTypewriter),
+              ...(ch.data?.openWhen
+                ? { openWhen: normalizeOpenWhenData(ch.data.openWhen) }
+                : {}),
+            },
+          };
+        }
         if (ch.type === 'bouquet') {
           return {
             id: ch.id,
@@ -1409,10 +1577,18 @@ export function normalizeGiftProject(raw: GiftProject): GiftProject {
           };
         }
         if (ch.type === 'polaroids') {
+          const pol = normalizePolaroidsData(ch.data);
+          if (wasLegacyMemoryUniverse && pol.photos.length > 0) {
+            return {
+              id: ch.id,
+              type: 'polaroids',
+              data: { ...pol, layoutStyle: 'memory_universe' },
+            };
+          }
           return {
             id: ch.id,
             type: 'polaroids',
-            data: normalizePolaroidsData(ch.data),
+            data: pol,
           };
         }
         if (ch.type === 'spotify_songs') {
@@ -1468,11 +1644,21 @@ export function normalizeGiftProject(raw: GiftProject): GiftProject {
       })
     : [];
 
+  const finalChapters = enforceLockedLastUniverseChapters(normalizedChapters);
+
+  const normalizedAmbientTrack =
+    raw.ambientTrack !== undefined
+      ? normalizeAmbientTrackId(raw.ambientTrack, false)
+      : undefined;
+
   return {
     ...raw,
     openingMode,
     openingVariant,
     keepsakeBox: normalizeKeepsakeBoxConfig(raw.keepsakeBox),
+    ...(normalizedAmbientTrack !== undefined
+      ? { ambientTrack: normalizedAmbientTrack }
+      : {}),
     backgroundPreset: normalizeGiftBackgroundPreset(
       raw.backgroundPreset,
       raw.mood
@@ -1486,7 +1672,7 @@ export function normalizeGiftProject(raw: GiftProject): GiftProject {
     digicamCover: normalizeDigicamCoverConfig(raw.digicamCover),
     ending: normalizeGiftEndingConfig(raw.ending),
     memoryUniverse: normalizeMemoryUniverseConfig(raw.memoryUniverse),
-    chapters: normalizedChapters,
+    chapters: finalChapters,
   };
 }
 

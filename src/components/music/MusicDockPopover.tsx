@@ -678,7 +678,7 @@ export function MusicDockPopover({
         </div>
       )}
 
-      {/* SECTION 3: BUILT-IN SOOTHING & NATURE BACKGROUND SOUNDSCAPES */}
+      {/* SECTION 3: BUILT-IN INSTRUMENTAL BACKGROUND MUSIC */}
       {subTab === 'ambience' && (
         <div className="space-y-3">
           <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">

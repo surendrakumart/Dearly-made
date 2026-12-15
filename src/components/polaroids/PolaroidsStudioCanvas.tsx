@@ -40,9 +40,17 @@ import {
 import { PolaroidLayoutSelector } from './PolaroidLayoutSelector';
 import { PhotoBoothFilmStrip } from './PhotoBoothFilmStrip';
 import { CutoutScrapbookTitle } from '../stationery/CutoutScrapbookTitle';
+import { MemoryUniverseStudioPanel } from '../studio/MemoryUniverseStudioPanel';
+import type { MemoryUniverseConfig } from '../../utils/memoryUniverse';
 
 interface PolaroidsStudioCanvasProps {
   data: PolaroidsChapterData;
+  memoryUniverse?: MemoryUniverseConfig;
+  onUpdateMemoryUniverse?: (
+    updater:
+      | Partial<MemoryUniverseConfig>
+      | ((prev: MemoryUniverseConfig) => MemoryUniverseConfig)
+  ) => void;
   onUpdatePolaroids: (
     updater: (prev: PolaroidsChapterData) => PolaroidsChapterData
   ) => void;
@@ -59,6 +67,8 @@ const WASHI_CLASS: Record<PolaroidWashiTone, string> = {
 
 export function PolaroidsStudioCanvas({
   data,
+  memoryUniverse,
+  onUpdateMemoryUniverse,
   onUpdatePolaroids,
   onOpenPolaroidsPicker,
   onAdjustingChange,
@@ -323,11 +333,12 @@ export function PolaroidsStudioCanvas({
           </p>
         </div>
 
-        <div data-testid="polaroids-canvas-layout-bar">
+        <div data-testid="polaroids-canvas-layout-bar" className="flex flex-col items-center gap-2">
           <PolaroidLayoutSelector
             variant="compact"
             testIdPrefix="canvas-polaroid-layout"
             value={layoutStyle}
+            photoCount={data.photos.length}
             onChange={(nextStyle) =>
               onUpdatePolaroids((prev) => ({
                 ...prev,
@@ -335,10 +346,22 @@ export function PolaroidsStudioCanvas({
               }))
             }
           />
+          {data.photos.length === 0 ? (
+            <p className="text-[11px] text-ink-subtle">
+              Upload at least 1 photo to enable Memory Universe (3D Galaxy).
+            </p>
+          ) : layoutStyle === 'memory_universe' ? (
+            <span
+              data-testid="polaroids-universe-locked-badge"
+              className="inline-flex items-center gap-1.5 rounded-full border border-gold/60 bg-gold-soft/55 px-3 py-1 text-[11px] font-semibold text-gold-deep"
+            >
+              🔒 Always shown last after all other keepsakes
+            </span>
+          ) : null}
         </div>
 
         {/* Compact Horizontally Scrollable Frame Style Chips + "Apply to all" Toggle */}
-        {data.photos.length > 0 && activePhoto && (
+        {data.photos.length > 0 && activePhoto && layoutStyle !== 'memory_universe' && (
           <div
             data-testid="photo-frame-selector-bar"
             className="w-full max-w-4xl rounded-2xl border border-hairline/90 bg-ivory/90 px-3 py-2.5 shadow-2xs"
@@ -445,6 +468,67 @@ export function PolaroidsStudioCanvas({
             <Camera className="h-4 w-4" aria-hidden="true" />
             <span>Upload Photos</span>
           </button>
+        </div>
+      ) : layoutStyle === 'memory_universe' ? (
+        /* LAYOUT: MEMORY UNIVERSE (3D GALAXY) INSIDE IMAGES */
+        <div
+          data-testid="polaroids-memory-universe-layout"
+          className="w-full max-w-4xl space-y-6"
+        >
+          {onUpdateMemoryUniverse && (
+            <MemoryUniverseStudioPanel
+              config={memoryUniverse}
+              photoCount={data.photos.length}
+              onChange={onUpdateMemoryUniverse}
+            />
+          )}
+
+          <div className="rounded-3xl border border-hairline/85 bg-ivory/88 p-4 shadow-2xs sm:p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-ink-muted">
+                Galaxy Photo Orbs ({data.photos.length}) &middot; Edit captions &amp; dates shown when tapped
+              </p>
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={onOpenPolaroidsPicker}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-teal/40 bg-teal-soft/45 px-3 py-1 text-xs font-semibold text-teal-dark hover:bg-teal hover:text-ivory"
+              >
+                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Manage Photos</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+              {data.photos.map((photo, index) => {
+                const isAdjusting = adjustingPhotoId === photo.id;
+                return (
+                  <div
+                    key={photo.id}
+                    data-testid={`studio-galaxy-photo-${index}`}
+                    className="flex flex-col rounded-2xl border border-hairline bg-parchment/45 p-3"
+                  >
+                    <div className="relative">
+                      {renderAdjustButton(photo, index)}
+                      <CroppedPhotoViewport
+                        src={photo.imageUrl}
+                        alt={photo.caption || `Galaxy memory ${index + 1}`}
+                        crop={photo.crop}
+                        adjusting={isAdjusting}
+                        onChangeCrop={(next) => handleUpdateCrop(photo.id, next)}
+                        testId={`studio-photo-viewport-${index}`}
+                      />
+                    </div>
+                    {renderAdjustToolbar(photo)}
+                    {renderEditableCaption(photo, index, {
+                      compact: true,
+                      forceLight: true,
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       ) : layoutStyle === 'scattered_wall' ? (
         /* LAYOUT: SCATTERED POLAROID WALL + OPTIONAL CUTOUT SCRAPBOOK TITLE */

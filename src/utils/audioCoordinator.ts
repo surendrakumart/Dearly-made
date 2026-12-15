@@ -32,6 +32,8 @@ export interface AudioCoordinator {
   getActiveYouTubeId: () => string | null;
   getRegisteredSpotifyCount: () => number;
   getRegisteredYouTubeCount: () => number;
+  setAudioMuted: (muted: boolean) => void;
+  isAudioMuted: () => boolean;
 }
 
 export function createAudioCoordinator(): AudioCoordinator {
@@ -40,6 +42,7 @@ export function createAudioCoordinator(): AudioCoordinator {
   const youtubeControllers = new Map<string, PausableAudioSource>();
   let activeSpotifyId: string | null = null;
   let activeYouTubeId: string | null = null;
+  let audioMuted = false;
 
   const safePause = (source: PausableAudioSource | null | undefined) => {
     if (!source) return;
@@ -164,6 +167,10 @@ export function createAudioCoordinator(): AudioCoordinator {
     getActiveYouTubeId: () => activeYouTubeId,
     getRegisteredSpotifyCount: () => spotifyControllers.size,
     getRegisteredYouTubeCount: () => youtubeControllers.size,
+    setAudioMuted: (muted: boolean) => {
+      audioMuted = Boolean(muted);
+    },
+    isAudioMuted: () => audioMuted,
   };
 }
 

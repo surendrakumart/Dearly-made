@@ -7,12 +7,16 @@ interface StoryChaptersPagerProps {
   screens: StoryChapterScreen[];
   isDark?: boolean;
   renderScreen: (screen: StoryChapterScreen) => ReactNode;
+  finalStepLabel?: string;
+  onFinishStory?: () => void;
 }
 
 export function StoryChaptersPager({
   screens,
   isDark = false,
   renderScreen,
+  finalStepLabel = 'Continue to Final Surprise →',
+  onFinishStory,
 }: StoryChaptersPagerProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const [activeIndex, setActiveIndex] = useState(0);
@@ -117,6 +121,19 @@ export function StoryChaptersPager({
           >
             <span>Next &gt;&gt;</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        ) : onFinishStory ? (
+          <button
+            type="button"
+            data-testid="story-chapters-finish-btn"
+            onClick={onFinishStory}
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-full px-6 py-2 text-sm font-semibold shadow-sm transition-colors ${
+              isDark
+                ? 'bg-[#E3CFA9] text-[#1D1B1A] hover:bg-[#EFE0C3]'
+                : 'bg-[#2C3B31] text-[#FAF7F0] hover:bg-[#1F2C24]'
+            }`}
+          >
+            <span>{finalStepLabel}</span>
           </button>
         ) : (
           <span

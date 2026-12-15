@@ -23,6 +23,7 @@ import {
 interface RecipientDrawingChapterProps {
   data: DrawingChapterData;
   chapterIndex: number;
+  compact?: boolean;
 }
 
 function replayToolToBrushTool(tool: DrawingReplayTool): DrawingBrushTool {
@@ -204,6 +205,7 @@ function renderStrokesUpToSegment(
 export function RecipientDrawingChapter({
   data,
   chapterIndex,
+  compact = false,
 }: RecipientDrawingChapterProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const [zoomOpen, setZoomOpen] = useState(false);
@@ -309,10 +311,14 @@ export function RecipientDrawingChapter({
       data-has-strokes={hasRecordedStrokes ? 'true' : 'false'}
       data-replaying={isReplaying ? 'true' : 'false'}
       aria-label={`Sketchbook chapter ${chapterIndex + 1}`}
-      className="flex flex-col items-center py-2"
+      className={`flex flex-col items-center ${compact ? 'py-0.5' : 'py-2'}`}
     >
       {/* Taped-Down Spiral Sketchbook Page */}
-      <div className="relative mx-auto w-full max-w-[258px] pt-2 sm:max-w-[274px]">
+      <div
+        className={`relative mx-auto w-full ${
+          compact ? 'max-w-[205px] pt-1' : 'max-w-[258px] pt-2 sm:max-w-[274px]'
+        }`}
+      >
         {/* Translucent Pastel Washi Tape Corners */}
         <span
           aria-hidden="true"

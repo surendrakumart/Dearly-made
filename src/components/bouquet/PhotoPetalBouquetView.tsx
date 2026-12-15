@@ -113,14 +113,16 @@ export function PhotoPetalBouquetView({
     <div
       data-testid="photo-petal-bouquet-view"
       className={`mx-auto flex w-full flex-col items-center justify-center ${
-        compact ? 'max-w-[360px]' : 'max-w-[440px]'
+        compact ? 'max-w-[290px]' : 'max-w-[440px]'
       }`}
     >
       <svg
         viewBox="0 0 420 475"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="h-auto w-full overflow-visible drop-shadow-[0_18px_32px_rgba(35,51,41,0.14)]"
+        className={`${
+          compact ? 'h-auto max-h-[38dvh] w-auto max-w-full' : 'h-auto w-full'
+        } overflow-visible drop-shadow-[0_18px_32px_rgba(35,51,41,0.14)]`}
         role="img"
         aria-label={`Photo-petal flower bouquet in ceramic vase labeled ${vaseLabel || 'Picked with love'}`}
       >

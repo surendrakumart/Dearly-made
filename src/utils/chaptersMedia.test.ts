@@ -92,6 +92,8 @@ test('polaroids layout helpers preserve layoutStyle, cycle museum frames, keep s
   assert.equal(mod.normalizePolaroidLayoutStyle('unknown' as never), 'scrapbook');
   assert.equal(mod.normalizePolaroidLayoutStyle('clothesline'), 'clothesline');
   assert.equal(mod.normalizePolaroidLayoutStyle('gallery_wall'), 'gallery_wall');
+  assert.equal(mod.normalizePolaroidLayoutStyle('memory_universe'), 'memory_universe');
+  assert.ok(mod.POLAROID_LAYOUT_OPTIONS.some((o) => o.id === 'memory_universe'));
 
   assert.equal(
     mod.normalizePolaroidsData({ photos: [], layoutStyle: 'clothesline' }).layoutStyle,
@@ -100,6 +102,10 @@ test('polaroids layout helpers preserve layoutStyle, cycle museum frames, keep s
   assert.equal(
     mod.normalizePolaroidsData({ photos: [], layoutStyle: 'gallery_wall' }).layoutStyle,
     'gallery_wall'
+  );
+  assert.equal(
+    mod.normalizePolaroidsData({ photos: [], layoutStyle: 'memory_universe' }).layoutStyle,
+    'memory_universe'
   );
 
   assert.deepEqual(

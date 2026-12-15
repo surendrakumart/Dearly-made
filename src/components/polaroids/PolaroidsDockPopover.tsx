@@ -106,6 +106,7 @@ export function PolaroidsDockPopover({
           variant="popover"
           testIdPrefix="popover-polaroid-layout"
           value={data.layoutStyle}
+          photoCount={data.photos.length}
           onChange={(layoutStyle) =>
             onUpdatePolaroids((prev) => ({
               ...prev,
@@ -113,6 +114,15 @@ export function PolaroidsDockPopover({
             }))
           }
         />
+        {data.photos.length === 0 ? (
+          <p className="text-[11px] text-ink-subtle">
+            Upload at least 1 photo to unlock Memory Universe (3D Galaxy).
+          </p>
+        ) : data.layoutStyle === 'memory_universe' ? (
+          <p className="text-[11px] font-medium text-teal-dark">
+            🔒 Always shown last after all other keepsakes
+          </p>
+        ) : null}
       </div>
 
       {/* Status notice: Cloudinary fallback error OR local preview mode */}

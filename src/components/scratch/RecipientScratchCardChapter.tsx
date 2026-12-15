@@ -9,11 +9,13 @@ import { FoilScratchCard } from './FoilScratchCard';
 interface RecipientScratchCardChapterProps {
   data: ScratchCardChapterData;
   chapterIndex: number;
+  compact?: boolean;
 }
 
 export function RecipientScratchCardChapter({
   data,
   chapterIndex,
+  compact = false,
 }: RecipientScratchCardChapterProps) {
   const normalized = normalizeScratchCardData(data);
   const [resetSeed, setResetSeed] = useState(0);
@@ -23,13 +25,19 @@ export function RecipientScratchCardChapter({
     <section
       data-testid="recipient-scratch-card-chapter"
       aria-label={`Foil scratch card chapter ${chapterIndex + 1}`}
-      className="mx-auto w-full max-w-xl rounded-3xl border border-[#D8C39E] bg-[#FAF7F0] px-5 py-7 shadow-[0_22px_50px_rgba(25,39,30,0.12)] sm:px-8 sm:py-9"
+      className={`mx-auto w-full max-w-xl rounded-3xl border border-[#D8C39E] bg-[#FAF7F0] shadow-[0_22px_50px_rgba(25,39,30,0.12)] ${
+        compact ? 'px-3.5 py-4 sm:px-6 sm:py-5' : 'px-5 py-7 sm:px-8 sm:py-9'
+      }`}
     >
-      <div className="mb-5 text-center">
-        <p className="font-hand text-2xl font-medium text-[#7A5D3B]">
+      <div className={`${compact ? 'mb-3' : 'mb-5'} text-center`}>
+        <p className={`font-hand font-medium text-[#7A5D3B] ${compact ? 'text-xl' : 'text-2xl'}`}>
           Gold foil keepsake
         </p>
-        <h2 className="mt-0.5 font-serif text-2xl font-semibold text-[#233329] sm:text-3xl">
+        <h2
+          className={`mt-0.5 font-serif font-semibold text-[#233329] ${
+            compact ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
+          }`}
+        >
           Scratch to Unveil Your Note
         </h2>
       </div>

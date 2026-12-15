@@ -9,6 +9,7 @@ interface KeepsakeBookRevealProps {
   firstChapterLabel?: string;
   mood?: GiftMood;
   speedMultiplier?: number;
+  isDarkTheme?: boolean;
   onComplete: () => void;
 }
 
@@ -52,8 +53,10 @@ export function KeepsakeBookReveal({
   firstChapterLabel = 'Page 1 Inside',
   mood = 'sweet',
   speedMultiplier = 1,
+  isDarkTheme,
   onComplete,
 }: KeepsakeBookRevealProps) {
+  const darkSurface = isDarkTheme ?? mood === 'dramatic';
   const prefersReducedMotion = Boolean(useReducedMotion());
   const [opened, setOpened] = useState(false);
   const [dragProgress, setDragProgress] = useState(0);
@@ -131,14 +134,14 @@ export function KeepsakeBookReveal({
     >
       <p
         className={`font-hand text-2xl font-medium ${
-          mood === 'dramatic' ? 'text-[#E6C987]' : 'text-rose-deep'
+          darkSurface ? 'text-[#E6C987]' : 'text-rose-deep'
         }`}
       >
         Bound in cloth &amp; gold foil
       </p>
       <h2
         className={`mt-1 font-serif text-2xl font-semibold sm:text-3xl ${
-          mood === 'dramatic' ? 'text-[#FAF4E8]' : 'text-ink'
+          darkSurface ? 'text-[#FAF4E8]' : 'text-ink'
         }`}
       >
         {teaserTitle}
@@ -146,7 +149,7 @@ export function KeepsakeBookReveal({
 
       {/* True 3D Perspective Book Stage (perspective 1800px) */}
       <div
-        className="relative mt-8 flex h-[340px] w-full max-w-[310px] items-center justify-center sm:h-[360px]"
+        className="relative mt-6 flex w-[min(82vw,380px)] items-center justify-center pb-5 pt-2"
         style={{ perspective: 1800 }}
       >
         {/* Ground contact shadow */}
@@ -185,7 +188,7 @@ export function KeepsakeBookReveal({
           }}
           onKeyDown={handleKeyDown}
           style={{ touchAction: 'none', transformStyle: 'preserve-3d' }}
-          className="relative h-[304px] w-[232px] cursor-grab select-none active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-teal sm:h-[322px] sm:w-[248px]"
+          className="relative w-[min(78vw,310px)] aspect-[248/322] cursor-grab select-none active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-teal"
         >
           {/* Back hardcover base */}
           <div
@@ -326,7 +329,7 @@ export function KeepsakeBookReveal({
 
       <p
         className={`mt-4 text-xs font-semibold tracking-wide ${
-          mood === 'dramatic' ? 'text-[#E8DFCE]/85' : 'text-ink-muted'
+          darkSurface ? 'text-[#E8DFCE]/85' : 'text-ink-muted'
         }`}
       >
         {opened

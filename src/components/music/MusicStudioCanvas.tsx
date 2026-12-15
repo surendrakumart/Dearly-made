@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  CloudRain,
+  Bell,
   Disc3,
+  Music,
   Music2,
   Pause,
   Piano,
@@ -9,11 +10,8 @@ import {
   PlayCircle,
   Sparkles,
   Trash2,
-  Trees,
   Volume2,
   VolumeX,
-  Waves,
-  Wind,
 } from 'lucide-react';
 import type { GiftMood } from '../../utils/giftProject';
 import {
@@ -50,18 +48,16 @@ function AmbientTrackIcon({
 }) {
   const cls = `h-4 w-4 shrink-0 ${active ? 'text-[#FAF7F0]' : 'text-[#233329]'}`;
   switch (icon) {
-    case 'chime':
-      return <Sparkles className={cls} aria-hidden="true" />;
-    case 'rain':
-      return <CloudRain className={cls} aria-hidden="true" />;
-    case 'hush':
-      return <Wind className={cls} aria-hidden="true" />;
-    case 'forest':
-      return <Trees className={cls} aria-hidden="true" />;
-    case 'ocean':
-      return <Waves className={cls} aria-hidden="true" />;
     case 'piano':
       return <Piano className={cls} aria-hidden="true" />;
+    case 'strings':
+      return <Music2 className={cls} aria-hidden="true" />;
+    case 'guitar':
+      return <Music className={cls} aria-hidden="true" />;
+    case 'harp':
+      return <Sparkles className={cls} aria-hidden="true" />;
+    case 'chime':
+      return <Bell className={cls} aria-hidden="true" />;
     case 'silent':
     default:
       return <VolumeX className={cls} aria-hidden="true" />;
@@ -179,14 +175,14 @@ export function MusicStudioCanvas({
     >
       <div className="mb-5 text-center">
         <p className="font-hand text-2xl font-medium text-rose-deep">
-          Soundtrack &amp; Background Ambience
+          Soundtrack &amp; Instrumental Music
         </p>
         <p className="mt-0.5 text-xs text-ink-muted">
-          Choose a gentle built-in background soundscape, then curate Spotify songs below
+          Choose a gentle built-in instrumental loop, then curate Spotify songs below
         </p>
       </div>
 
-      {/* SECTION 1 (TOP): BUILT-IN SOOTHING & NATURE BACKGROUND MUSIC PICKER */}
+      {/* SECTION 1 (TOP): BUILT-IN INSTRUMENTAL BACKGROUND MUSIC PICKER */}
       <section
         aria-labelledby="studio-bgm-heading"
         data-testid="studio-ambient-bgm-section"
@@ -200,7 +196,7 @@ export function MusicStudioCanvas({
                 id="studio-bgm-heading"
                 className="font-serif text-xl font-semibold text-ink"
               >
-                Background Ambience
+                Instrumental Music
               </h2>
             </div>
             <p className="mt-0.5 text-xs text-ink-muted">
@@ -223,7 +219,7 @@ export function MusicStudioCanvas({
 
         <div
           role="radiogroup"
-          aria-label="Background ambience soundscapes"
+          aria-label="Instrumental background music"
           className="grid grid-cols-1 gap-2 sm:grid-cols-2"
         >
           {AMBIENT_BGM_OPTIONS.map((option) => {

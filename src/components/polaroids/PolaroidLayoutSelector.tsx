@@ -7,11 +7,34 @@ import {
 interface PolaroidLayoutSelectorProps {
   value?: PolaroidLayoutStyle;
   onChange: (next: PolaroidLayoutStyle) => void;
+  photoCount?: number;
   variant?: 'compact' | 'popover';
   testIdPrefix?: string;
 }
 
 function LayoutMiniIcon({ id }: { id: PolaroidLayoutStyle }) {
+  if (id === 'memory_universe') {
+    return (
+      <svg viewBox="0 0 28 20" fill="none" className="h-4 w-5 shrink-0" aria-hidden="true">
+        <ellipse
+          cx="14"
+          cy="10"
+          rx="11"
+          ry="4.2"
+          transform="rotate(-18 14 10)"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          strokeDasharray="2 1.8"
+        />
+        <path
+          d="M14 5.5 L15.1 8.9 L18.5 10 L15.1 11.1 L14 14.5 L12.9 11.1 L9.5 10 L12.9 8.9 Z"
+          fill="#E6B85C"
+        />
+        <circle cx="6" cy="13.5" r="1.2" fill="currentColor" opacity="0.7" />
+        <circle cx="22" cy="6.5" r="1.2" fill="currentColor" opacity="0.7" />
+      </svg>
+    );
+  }
   if (id === 'clothesline') {
     return (
       <svg viewBox="0 0 28 20" fill="none" className="h-4 w-5 shrink-0" aria-hidden="true">
@@ -94,6 +117,7 @@ function LayoutMiniIcon({ id }: { id: PolaroidLayoutStyle }) {
 export function PolaroidLayoutSelector({
   value,
   onChange,
+  photoCount = 1,
   variant = 'compact',
   testIdPrefix = 'polaroid-layout',
 }: PolaroidLayoutSelectorProps) {
@@ -106,31 +130,46 @@ export function PolaroidLayoutSelector({
       className={
         variant === 'popover'
           ? 'grid grid-cols-2 gap-1.5'
-          : 'inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory/92 p-1 shadow-xs'
+          : 'inline-flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-hairline bg-ivory/92 p-1.5 shadow-xs sm:rounded-full'
       }
     >
       {POLAROID_LAYOUT_OPTIONS.map((option) => {
-        const active = activeStyle === option.id;
+        const isUniverse = option.id === 'memory_universe';
+        const disabled = isUniverse && photoCount <= 0;
+        const active = activeStyle === option.id && !disabled;
         return (
           <button
             key={option.id}
             type="button"
             role="radio"
             aria-checked={active}
+            aria-disabled={disabled}
+            disabled={disabled}
+            title={
+              disabled
+                ? 'Upload at least 1 photo to enable Memory Universe (3D Galaxy)'
+                : option.description
+            }
             data-testid={`${testIdPrefix}-${option.id}`}
             onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => onChange(option.id)}
+            onClick={() => {
+              if (!disabled) onChange(option.id);
+            }}
             className={`inline-flex items-center justify-center gap-1.5 rounded-full transition-colors whitespace-nowrap shrink-0 ${
               variant === 'popover'
                 ? `min-h-[36px] border px-2.5 py-1.5 text-[11px] font-semibold ${
-                    active
-                      ? 'border-teal bg-teal text-ivory shadow-2xs'
-                      : 'border-hairline bg-parchment/55 text-ink-muted hover:border-gold/80 hover:text-ink'
+                    disabled
+                      ? 'cursor-not-allowed border-hairline/70 bg-parchment/35 text-ink-subtle opacity-55'
+                      : active
+                        ? 'border-teal bg-teal text-ivory shadow-2xs'
+                        : 'border-hairline bg-parchment/55 text-ink-muted hover:border-gold/80 hover:text-ink'
                   }`
                 : `min-h-[34px] px-3 py-1 text-xs font-semibold ${
-                    active
-                      ? 'bg-teal text-ivory shadow-2xs'
-                      : 'text-ink-muted hover:bg-parchment/80 hover:text-ink'
+                    disabled
+                      ? 'cursor-not-allowed text-ink-subtle opacity-45'
+                      : active
+                        ? 'bg-teal text-ivory shadow-2xs'
+                        : 'text-ink-muted hover:bg-parchment/80 hover:text-ink'
                   }`
             }`}
           >

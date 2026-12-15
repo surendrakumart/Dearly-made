@@ -1,4 +1,9 @@
-import type { GiftChapter, GiftProject, PopupMascotKind } from './giftProject';
+import {
+  normalizePopupMascotKind,
+  type GiftChapter,
+  type GiftProject,
+  type PopupMascotKind,
+} from './giftProject';
 
 export interface HighlighterSegment {
   text: string;
@@ -110,6 +115,161 @@ export function normalizeDigicamCoverConfig(
   };
 }
 
+export type FinaleBannerThemeId =
+  | 'cherry_blossom'
+  | 'autumn_maple'
+  | 'velvet_rose'
+  | 'starry_midnight'
+  | 'candlelit_ivory';
+
+export interface FinaleBannerThemeOption {
+  id: FinaleBannerThemeId;
+  label: string;
+  description: string;
+  isDark: boolean;
+  swatchGradient: string;
+  cardBackground: string;
+  borderColor: string;
+  innerFrameBorderColor: string;
+  shadowCss: string;
+  primaryTextColor: string;
+  secondaryTextColor: string;
+  accentColor: string;
+  primaryBtnBg: string;
+  primaryBtnText: string;
+  secondaryBtnBg: string;
+  secondaryBtnBorder: string;
+  secondaryBtnText: string;
+}
+
+export const DEFAULT_FINALE_BANNER_THEME: FinaleBannerThemeId = 'cherry_blossom';
+
+export const FINALE_BANNER_THEMES: readonly FinaleBannerThemeOption[] = [
+  {
+    id: 'cherry_blossom',
+    label: 'Cherry Blossom',
+    description: 'Soft sakura blush gradient with twirling 5-petal blossoms',
+    isDark: false,
+    swatchGradient:
+      'linear-gradient(135deg, #FFF5F7 0%, #FCE0E7 52%, #F4C4D1 100%)',
+    cardBackground:
+      'linear-gradient(155deg, rgba(255, 247, 249, 0.94) 0%, rgba(252, 229, 236, 0.93) 54%, rgba(246, 207, 219, 0.94) 100%)',
+    borderColor: 'rgba(214, 146, 166, 0.72)',
+    innerFrameBorderColor: 'rgba(176, 94, 118, 0.44)',
+    shadowCss: '0 22px 50px -18px rgba(132, 54, 78, 0.25)',
+    primaryTextColor: '#351D24',
+    secondaryTextColor: '#6D4853',
+    accentColor: '#A13352',
+    primaryBtnBg: '#8F2947',
+    primaryBtnText: '#FFF8FA',
+    secondaryBtnBg: 'rgba(255, 255, 255, 0.85)',
+    secondaryBtnBorder: 'rgba(206, 138, 158, 0.75)',
+    secondaryBtnText: '#58323D',
+  },
+  {
+    id: 'autumn_maple',
+    label: 'Autumn Maple',
+    description: 'Warm amber & rust sunset with swaying crimson maple leaves',
+    isDark: true,
+    swatchGradient:
+      'linear-gradient(135deg, #561E11 0%, #943A19 52%, #C96A24 100%)',
+    cardBackground:
+      'linear-gradient(155deg, rgba(84, 30, 17, 0.94) 0%, rgba(128, 49, 21, 0.93) 54%, rgba(164, 78, 28, 0.94) 100%)',
+    borderColor: 'rgba(241, 184, 116, 0.45)',
+    innerFrameBorderColor: 'rgba(248, 206, 144, 0.42)',
+    shadowCss: '0 24px 56px -18px rgba(48, 14, 6, 0.58)',
+    primaryTextColor: '#FFF7EC',
+    secondaryTextColor: '#F2D5B8',
+    accentColor: '#FFD599',
+    primaryBtnBg: '#F6C67E',
+    primaryBtnText: '#3E160C',
+    secondaryBtnBg: 'rgba(255, 245, 232, 0.12)',
+    secondaryBtnBorder: 'rgba(255, 216, 162, 0.35)',
+    secondaryBtnText: '#FFF4E6',
+  },
+  {
+    id: 'velvet_rose',
+    label: 'Velvet Rose',
+    description: 'Deep crimson-burgundy velvet with drifting rose petals',
+    isDark: true,
+    swatchGradient:
+      'linear-gradient(135deg, #3B0917 0%, #6A142C 52%, #26050F 100%)',
+    cardBackground:
+      'linear-gradient(155deg, rgba(64, 11, 26, 0.95) 0%, rgba(98, 18, 41, 0.93) 54%, rgba(44, 7, 17, 0.95) 100%)',
+    borderColor: 'rgba(235, 168, 184, 0.36)',
+    innerFrameBorderColor: 'rgba(243, 183, 198, 0.38)',
+    shadowCss: '0 24px 56px -18px rgba(18, 2, 7, 0.68)',
+    primaryTextColor: '#FAF3EE',
+    secondaryTextColor: '#E7C8D0',
+    accentColor: '#F4B4C3',
+    primaryBtnBg: '#E68FA3',
+    primaryBtnText: '#280711',
+    secondaryBtnBg: 'rgba(255, 240, 244, 0.1)',
+    secondaryBtnBorder: 'rgba(244, 180, 195, 0.32)',
+    secondaryBtnText: '#FAF3EE',
+  },
+  {
+    id: 'starry_midnight',
+    label: 'Starry Midnight',
+    description: 'Deep indigo cosmos with golden stardust & shooting stars',
+    isDark: true,
+    swatchGradient:
+      'linear-gradient(135deg, #0C1229 0%, #1C2854 55%, #080C1B 100%)',
+    cardBackground:
+      'linear-gradient(155deg, rgba(14, 19, 44, 0.94) 0%, rgba(25, 34, 74, 0.92) 52%, rgba(10, 14, 32, 0.95) 100%)',
+    borderColor: 'rgba(232, 201, 136, 0.34)',
+    innerFrameBorderColor: 'rgba(243, 207, 160, 0.38)',
+    shadowCss: '0 24px 60px -18px rgba(4, 6, 18, 0.75)',
+    primaryTextColor: '#FAF7F0',
+    secondaryTextColor: '#CBD5E6',
+    accentColor: '#F3CFA0',
+    primaryBtnBg: '#F3CFA0',
+    primaryBtnText: '#141A33',
+    secondaryBtnBg: 'rgba(255, 255, 255, 0.1)',
+    secondaryBtnBorder: 'rgba(243, 207, 160, 0.32)',
+    secondaryBtnText: '#FAF7F0',
+  },
+  {
+    id: 'candlelit_ivory',
+    label: 'Candlelit Ivory',
+    description: 'Warm cream linen with glowing golden bokeh light flakes',
+    isDark: false,
+    swatchGradient:
+      'linear-gradient(135deg, #FFFDF8 0%, #F7EEDB 55%, #EBDCBC 100%)',
+    cardBackground:
+      'linear-gradient(155deg, rgba(255, 253, 248, 0.96) 0%, rgba(248, 239, 220, 0.94) 55%, rgba(238, 224, 196, 0.95) 100%)',
+    borderColor: 'rgba(216, 195, 158, 0.85)',
+    innerFrameBorderColor: 'rgba(201, 155, 83, 0.56)',
+    shadowCss: '0 20px 44px -18px rgba(56, 44, 24, 0.18)',
+    primaryTextColor: '#2C2627',
+    secondaryTextColor: '#6E625B',
+    accentColor: '#996D2A',
+    primaryBtnBg: '#2C3B31',
+    primaryBtnText: '#FAF7F0',
+    secondaryBtnBg: '#FFFFFF',
+    secondaryBtnBorder: '#D8C39E',
+    secondaryBtnText: '#5C534E',
+  },
+] as const;
+
+const VALID_FINALE_THEMES = new Set<string>(
+  FINALE_BANNER_THEMES.map((t) => t.id)
+);
+
+export function normalizeFinaleBannerTheme(raw?: unknown): FinaleBannerThemeId {
+  if (typeof raw === 'string' && VALID_FINALE_THEMES.has(raw)) {
+    return raw as FinaleBannerThemeId;
+  }
+  return DEFAULT_FINALE_BANNER_THEME;
+}
+
+export function getFinaleBannerTheme(raw?: unknown): FinaleBannerThemeOption {
+  const id = normalizeFinaleBannerTheme(raw);
+  return (
+    FINALE_BANNER_THEMES.find((t) => t.id === id) ?? FINALE_BANNER_THEMES[0]
+  );
+}
+
 export interface GiftEndingConfig {
   enabled: boolean;
   question: string;
@@ -122,6 +282,7 @@ export interface GiftEndingConfig {
   reflectionEnabled: boolean;
   reflectionText: string;
   reflectionMascot: PopupMascotKind;
+  backgroundTheme: FinaleBannerThemeId;
 }
 
 export const DEFAULT_GIFT_ENDING: GiftEndingConfig = {
@@ -137,13 +298,13 @@ export const DEFAULT_GIFT_ENDING: GiftEndingConfig = {
   reflectionText:
     "If you've made it through these notes, know that every single word was written thinking of you.",
   reflectionMascot: 'bear',
+  backgroundTheme: DEFAULT_FINALE_BANNER_THEME,
 };
 
 export function normalizeGiftEndingConfig(
   raw?: Partial<GiftEndingConfig> | null
 ): GiftEndingConfig {
-  const mascot: PopupMascotKind =
-    raw?.reflectionMascot === 'kitten' ? 'kitten' : 'bear';
+  const mascot = normalizePopupMascotKind(raw?.reflectionMascot);
   return {
     enabled: Boolean(raw?.enabled),
     question:
@@ -171,6 +332,7 @@ export function normalizeGiftEndingConfig(
         ? raw.reflectionText
         : DEFAULT_GIFT_ENDING.reflectionText,
     reflectionMascot: mascot,
+    backgroundTheme: normalizeFinaleBannerTheme(raw?.backgroundTheme),
   };
 }
 

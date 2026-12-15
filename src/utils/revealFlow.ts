@@ -1,11 +1,15 @@
-import type { ChapterType, GiftChapter } from './giftProject';
+import {
+  resolveLetterMode,
+  type ChapterType,
+  type GiftChapter,
+  type LetterChapterData,
+} from './giftProject';
 
 export type RevealPacing =
   | 'keepsake_stack'
   | 'gift_box_hub'
   | 'scroll_story'
-  | 'story_chapters'
-  | 'memory_universe';
+  | 'story_chapters';
 
 export type RevealTransition = 'fade_rise' | 'paper_unfold' | 'petal_drift';
 
@@ -64,12 +68,6 @@ export const REVEAL_PACING_OPTIONS: RevealPacingOption[] = [
     description:
       'Steps your recipient through calm, focused screens—Cover, Memories, Letters, Surprises, and Ending.',
   },
-  {
-    id: 'memory_universe',
-    label: 'Memory Universe (3D Star Galaxy)',
-    description:
-      'Constellation press-and-hold unlock, 3D particle heart, and an interactive orbiting star galaxy of photos & milestones.',
-  },
 ];
 
 export const REVEAL_TRANSITION_OPTIONS: RevealTransitionOption[] = [
@@ -95,13 +93,13 @@ const VALID_PACINGS: RevealPacing[] = [
   'gift_box_hub',
   'scroll_story',
   'story_chapters',
-  'memory_universe',
 ];
 
 const LEGACY_PACING_MAP: Record<string, RevealPacing> = {
   tap_to_unfold: 'keepsake_stack',
   stage_by_stage: 'keepsake_stack',
   auto_cascade: 'keepsake_stack',
+  memory_universe: 'keepsake_stack',
 };
 
 const VALID_TRANSITIONS: RevealTransition[] = [
@@ -135,9 +133,23 @@ export function hasMultipleContentChapters(chapters: GiftChapter[]): boolean {
   return chapters.length >= 2;
 }
 
-export function getChapterFlowMeta(chapter: Pick<GiftChapter, 'type'>): ChapterFlowMeta {
+export function getChapterFlowMeta(
+  chapter: Pick<GiftChapter, 'type'> & { data?: unknown }
+): ChapterFlowMeta {
   switch (chapter.type) {
     case 'letter':
+      if (
+        chapter.data &&
+        resolveLetterMode(chapter.data as Partial<LetterChapterData>) === 'open_when'
+      ) {
+        return {
+          type: 'letter',
+          label: 'Open When… Envelopes',
+          shortLabel: 'Open When',
+          parcelTag: 'Open When',
+          emoji: '✉',
+        };
+      }
       return {
         type: 'letter',
         label: 'Handwritten Letter',
@@ -374,4 +386,102 @@ export function getChapterEntranceMotion(
         },
       };
   }
+}
+
+/**
+ * Splits a long written letter cleanly at paragraph or word boundaries into
+ * consecutive virtual pages so paged displays never clip text or scroll internally.
+ */
+export function splitLetterTextIntoPages(
+  message: string,
+  maxCharsPerPage: number = 440
+): string[] {
+  const clean = message.trim();
+  if (!clean || clean.length <= maxCharsPerPage) {
+    return [message];
+  }
+
+  const paragraphs = clean.split(/\n{2,}/);
+  const pages: string[] = [];
+  let current = '';
+
+  const pushWordSplit = (chunkText: string) => {
+    const words = chunkText.split(/\s+/);
+    let line = '';
+    for (const word of words) {
+      if (!line) {
+        line = word;
+      } else if (line.length + 1 + word.length <= maxCharsPerPage) {
+        line += ` ${word}`;
+      } else {
+        pages.push(line);
+        line = word;
+      }
+    }
+    if (line) {
+      current = line;
+    }
+  };
+
+  for (const para of paragraphs) {
+    const candidate = current ? `${current}\n\n${para}` : para;
+    if (candidate.length <= maxCharsPerPage) {
+      current = candidate;
+      continue;
+    }
+    if (current) {
+      pages.push(current);
+      current = '';
+    }
+    if (para.length <= maxCharsPerPage) {
+      current = para;
+    } else {
+      pushWordSplit(para);
+    }
+  }
+
+  if (current) {
+    pages.push(current);
+  }
+
+  return pages.length > 0 ? pages : [message];
+}
+
+export function expandChaptersForPagedDisplay(
+  chapters: GiftChapter[],
+  maxCharsPerLetterPage: number = 440
+): GiftChapter[] {
+  const expanded: GiftChapter[] = [];
+
+  for (const ch of chapters) {
+    if (ch.type !== 'letter' || resolveLetterMode(ch.data) === 'open_when') {
+      expanded.push(ch);
+      continue;
+    }
+
+    const parts = splitLetterTextIntoPages(ch.data.message, maxCharsPerLetterPage);
+    if (parts.length <= 1) {
+      expanded.push(ch);
+      continue;
+    }
+
+    parts.forEach((partMsg, idx) => {
+      const isFirst = idx === 0;
+      const isLast = idx === parts.length - 1;
+      expanded.push({
+        id: `${ch.id}__page_${idx + 1}`,
+        type: 'letter',
+        data: {
+          ...ch.data,
+          recipientName: isFirst
+            ? ch.data.recipientName
+            : `Continued (${idx + 1}/${parts.length})`,
+          message: partMsg,
+          signature: isLast ? ch.data.signature : 'Continued on next page →',
+        },
+      });
+    });
+  }
+
+  return expanded;
 }

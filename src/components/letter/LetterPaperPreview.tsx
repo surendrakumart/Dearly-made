@@ -14,6 +14,7 @@ interface LetterPaperPreviewProps {
   data: LetterChapterData;
   chapterIndex?: number;
   showControls?: boolean;
+  viewportFit?: boolean;
 }
 
 const PAPER_CLASS: Record<PaperStyleId, string> = {
@@ -74,6 +75,7 @@ export function LetterPaperPreview({
   data,
   chapterIndex,
   showControls = true,
+  viewportFit = false,
 }: LetterPaperPreviewProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -174,13 +176,13 @@ export function LetterPaperPreview({
         ? 'teal'
         : 'rose';
 
+  const linePitchPx = viewportFit ? 26 : 32;
   const ruledPaperStyle = isRuledTypewriter
     ? {
         color: '#2C2627',
         backgroundColor: '#FCF8EE',
-        backgroundImage:
-          'repeating-linear-gradient(to bottom, transparent 0px, transparent 31px, rgba(169, 193, 211, 0.42) 31px, rgba(169, 193, 211, 0.42) 32px)',
-        backgroundPosition: '0 24px',
+        backgroundImage: `repeating-linear-gradient(to bottom, transparent 0px, transparent ${linePitchPx - 1}px, rgba(169, 193, 211, 0.42) ${linePitchPx - 1}px, rgba(169, 193, 211, 0.42) ${linePitchPx}px)`,
+        backgroundPosition: viewportFit ? '0 16px' : '0 24px',
         boxShadow:
           '0 18px 36px -18px rgba(44, 38, 39, 0.25), inset 0 0 0 1px rgba(216, 195, 158, 0.55)',
       }
@@ -188,10 +190,14 @@ export function LetterPaperPreview({
 
   const paperInner = (
     <div
-      className={`relative min-h-[340px] ${
+      className={`relative ${viewportFit ? '' : 'min-h-[340px]'} ${
         isRuledTypewriter
-          ? 'rounded-2xl py-10 pl-14 pr-6 sm:py-12 sm:pl-16 sm:pr-10'
-          : `px-7 py-10 sm:px-11 sm:py-12 ${PAPER_CLASS[data.paperStyle]}`
+          ? viewportFit
+            ? 'rounded-2xl py-4 pl-10 pr-4 sm:py-5 sm:pl-12 sm:pr-6'
+            : 'rounded-2xl py-10 pl-14 pr-6 sm:py-12 sm:pl-16 sm:pr-10'
+          : viewportFit
+            ? `px-4 py-4 sm:px-6 sm:py-5 ${PAPER_CLASS[data.paperStyle]}`
+            : `px-7 py-10 sm:px-11 sm:py-12 ${PAPER_CLASS[data.paperStyle]}`
       }`}
       style={ruledPaperStyle}
       data-paper-style={isRuledTypewriter ? 'ruled-notebook' : data.paperStyle}
@@ -201,13 +207,19 @@ export function LetterPaperPreview({
       {isRuledTypewriter && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-9 w-[1.5px] sm:left-11"
+          className={`pointer-events-none absolute inset-y-0 w-[1.5px] ${
+            viewportFit ? 'left-7 sm:left-9' : 'left-9 sm:left-11'
+          }`}
           style={{ backgroundColor: 'rgba(198, 108, 122, 0.42)' }}
         />
       )}
 
       {/* Top chapter header, Show Full Letter skip button & tiny wax seal */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
+      <div
+        className={`${
+          viewportFit ? 'mb-2.5' : 'mb-6'
+        } flex flex-wrap items-center justify-between gap-2`}
+      >
         <span
           className="text-xs font-medium tracking-wide opacity-65"
           style={{ color: inkHex }}
@@ -244,18 +256,28 @@ export function LetterPaperPreview({
 
       {/* Recipient greeting */}
       <p
-        className={`${fontClass} ${sizes.greeting} font-semibold`}
-        style={isRuledTypewriter ? { lineHeight: '32px' } : undefined}
+        className={`${fontClass} ${
+          viewportFit
+            ? 'text-[clamp(1.05rem,2.6vh,1.4rem)]'
+            : sizes.greeting
+        } font-semibold`}
+        style={isRuledTypewriter ? { lineHeight: `${linePitchPx}px` } : undefined}
       >
         {data.recipientName.trim() ? `${data.recipientName.trim()},` : 'Dearest,'}
       </p>
 
       {/* Letter body */}
       <div
-        className={`mt-5 min-h-[140px] whitespace-pre-wrap ${fontClass} ${
-          isRuledTypewriter ? 'text-base sm:text-lg' : sizes.body
+        className={`${
+          viewportFit ? 'mt-2.5 min-h-0' : 'mt-5 min-h-[140px]'
+        } whitespace-pre-wrap ${fontClass} ${
+          viewportFit
+            ? 'text-[clamp(0.85rem,2.2vh,1.05rem)] leading-[1.45]'
+            : isRuledTypewriter
+              ? 'text-base sm:text-lg'
+              : sizes.body
         }`}
-        style={isRuledTypewriter ? { lineHeight: '32px' } : undefined}
+        style={isRuledTypewriter ? { lineHeight: `${linePitchPx}px` } : undefined}
       >
         {renderedMessage || (
           <span className="italic opacity-50">
@@ -273,14 +295,18 @@ export function LetterPaperPreview({
 
       {/* Signature */}
       <div
-        className="mt-8 border-t pt-5"
+        className={`${viewportFit ? 'mt-3 border-t pt-2.5' : 'mt-8 border-t pt-5'}`}
         style={{
           borderColor: isDarkPaper
             ? 'rgba(201, 155, 83, 0.3)'
             : 'rgba(44, 38, 39, 0.14)',
         }}
       >
-        <p className={`font-hand ${sizes.signature} font-semibold`}>
+        <p
+          className={`font-hand ${
+            viewportFit ? 'text-[clamp(1rem,2.5vh,1.35rem)]' : sizes.signature
+          } font-semibold`}
+        >
           {data.signature.trim() || 'Made with love'}
         </p>
       </div>
@@ -290,7 +316,9 @@ export function LetterPaperPreview({
   return (
     <div
       ref={containerRef}
-      className={`relative overflow-hidden rounded-3xl border p-4 sm:p-7 ${
+      className={`relative overflow-hidden rounded-3xl border ${
+        viewportFit ? 'p-2.5 sm:p-4' : 'p-4 sm:p-7'
+      } ${
         isDarkPaper
           ? 'border-gold/30 bg-[#0F1524]'
           : 'border-hairline bg-parchment-deep/55'
@@ -394,7 +422,11 @@ export function LetterPaperPreview({
 
       {/* Optional Replay typewriter button */}
       {showControls && isTypewriterActive && (
-        <div className="relative z-10 mb-3 flex items-center justify-end">
+        <div
+          className={`relative z-10 flex items-center justify-end ${
+            viewportFit ? 'mb-2' : 'mb-3'
+          }`}
+        >
           <button
             type="button"
             onClick={() => {
@@ -402,7 +434,9 @@ export function LetterPaperPreview({
               setInView(true);
               setReplaySeed((s) => s + 1);
             }}
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-full border text-xs font-semibold transition-colors ${
+              viewportFit ? 'min-h-[30px] px-2.5 py-1 text-[11px]' : 'min-h-[38px] px-3.5 py-1.5'
+            } ${
               isDarkPaper
                 ? 'border-gold/40 bg-[#1B253B] text-ivory hover:border-gold'
                 : 'border-hairline bg-ivory text-ink hover:border-gold/80'

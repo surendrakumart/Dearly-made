@@ -16,6 +16,8 @@ interface KeepsakeCardStackProps {
   activeIndex: number;
   onChangeIndex: (nextIndex: number) => void;
   renderChapter: (chapter: GiftChapter, index: number) => ReactNode;
+  finaleCtaLabel?: string;
+  onFinishChapters?: () => void;
 }
 
 const COMMIT_THRESHOLD_PX = 90;
@@ -26,6 +28,8 @@ export function KeepsakeCardStack({
   activeIndex,
   onChangeIndex,
   renderChapter,
+  finaleCtaLabel = 'Continue to Final Surprise →',
+  onFinishChapters,
 }: KeepsakeCardStackProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const dark = isDarkMood(mood);
@@ -145,8 +149,8 @@ export function KeepsakeCardStack({
       aria-label={`Keepsake card ${safeIndex + 1} of ${chapters.length}. Swipe horizontally to cycle cards.`}
       className="mx-auto flex w-full flex-col items-center focus:outline-none"
     >
-      {/* Centered Fixed-Dimension Stack Arena (w-[90vw] max-w-[400px] h-[520px] sm:h-[560px]) */}
-      <div className="relative mx-auto h-[520px] w-[90vw] max-w-[400px] sm:h-[560px]">
+      {/* Centered Full-Screen-Fit Stack Arena (min(94vw, 520px) × 74dvh) */}
+      <div className="relative mx-auto h-[74dvh] max-h-[calc(100dvh-130px)] w-[min(94vw,520px)]">
         {/* Peeking Card #2 Underneath — Centered at x: 0 */}
         {nextTwo && (
           <div
@@ -255,12 +259,9 @@ export function KeepsakeCardStack({
                 </span>
               </div>
 
-              {/* Uniform internal content scroll area — centers short content, scrolls tall content */}
-              <div
-                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 sm:py-5"
-                style={{ touchAction: 'pan-y' }}
-              >
-                <div className="flex min-h-full flex-col justify-center">
+              {/* Zero-scroll inner content area */}
+              <div className="min-h-0 flex-1 overflow-hidden px-3 py-2 sm:px-4 sm:py-3">
+                <div className="flex h-full flex-col justify-center">
                   {renderChapter(activeChapter, safeIndex)}
                 </div>
               </div>
@@ -284,12 +285,22 @@ export function KeepsakeCardStack({
                 </button>
                 <button
                   type="button"
-                  disabled={!hasNext}
+                  disabled={!hasNext && !onFinishChapters}
                   data-testid="keepsake-stack-next-cue"
-                  onClick={() => stepTo(safeIndex + 1, -1)}
+                  onClick={() => {
+                    if (hasNext) {
+                      stepTo(safeIndex + 1, -1);
+                    } else if (onFinishChapters) {
+                      onFinishChapters();
+                    }
+                  }}
                   className="min-h-[28px] px-1.5 font-semibold transition-opacity disabled:opacity-30"
                 >
-                  {hasNext ? 'Swipe or tap for next →' : 'Last keepsake ♥'}
+                  {hasNext
+                    ? 'Swipe or tap for next →'
+                    : onFinishChapters
+                      ? finaleCtaLabel
+                      : 'Last keepsake ♥'}
                 </button>
               </div>
             </motion.div>
@@ -323,8 +334,25 @@ export function KeepsakeCardStack({
             dark ? 'text-[#E8DFCE]/80' : 'text-ink-subtle'
           }`}
         >
-          Swipe left or right to browse keepsakes
+          {chapters.length > 1
+            ? 'Swipe left or right to browse keepsakes'
+            : 'Your keepsake card'}
         </p>
+
+        {!hasNext && onFinishChapters && (
+          <button
+            type="button"
+            data-testid="keepsake-stack-finish-btn"
+            onClick={onFinishChapters}
+            className={`mt-1 inline-flex min-h-[44px] items-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] ${
+              dark
+                ? 'bg-[#E6C987] text-[#1A1A28] hover:bg-[#F1D89F]'
+                : 'bg-[#233329] text-[#FAF7F0] hover:bg-[#19261E]'
+            }`}
+          >
+            <span>{finaleCtaLabel}</span>
+          </button>
+        )}
       </div>
     </div>
   );

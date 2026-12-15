@@ -1,5 +1,5 @@
 import {
-  isValidAmbientTrackId,
+  normalizeAmbientTrackId,
   type AmbientBgmTrackId,
 } from './ambientChime';
 
@@ -14,7 +14,8 @@ export type PolaroidLayoutStyle =
   | 'scattered_wall'
   | 'clothesline'
   | 'gallery_wall'
-  | 'photo_booth_strip';
+  | 'photo_booth_strip'
+  | 'memory_universe';
 
 export interface PolaroidLayoutOption {
   id: PolaroidLayoutStyle;
@@ -53,6 +54,12 @@ export const POLAROID_LAYOUT_OPTIONS: PolaroidLayoutOption[] = [
     label: 'Photo-Booth Film Strip',
     shortLabel: 'Film Strip',
     description: 'Freshly dispensed 4-frame darkroom strip & tilted side prints',
+  },
+  {
+    id: 'memory_universe',
+    label: 'Memory Universe (3D Galaxy)',
+    shortLabel: '3D Galaxy',
+    description: 'Interactive 3D particle heart & orbiting star galaxy (always shown last)',
   },
 ];
 
@@ -432,7 +439,8 @@ export function normalizePolaroidLayoutStyle(raw: unknown): PolaroidLayoutStyle 
     raw === 'gallery_wall' ||
     raw === 'scrapbook' ||
     raw === 'scattered_wall' ||
-    raw === 'photo_booth_strip'
+    raw === 'photo_booth_strip' ||
+    raw === 'memory_universe'
   ) {
     return raw;
   }
@@ -736,10 +744,7 @@ export function buildYouTubeWatchUrl(videoId: string): string {
 export function resolveAmbientTrack(
   data?: Partial<MusicChapterData> | null
 ): AmbientBgmTrackId {
-  if (data && isValidAmbientTrackId(data.ambientTrack)) {
-    return data.ambientTrack;
-  }
-  return data?.ambientEnabled ? 'personal_chime' : 'none';
+  return normalizeAmbientTrackId(data?.ambientTrack, Boolean(data?.ambientEnabled));
 }
 
 export function createDefaultMusicData(

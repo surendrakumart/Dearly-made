@@ -24,6 +24,7 @@ import { CutoutScrapbookTitle } from '../stationery/CutoutScrapbookTitle';
 interface RecipientPolaroidsChapterProps {
   data: PolaroidsChapterData;
   chapterIndex: number;
+  compact?: boolean;
 }
 
 const WASHI_CLASS: Record<PolaroidWashiTone, string> = {
@@ -36,6 +37,7 @@ const WASHI_CLASS: Record<PolaroidWashiTone, string> = {
 export function RecipientPolaroidsChapter({
   data,
   chapterIndex,
+  compact = false,
 }: RecipientPolaroidsChapterProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const layoutStyle = normalizePolaroidLayoutStyle(data.layoutStyle);
@@ -86,11 +88,13 @@ export function RecipientPolaroidsChapter({
     <section
       data-testid="recipient-polaroids-chapter"
       data-layout-style={layoutStyle}
-      className="card-paper relative overflow-hidden rounded-[2rem] border border-hairline px-4 py-7 sm:px-8 sm:py-9"
+      className={`card-paper relative overflow-hidden rounded-[2rem] border border-hairline ${
+        compact ? 'px-3 py-3.5 sm:px-5 sm:py-4' : 'px-4 py-7 sm:px-8 sm:py-9'
+      }`}
     >
-      <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2">
+      <div className={`${compact ? 'mb-2.5' : 'mb-6'} flex flex-wrap items-baseline justify-between gap-2`}>
         <div>
-          <p className="font-hand text-xl text-rose-deep">
+          <p className={`font-hand text-rose-deep ${compact ? 'text-lg' : 'text-xl'}`}>
             Chapter 0{chapterIndex + 1} &middot; Memory Polaroids
           </p>
           <p className="text-xs text-ink-subtle">
@@ -100,6 +104,54 @@ export function RecipientPolaroidsChapter({
           </p>
         </div>
       </div>
+
+      {/* Compact single-screen Polaroid grid when inside paged 74dvh frame */}
+      {compact && data.photos.length > 0 ? (
+        <div
+          data-testid="recipient-polaroids-compact-grid"
+          className={`grid items-start justify-items-center gap-2.5 ${
+            data.photos.length === 1
+              ? 'mx-auto max-w-[220px] grid-cols-1'
+              : data.photos.length <= 4
+                ? 'grid-cols-2'
+                : 'grid-cols-3'
+          }`}
+        >
+          {data.photos.map((photo, idx) => (
+            <button
+              key={photo.id}
+              type="button"
+              data-testid={`recipient-polaroid-${idx}`}
+              onClick={() => setEnlargedState({ photo, index: idx })}
+              aria-label={`Enlarge photo: ${photo.caption.trim() || `Memory ${idx + 1}`}`}
+              style={{ transform: `rotate(${idx % 2 === 0 ? -1.4 : 1.4}deg)` }}
+              className="relative w-full max-w-[165px] text-center shadow-[0_8px_18px_-10px_rgba(44,38,39,0.28)] transition-transform hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-teal"
+            >
+              <PhotoStyledFrameSurface
+                frameStyle={photo.frameStyle}
+                index={idx}
+                imageSlot={
+                  <CroppedPhotoViewport
+                    src={photo.imageUrl}
+                    alt={photo.caption || `Memory ${idx + 1}`}
+                    crop={photo.crop}
+                    aspectClassName={data.photos.length > 4 ? 'aspect-[4/3]' : 'aspect-square'}
+                    testId={`recipient-photo-viewport-${idx}`}
+                  />
+                }
+                captionSlot={
+                  photo.caption.trim() ? (
+                    <p className="mt-1 truncate font-hand text-xs font-medium text-ink">
+                      {photo.caption}
+                    </p>
+                  ) : null
+                }
+              />
+            </button>
+          ))}
+        </div>
+      ) : (
+        <>
 
       {/* Photo Layouts */}
       {data.photos.length > 0 && layoutStyle === 'scattered_wall' && (
@@ -382,11 +434,17 @@ export function RecipientPolaroidsChapter({
           ))}
         </div>
       )}
+        </>
+      )}
 
       {/* Interactive Keepsake Gold Locket */}
       {data.locket.enabled && (
-        <div className="mt-8 border-t border-hairline/75 pt-7 text-center">
-          <p className="font-hand text-2xl text-gold-deep">
+        <div
+          className={`border-t border-hairline/75 text-center ${
+            compact ? 'mt-3 pt-3' : 'mt-8 pt-7'
+          }`}
+        >
+          <p className={`font-hand text-gold-deep ${compact ? 'text-lg' : 'text-2xl'}`}>
             A Keepsake Locket for You
           </p>
           <KeepsakeGoldLocket locket={data.locket} />

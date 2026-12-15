@@ -1,68 +1,61 @@
 import type { GiftMood } from './giftProject';
 
 /**
- * Built-in zero-asset Web Audio API soothing & nature background soundscapes.
- * Zero external MP3 fetches — plays instantaneously on user gesture and supports
- * smooth fade-out when paused or preempted by Spotify playback.
+ * Built-in zero-asset Web Audio API instrumental background music loops.
+ * Zero external MP3 fetches and zero white/nature noise — warm melodic polyphony
+ * with smooth attack/release envelopes and fade-out when preempted by embeds.
  */
 
 export type AmbientBgmTrackId =
-  | 'personal_chime'
-  | 'soft_rain'
-  | 'warm_white_noise'
-  | 'forest_breeze'
-  | 'ocean_waves'
-  | 'piano_lullaby'
+  | 'soft_felt_piano'
+  | 'warm_violin_strings'
+  | 'acoustic_guitar'
+  | 'harp_flute_serenade'
+  | 'music_box_chime'
   | 'none';
 
 export interface AmbientBgmOption {
   id: AmbientBgmTrackId;
   label: string;
   description: string;
-  icon: 'chime' | 'rain' | 'hush' | 'forest' | 'ocean' | 'piano' | 'silent';
+  icon: 'piano' | 'strings' | 'guitar' | 'harp' | 'chime' | 'silent';
 }
 
 export const AMBIENT_BGM_OPTIONS: readonly AmbientBgmOption[] = [
   {
-    id: 'personal_chime',
-    label: 'Personal Chime',
-    description: 'Warm, gentle music-box chime melody',
-    icon: 'chime',
-  },
-  {
-    id: 'soft_rain',
-    label: 'Soft Rain & Drizzle',
-    description: 'Soothing filtered rainfall ambience',
-    icon: 'rain',
-  },
-  {
-    id: 'warm_white_noise',
-    label: 'Warm White Noise',
-    description: 'Soft, cozy low-pass ambient hush',
-    icon: 'hush',
-  },
-  {
-    id: 'forest_breeze',
-    label: 'Forest Breeze & Leaves',
-    description: 'Calm wind and gentle nature ambience',
-    icon: 'forest',
-  },
-  {
-    id: 'ocean_waves',
-    label: 'Ocean Waves',
-    description: 'Slow, rhythmic coastal surf wash',
-    icon: 'ocean',
-  },
-  {
-    id: 'piano_lullaby',
-    label: 'Soft Piano Lullaby',
-    description: 'Warm ambient felt-piano chords',
+    id: 'soft_felt_piano',
+    label: 'Soft Felt Piano',
+    description: 'Warm slow romantic piano chords & gentle melody',
     icon: 'piano',
+  },
+  {
+    id: 'warm_violin_strings',
+    label: 'Warm Violin & Strings',
+    description: 'Expressive legato string swells & harmonies',
+    icon: 'strings',
+  },
+  {
+    id: 'acoustic_guitar',
+    label: 'Acoustic Guitar',
+    description: 'Delicate fingerpicked arpeggio lullaby',
+    icon: 'guitar',
+  },
+  {
+    id: 'harp_flute_serenade',
+    label: 'Harp & Flute Serenade',
+    description: 'Airy plucked harp arpeggios with soft warm flute notes',
+    icon: 'harp',
+  },
+  {
+    id: 'music_box_chime',
+    label: 'Music Box Chime',
+    description: 'Gentle celesta bell melody',
+    icon: 'chime',
   },
   {
     id: 'none',
     label: 'None (Silent)',
-    description: 'No background soundscape',
+    description: 'No background music',
     icon: 'silent',
   },
 ] as const;
@@ -77,9 +70,33 @@ export function isValidAmbientTrackId(value: unknown): value is AmbientBgmTrackI
   );
 }
 
+/**
+ * Maps current & legacy background track IDs cleanly to the 6 instrumental options.
+ */
+export function normalizeAmbientTrackId(
+  raw: unknown,
+  fallbackEnabled = false
+): AmbientBgmTrackId {
+  if (isValidAmbientTrackId(raw)) {
+    return raw;
+  }
+  if (raw === 'piano_lullaby') return 'soft_felt_piano';
+  if (raw === 'personal_chime') return 'music_box_chime';
+  if (
+    raw === 'soft_rain' ||
+    raw === 'warm_white_noise' ||
+    raw === 'forest_breeze' ||
+    raw === 'ocean_waves'
+  ) {
+    return 'acoustic_guitar';
+  }
+  return fallbackEnabled ? 'soft_felt_piano' : 'none';
+}
+
 export function getAmbientBgmOption(trackId: AmbientBgmTrackId): AmbientBgmOption {
+  const normalized = normalizeAmbientTrackId(trackId);
   return (
-    AMBIENT_BGM_OPTIONS.find((opt) => opt.id === trackId) ??
+    AMBIENT_BGM_OPTIONS.find((opt) => opt.id === normalized) ??
     AMBIENT_BGM_OPTIONS[0]
   );
 }
@@ -95,13 +112,38 @@ const MOOD_SCALES: Record<GiftMood, number[]> = {
   dramatic: [440.0, 523.25, 659.25, 783.99, 659.25, 523.25, 493.88, 659.25],
 };
 
-// Warm felt-piano chord voicings (Fmaj7 -> Dm7 -> Bbmaj7 -> C6)
+// Warm romantic chord progressions (Cmaj7 -> Am7 -> Fmaj7 -> G6)
 const PIANO_CHORDS: number[][] = [
-  [261.63, 329.63, 392.0, 493.88], // Cmaj7
-  [220.0, 261.63, 329.63, 392.0], // Am7
-  [174.61, 220.0, 261.63, 329.63], // Fmaj7
-  [196.0, 246.94, 293.66, 392.0], // G6
+  [261.63, 329.63, 392.0, 493.88],
+  [220.0, 261.63, 329.63, 392.0],
+  [174.61, 220.0, 261.63, 329.63],
+  [196.0, 246.94, 293.66, 392.0],
 ];
+
+// Legato string triads + warm bass root
+const STRING_CHORDS: number[][] = [
+  [130.81, 261.63, 329.63, 392.0],
+  [110.0, 220.0, 261.63, 329.63],
+  [174.61, 220.0, 261.63, 349.23],
+  [196.0, 246.94, 293.66, 392.0],
+];
+
+// Fingerpicked acoustic guitar arpeggio patterns (warm open voicings)
+const GUITAR_PATTERNS: number[][] = [
+  [196.0, 293.66, 392.0, 493.88, 392.0, 293.66], // G
+  [164.81, 246.94, 329.63, 392.0, 329.63, 246.94], // Em7
+  [130.81, 261.63, 329.63, 392.0, 329.63, 261.63], // Cmaj7
+  [146.83, 220.0, 293.66, 369.99, 293.66, 220.0], // D
+];
+
+// Harp & Flute serenade notes (airy Fmaj7 -> Dm9 -> Bbmaj7 -> Csus4)
+const HARP_ARPEGGIO: number[] = [
+  261.63, 329.63, 392.0, 523.25,
+  293.66, 349.23, 440.0, 587.33,
+  233.08, 293.66, 349.23, 466.16,
+  261.63, 349.23, 392.0, 523.25,
+];
+const FLUTE_MELODY: number[] = [659.25, 698.46, 587.33, 523.25];
 
 export interface AmbientChimeController {
   start: (mood: GiftMood, track?: AmbientBgmTrackId) => void;
@@ -109,41 +151,6 @@ export interface AmbientChimeController {
   fadeOutAndStop: (fadeMs?: number) => void;
   isPlaying: () => boolean;
   getCurrentTrack: () => AmbientBgmTrackId;
-}
-
-/**
- * Generates a looping pink-weighted stereo noise buffer for natural rain,
- * wind, ocean, and warm ambient hush without external audio files.
- */
-function createPinkNoiseBuffer(audioCtx: AudioContext, durationSec = 4): AudioBuffer {
-  const sampleRate = audioCtx.sampleRate;
-  const length = Math.floor(sampleRate * durationSec);
-  const buffer = audioCtx.createBuffer(2, length, sampleRate);
-
-  for (let channel = 0; channel < 2; channel += 1) {
-    const output = buffer.getChannelData(channel);
-    let b0 = 0;
-    let b1 = 0;
-    let b2 = 0;
-    let b3 = 0;
-    let b4 = 0;
-    let b5 = 0;
-    let b6 = 0;
-
-    for (let i = 0; i < length; i += 1) {
-      const white = Math.random() * 2 - 1;
-      b0 = 0.99886 * b0 + white * 0.0555179;
-      b1 = 0.99332 * b1 + white * 0.0750759;
-      b2 = 0.969 * b2 + white * 0.153852;
-      b3 = 0.8665 * b3 + white * 0.3104856;
-      b4 = 0.55 * b4 + white * 0.5329522;
-      b5 = -0.7616 * b5 - white * 0.016898;
-      output[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.045;
-      b6 = white * 0.115926;
-    }
-  }
-
-  return buffer;
 }
 
 export function createAmbientChimeController(): AmbientChimeController {
@@ -255,8 +262,8 @@ export function createAmbientChimeController(): AmbientChimeController {
     const now = audioCtx.currentTime;
     const warmFilter = audioCtx.createBiquadFilter();
     warmFilter.type = 'lowpass';
-    warmFilter.frequency.setValueAtTime(1050, now);
-    warmFilter.Q.setValueAtTime(0.6, now);
+    warmFilter.frequency.setValueAtTime(1020, now);
+    warmFilter.Q.setValueAtTime(0.55, now);
     warmFilter.connect(dest);
 
     chord.forEach((freq, idx) => {
@@ -273,8 +280,8 @@ export function createAmbientChimeController(): AmbientChimeController {
       overtone.frequency.setValueAtTime(freq * 2, startAt);
 
       noteGain.gain.setValueAtTime(0.0001, startAt);
-      noteGain.gain.exponentialRampToValueAtTime(0.036, startAt + 0.08);
-      noteGain.gain.exponentialRampToValueAtTime(0.0001, startAt + 3.2);
+      noteGain.gain.exponentialRampToValueAtTime(0.038, startAt + 0.08);
+      noteGain.gain.exponentialRampToValueAtTime(0.0001, startAt + 3.25);
 
       overGain.gain.setValueAtTime(0.0001, startAt);
       overGain.gain.exponentialRampToValueAtTime(0.008, startAt + 0.06);
@@ -287,37 +294,179 @@ export function createAmbientChimeController(): AmbientChimeController {
 
       osc.start(startAt);
       overtone.start(startAt);
-      osc.stop(startAt + 3.3);
+      osc.stop(startAt + 3.35);
       overtone.stop(startAt + 1.5);
     });
   };
 
-  const playSoftRainDroplet = (audioCtx: AudioContext, dest: AudioNode) => {
+  const playWarmStringSwell = (
+    audioCtx: AudioContext,
+    dest: AudioNode,
+    chord: number[]
+  ) => {
     const now = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    const baseFreq = 900 + Math.random() * 1400;
+    const warmFilter = audioCtx.createBiquadFilter();
+    warmFilter.type = 'lowpass';
+    warmFilter.frequency.setValueAtTime(860, now);
+    warmFilter.Q.setValueAtTime(0.45, now);
+    warmFilter.connect(dest);
 
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(baseFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.35, now + 0.055);
+    // Subtle bow vibrato LFO shared across the chord swell
+    const vibrato = audioCtx.createOscillator();
+    const vibratoGain = audioCtx.createGain();
+    vibrato.type = 'sine';
+    vibrato.frequency.setValueAtTime(4.2, now);
+    vibratoGain.gain.setValueAtTime(1.4, now);
+    vibrato.connect(vibratoGain);
+    vibrato.start(now);
+    vibrato.stop(now + 4.1);
 
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.008 + Math.random() * 0.006, now + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+    chord.forEach((freq, idx) => {
+      const voiceA = audioCtx.createOscillator();
+      const voiceB = audioCtx.createOscillator();
+      const voiceGain = audioCtx.createGain();
 
-    osc.connect(gain);
-    gain.connect(dest);
-    osc.start(now);
-    osc.stop(now + 0.11);
+      voiceA.type = idx === 0 ? 'triangle' : 'sawtooth';
+      voiceA.frequency.setValueAtTime(freq, now);
+      voiceB.type = 'sine';
+      voiceB.frequency.setValueAtTime(freq * 1.003, now);
+
+      vibratoGain.connect(voiceA.frequency);
+
+      const peak = idx === 0 ? 0.028 : 0.017;
+      voiceGain.gain.setValueAtTime(0.0001, now);
+      voiceGain.gain.exponentialRampToValueAtTime(peak, now + 0.72);
+      voiceGain.gain.exponentialRampToValueAtTime(peak * 0.75, now + 2.4);
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, now + 3.95);
+
+      voiceA.connect(voiceGain);
+      voiceB.connect(voiceGain);
+      voiceGain.connect(warmFilter);
+
+      voiceA.start(now);
+      voiceB.start(now);
+      voiceA.stop(now + 4.05);
+      voiceB.stop(now + 4.05);
+    });
   };
 
-  const start = (mood: GiftMood, track: AmbientBgmTrackId = 'personal_chime') => {
+  const playAcousticGuitarPluck = (
+    audioCtx: AudioContext,
+    dest: AudioNode,
+    freq: number
+  ) => {
+    const now = audioCtx.currentTime;
+    const bodyFilter = audioCtx.createBiquadFilter();
+    bodyFilter.type = 'lowpass';
+    bodyFilter.frequency.setValueAtTime(1650, now);
+    bodyFilter.frequency.exponentialRampToValueAtTime(680, now + 1.1);
+    bodyFilter.Q.setValueAtTime(0.7, now);
+    bodyFilter.connect(dest);
+
+    const fundamental = audioCtx.createOscillator();
+    const overtone = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const overGain = audioCtx.createGain();
+
+    fundamental.type = 'triangle';
+    fundamental.frequency.setValueAtTime(freq, now);
+
+    overtone.type = 'sine';
+    overtone.frequency.setValueAtTime(freq * 2, now);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.048, now + 0.014);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.55);
+
+    overGain.gain.setValueAtTime(0.0001, now);
+    overGain.gain.exponentialRampToValueAtTime(0.015, now + 0.012);
+    overGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+
+    fundamental.connect(gain);
+    overtone.connect(overGain);
+    gain.connect(bodyFilter);
+    overGain.connect(bodyFilter);
+
+    fundamental.start(now);
+    overtone.start(now);
+    fundamental.stop(now + 1.65);
+    overtone.stop(now + 0.75);
+  };
+
+  const playHarpAndFluteStep = (
+    audioCtx: AudioContext,
+    dest: AudioNode,
+    step: number
+  ) => {
+    const now = audioCtx.currentTime;
+    const harpFreq = HARP_ARPEGGIO[step % HARP_ARPEGGIO.length];
+
+    // Airy plucked harp note
+    const harpOsc = audioCtx.createOscillator();
+    const harpOver = audioCtx.createOscillator();
+    const harpGain = audioCtx.createGain();
+
+    harpOsc.type = 'sine';
+    harpOsc.frequency.setValueAtTime(harpFreq, now);
+    harpOver.type = 'triangle';
+    harpOver.frequency.setValueAtTime(harpFreq * 2, now);
+
+    harpGain.gain.setValueAtTime(0.0001, now);
+    harpGain.gain.exponentialRampToValueAtTime(0.042, now + 0.02);
+    harpGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.75);
+
+    harpOsc.connect(harpGain);
+    harpOver.connect(harpGain);
+    harpGain.connect(dest);
+
+    harpOsc.start(now);
+    harpOver.start(now);
+    harpOsc.stop(now + 1.85);
+    harpOver.stop(now + 1.85);
+
+    // Every 4th beat, layer a soft warm lyrical flute note
+    if (step % 4 === 0) {
+      const fluteFreq = FLUTE_MELODY[Math.floor(step / 4) % FLUTE_MELODY.length];
+      const fluteFilter = audioCtx.createBiquadFilter();
+      fluteFilter.type = 'lowpass';
+      fluteFilter.frequency.setValueAtTime(1400, now);
+      fluteFilter.connect(dest);
+
+      const fluteOsc = audioCtx.createOscillator();
+      const fluteGain = audioCtx.createGain();
+      const vib = audioCtx.createOscillator();
+      const vibDepth = audioCtx.createGain();
+
+      fluteOsc.type = 'sine';
+      fluteOsc.frequency.setValueAtTime(fluteFreq, now);
+
+      vib.type = 'sine';
+      vib.frequency.setValueAtTime(4.8, now);
+      vibDepth.gain.setValueAtTime(2.0, now);
+      vib.connect(vibDepth);
+      vibDepth.connect(fluteOsc.frequency);
+
+      fluteGain.gain.setValueAtTime(0.0001, now);
+      fluteGain.gain.exponentialRampToValueAtTime(0.028, now + 0.24);
+      fluteGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
+
+      fluteOsc.connect(fluteGain);
+      fluteGain.connect(fluteFilter);
+
+      fluteOsc.start(now);
+      vib.start(now);
+      fluteOsc.stop(now + 1.9);
+      vib.stop(now + 1.9);
+    }
+  };
+
+  const start = (mood: GiftMood, track: AmbientBgmTrackId = 'soft_felt_piano') => {
     if (typeof window === 'undefined') return;
     cleanupImmediately();
 
-    currentTrack = track;
-    if (track === 'none') {
+    const normalizedTrack = normalizeAmbientTrackId(track);
+    currentTrack = normalizedTrack;
+    if (normalizedTrack === 'none') {
       return;
     }
 
@@ -340,23 +489,7 @@ export function createAmbientChimeController(): AmbientChimeController {
     masterGain = master;
     playing = true;
 
-    if (track === 'personal_chime') {
-      const scale = MOOD_SCALES[mood] ?? MOOD_SCALES.sweet;
-      const tempoMs = mood === 'playful' ? 680 : mood === 'dramatic' ? 1050 : 860;
-      stepIndex = 0;
-
-      playMusicBoxNote(audioCtx, master, scale[stepIndex % scale.length]);
-      stepIndex += 1;
-
-      timerId = window.setInterval(() => {
-        if (!ctx || !masterGain || !playing) return;
-        playMusicBoxNote(ctx, masterGain, scale[stepIndex % scale.length]);
-        stepIndex += 1;
-      }, tempoMs);
-      return;
-    }
-
-    if (track === 'piano_lullaby') {
+    if (normalizedTrack === 'soft_felt_piano') {
       stepIndex = 0;
       playPianoChord(audioCtx, master, PIANO_CHORDS[0]);
       stepIndex = 1;
@@ -373,126 +506,67 @@ export function createAmbientChimeController(): AmbientChimeController {
       return;
     }
 
-    // Continuous organic noise-based nature soundscapes
-    const noiseBuffer = createPinkNoiseBuffer(audioCtx, 4);
-    const noiseSrc = audioCtx.createBufferSource();
-    noiseSrc.buffer = noiseBuffer;
-    noiseSrc.loop = true;
+    if (normalizedTrack === 'warm_violin_strings') {
+      stepIndex = 0;
+      playWarmStringSwell(audioCtx, master, STRING_CHORDS[0]);
+      stepIndex = 1;
 
-    if (track === 'warm_white_noise') {
-      const lowpass = audioCtx.createBiquadFilter();
-      lowpass.type = 'lowpass';
-      lowpass.frequency.setValueAtTime(640, audioCtx.currentTime);
-      lowpass.Q.setValueAtTime(0.5, audioCtx.currentTime);
-
-      const level = audioCtx.createGain();
-      level.gain.setValueAtTime(0.42, audioCtx.currentTime);
-
-      noiseSrc.connect(lowpass);
-      lowpass.connect(level);
-      level.connect(master);
-      noiseSrc.start();
-      activeNodes.push(noiseSrc, lowpass, level);
-      return;
-    }
-
-    if (track === 'soft_rain') {
-      const highpass = audioCtx.createBiquadFilter();
-      highpass.type = 'highpass';
-      highpass.frequency.setValueAtTime(340, audioCtx.currentTime);
-
-      const lowpass = audioCtx.createBiquadFilter();
-      lowpass.type = 'lowpass';
-      lowpass.frequency.setValueAtTime(2400, audioCtx.currentTime);
-
-      const rainGain = audioCtx.createGain();
-      rainGain.gain.setValueAtTime(0.45, audioCtx.currentTime);
-
-      noiseSrc.connect(highpass);
-      highpass.connect(lowpass);
-      lowpass.connect(rainGain);
-      rainGain.connect(master);
-      noiseSrc.start();
-      activeNodes.push(noiseSrc, highpass, lowpass, rainGain);
-
-      // Gentle occasional raindrop plinks
       timerId = window.setInterval(() => {
         if (!ctx || !masterGain || !playing) return;
-        if (Math.random() < 0.65) {
-          playSoftRainDroplet(ctx, masterGain);
-        }
-      }, 520);
+        playWarmStringSwell(
+          ctx,
+          masterGain,
+          STRING_CHORDS[stepIndex % STRING_CHORDS.length]
+        );
+        stepIndex += 1;
+      }, 3400);
       return;
     }
 
-    if (track === 'forest_breeze') {
-      const breezeFilter = audioCtx.createBiquadFilter();
-      breezeFilter.type = 'bandpass';
-      breezeFilter.frequency.setValueAtTime(480, audioCtx.currentTime);
-      breezeFilter.Q.setValueAtTime(1.1, audioCtx.currentTime);
+    if (normalizedTrack === 'acoustic_guitar') {
+      stepIndex = 0;
+      const playStep = (idx: number) => {
+        if (!ctx || !masterGain || !playing) return;
+        const bar = GUITAR_PATTERNS[Math.floor(idx / 6) % GUITAR_PATTERNS.length];
+        const freq = bar[idx % bar.length];
+        playAcousticGuitarPluck(ctx, masterGain, freq);
+      };
+      playStep(0);
+      stepIndex = 1;
 
-      const lfo = audioCtx.createOscillator();
-      const lfoDepth = audioCtx.createGain();
-      lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(0.14, audioCtx.currentTime); // slow gentle wind sweep
-      lfoDepth.gain.setValueAtTime(210, audioCtx.currentTime);
-
-      const breezeGain = audioCtx.createGain();
-      breezeGain.gain.setValueAtTime(0.52, audioCtx.currentTime);
-
-      lfo.connect(lfoDepth);
-      lfoDepth.connect(breezeFilter.frequency);
-
-      noiseSrc.connect(breezeFilter);
-      breezeFilter.connect(breezeGain);
-      breezeGain.connect(master);
-
-      noiseSrc.start();
-      lfo.start();
-      activeNodes.push(noiseSrc, breezeFilter, lfo, lfoDepth, breezeGain);
+      timerId = window.setInterval(() => {
+        playStep(stepIndex);
+        stepIndex += 1;
+      }, 460);
       return;
     }
 
-    if (track === 'ocean_waves') {
-      const waveFilter = audioCtx.createBiquadFilter();
-      waveFilter.type = 'lowpass';
-      waveFilter.frequency.setValueAtTime(420, audioCtx.currentTime);
-      waveFilter.Q.setValueAtTime(0.7, audioCtx.currentTime);
+    if (normalizedTrack === 'harp_flute_serenade') {
+      stepIndex = 0;
+      playHarpAndFluteStep(audioCtx, master, 0);
+      stepIndex = 1;
 
-      const waveGain = audioCtx.createGain();
-      waveGain.gain.setValueAtTime(0.32, audioCtx.currentTime);
-
-      // Slow 7.5-second coastal surf swell LFO modulating both cutoff and volume
-      const swellLfo = audioCtx.createOscillator();
-      swellLfo.type = 'sine';
-      swellLfo.frequency.setValueAtTime(0.133, audioCtx.currentTime);
-
-      const freqMod = audioCtx.createGain();
-      freqMod.gain.setValueAtTime(280, audioCtx.currentTime);
-
-      const gainMod = audioCtx.createGain();
-      gainMod.gain.setValueAtTime(0.22, audioCtx.currentTime);
-
-      swellLfo.connect(freqMod);
-      freqMod.connect(waveFilter.frequency);
-      swellLfo.connect(gainMod);
-      gainMod.connect(waveGain.gain);
-
-      noiseSrc.connect(waveFilter);
-      waveFilter.connect(waveGain);
-      waveGain.connect(master);
-
-      noiseSrc.start();
-      swellLfo.start();
-      activeNodes.push(
-        noiseSrc,
-        waveFilter,
-        waveGain,
-        swellLfo,
-        freqMod,
-        gainMod
-      );
+      timerId = window.setInterval(() => {
+        if (!ctx || !masterGain || !playing) return;
+        playHarpAndFluteStep(ctx, masterGain, stepIndex);
+        stepIndex += 1;
+      }, 480);
+      return;
     }
+
+    // music_box_chime
+    const scale = MOOD_SCALES[mood] ?? MOOD_SCALES.sweet;
+    const tempoMs = mood === 'playful' ? 680 : mood === 'dramatic' ? 1050 : 860;
+    stepIndex = 0;
+
+    playMusicBoxNote(audioCtx, master, scale[stepIndex % scale.length]);
+    stepIndex += 1;
+
+    timerId = window.setInterval(() => {
+      if (!ctx || !masterGain || !playing) return;
+      playMusicBoxNote(ctx, masterGain, scale[stepIndex % scale.length]);
+      stepIndex += 1;
+    }, tempoMs);
   };
 
   return {

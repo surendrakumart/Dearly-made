@@ -249,13 +249,19 @@ export function ConstellationHoldUnlock({
   return (
     <div
       data-testid="universe-stage-constellation"
-      className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden select-none"
-      style={{ backgroundColor: palette.bgBottom }}
+      className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center select-none bg-transparent"
     >
       <canvas
         ref={canvasRef}
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 h-full w-full"
+        style={{
+          position: 'fixed',
+          inset: 0,
+          width: '100vw',
+          height: '100dvh',
+          zIndex: 0,
+          pointerEvents: 'none',
+        }}
       />
 
       <div className="relative z-10 flex max-w-md flex-col items-center px-6 text-center">

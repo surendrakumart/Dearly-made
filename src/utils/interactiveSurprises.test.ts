@@ -10,6 +10,7 @@ import {
   getLoveNoteTiltDeg,
   normalizeBalloonsData,
   normalizeLoveNotesData,
+  playSoftBalloonPop,
   removeLoveNote,
   splitMessageIntoBalloonChunks,
   updateLoveNote,
@@ -107,4 +108,5 @@ test('normalizeLoveNotesData pads below 3 notes and caps above 9 notes', () => {
 
   assert.equal(formatNotesDiscoveredText(2, 4), '2 of 4 notes discovered');
   assert.equal(formatNotesDiscoveredText(7, 4), '4 of 4 notes discovered');
+  assert.doesNotThrow(() => playSoftBalloonPop());
 });

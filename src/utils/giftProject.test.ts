@@ -6,6 +6,9 @@ import {
   PAPER_STYLES,
   STUDIO_STEPS,
   addChapterToProject,
+  createBouquetChapter,
+  createLetterChapter,
+  createPolaroidsChapter,
   createProjectFromScratch,
   createProjectFromTemplate,
   deleteGiftFromStorage,
@@ -15,6 +18,8 @@ import {
   getMoodConfig,
   getRecipientSummary,
   getVariantsForMode,
+  hasActiveMemoryUniverse,
+  isMemoryUniversePolaroidsChapter,
   isPasscodeComplete,
   listSavedGiftsFromStorage,
   loadDraftFromStorage,
@@ -22,18 +27,24 @@ import {
   migrateOpeningVariant,
   moveChapterInProject,
   normalizeGiftProject,
+  partitionChaptersWithUniverse,
   removeChapterFromProject,
+  reorderChaptersInProject,
   resolveInitialOpeningStage,
   resolveStageAfterPopup,
   sanitizePasscodeInput,
   saveDraftToStorage,
   setActiveDraftFromStorage,
+  resolveProjectAmbientTrack,
+  updateAmbientTrackInProject,
   updateBackgroundPresetInProject,
   updateFlowerCurtainThemeInProject,
   updateLetterChapterInProject,
+  updatePolaroidsChapterInProject,
   updateYesNoGateInProject,
   type GiftProject,
 } from './giftProject';
+import { addPolaroidPhoto } from './chaptersMedia';
 
 class MemoryStorage implements Storage {
   private map = new Map<string, string>();
@@ -188,6 +199,21 @@ test('supports cute reactive Yes/No popup first before Lock, plus background & c
   assert.equal(normalized.curtainTheme, 'velvet_crimson_gold');
   assert.equal(normalized.lock.style, 'heart_keypad');
   assert.equal(normalized.lock.photoUrl, 'https://example.com/photo.jpg');
+
+  // Verify newly added Bunny & Shiba mascots and instrumental project BGM persist through normalization
+  const bunnyProject = normalizeGiftProject(
+    updateAmbientTrackInProject(
+      updateYesNoGateInProject(project, { mascot: 'bunny' }),
+      'harp_flute_serenade'
+    )
+  );
+  assert.equal(bunnyProject.yesNoGate?.mascot, 'bunny');
+  assert.equal(resolveProjectAmbientTrack(bunnyProject), 'harp_flute_serenade');
+
+  const shibaProject = normalizeGiftProject(
+    updateYesNoGateInProject(project, { mascot: 'shiba' })
+  );
+  assert.equal(shibaProject.yesNoGate?.mascot, 'shiba');
 });
 
 test('template pre-fills chapters, new tactile openingVariant, and styling accurately', () => {
@@ -288,4 +314,65 @@ test('autosaves, duplicates, switches active draft, and deletes gifts cleanly in
   assert.equal(formatRelativeEditedTime('2026-06-01T11:55:00.000Z', now), 'Edited 5m ago');
   assert.equal(formatRelativeEditedTime('2026-06-01T09:00:00.000Z', now), 'Edited 3h ago');
   assert.equal(formatRelativeEditedTime('2026-05-30T12:00:00.000Z', now), 'Edited 2d ago');
+});
+
+test('Memory Universe in Polaroids locks as last chapter, requires photos, partitions cleanly, and migrates legacy pacing', () => {
+  const pol = createPolaroidsChapter();
+  pol.data = addPolaroidPhoto(pol.data, 'https://example.com/one.jpg', { caption: 'Us' });
+  const letter = createLetterChapter();
+  const bouquet = createBouquetChapter();
+
+  let project = normalizeGiftProject({
+    ...createProjectFromScratch(),
+    chapters: [pol, letter, bouquet],
+  });
+
+  // Selecting memory_universe moves the Polaroids chapter to the very end
+  project = updatePolaroidsChapterInProject(project, pol.id, (prev) => ({
+    ...prev,
+    layoutStyle: 'memory_universe',
+  }));
+  assert.equal(project.chapters[project.chapters.length - 1].id, pol.id);
+  assert.equal(hasActiveMemoryUniverse(project), true);
+  assert.equal(isMemoryUniversePolaroidsChapter(project.chapters[project.chapters.length - 1]), true);
+
+  // Adding another chapter keeps Memory Universe locked at the end
+  project = addChapterToProject(project, 'drawing');
+  assert.equal(project.chapters[project.chapters.length - 1].id, pol.id);
+
+  // Attempting to move or reorder Memory Universe away from last is blocked
+  const movedUp = moveChapterInProject(project, pol.id, 'up');
+  assert.equal(movedUp.chapters[movedUp.chapters.length - 1].id, pol.id);
+  const reordered = reorderChaptersInProject(project, project.chapters.length - 1, 0);
+  assert.equal(reordered.chapters[reordered.chapters.length - 1].id, pol.id);
+
+  // Partitioning separates regular chapters from the final Memory Universe chapter
+  const partitioned = partitionChaptersWithUniverse(project.chapters);
+  assert.equal(partitioned.universeChapter?.id, pol.id);
+  assert.equal(partitioned.regularChapters.some((c) => c.id === pol.id), false);
+
+  // Removing all photos falls back from memory_universe to scrapbook automatically
+  const clearedPol = updatePolaroidsChapterInProject(project, pol.id, (prev) => ({
+    ...prev,
+    photos: [],
+  }));
+  assert.equal(hasActiveMemoryUniverse(clearedPol), false);
+  const updatedPol = clearedPol.chapters.find((c) => c.id === pol.id);
+  assert.equal(updatedPol?.type, 'polaroids');
+  if (updatedPol?.type === 'polaroids') {
+    assert.equal(updatedPol.data.layoutStyle, 'scrapbook');
+  }
+
+  // Legacy pacing === 'memory_universe' migrates onto Polaroids layoutStyle + keepsake_stack
+  const legacyPol = createPolaroidsChapter();
+  legacyPol.data = addPolaroidPhoto(legacyPol.data, 'https://example.com/legacy.jpg');
+  const legacyRaw = {
+    ...createProjectFromScratch(),
+    chapters: [legacyPol, createLetterChapter()],
+    revealFlow: { pacing: 'memory_universe', transition: 'petal_drift' },
+  } as unknown as GiftProject;
+  const migrated = normalizeGiftProject(legacyRaw);
+  assert.equal(migrated.revealFlow?.pacing, 'keepsake_stack');
+  assert.equal(hasActiveMemoryUniverse(migrated), true);
+  assert.equal(migrated.chapters[migrated.chapters.length - 1].id, legacyPol.id);
 });

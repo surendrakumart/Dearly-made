@@ -3,21 +3,22 @@ import assert from 'node:assert/strict';
 import {
   STUDIO_PICKER_ITEMS,
   applySelectedItemsToProject,
+  buildProjectForStudioEntry,
   canOpenStudio,
   formatSelectedItemsLabel,
   getContentDockTabs,
+  migrateLegacyOpenWhenChapters,
   resolveInitialStudioRoute,
   toggleStudioItemInDock,
 } from './studioPicker';
-import { createProjectFromScratch } from './giftProject';
+import { createOpenWhenChapter, createProjectFromScratch } from './giftProject';
 
-test('defines all 12 selectable items including Open When Envelopes, Scratch Card, Doodles, Pop Balloons, and Little Notes with zero coming-soon items', () => {
+test('defines 11 selectable items (with Open When moved inside Letter) and zero coming-soon items', () => {
   const selectable = STUDIO_PICKER_ITEMS.filter((i) => i.selectable).map((i) => i.id);
   const comingSoon = STUDIO_PICKER_ITEMS.filter((i) => !i.selectable).map((i) => i.id);
 
   assert.deepEqual(selectable, [
     'letter',
-    'open_when',
     'bouquet',
     'polaroids',
     'music',
@@ -37,7 +38,6 @@ test('canOpenStudio requires at least one content chapter', () => {
   assert.equal(canOpenStudio(['wrap']), false);
   assert.equal(canOpenStudio(['wrap', 'lock']), false);
   assert.equal(canOpenStudio(['letter']), true);
-  assert.equal(canOpenStudio(['open_when']), true);
   assert.equal(canOpenStudio(['bouquet']), true);
   assert.equal(canOpenStudio(['polaroids']), true);
   assert.equal(canOpenStudio(['music']), true);
@@ -167,4 +167,31 @@ test('toggleStudioItemInDock protects the last remaining content item and update
   );
   assert.deepEqual(removedDrawing.items, ['letter']);
   assert.equal(removedDrawing.nextCanvasTab, 'letter');
+});
+
+test('routes open_when preset into Letter open_when mode and migrates legacy standalone open_when chapters', () => {
+  const resolution = resolveInitialStudioRoute(null, 'open_when');
+  assert.equal(resolution.skipPicker, true);
+  assert.equal(resolution.initialCanvasTab, 'letter');
+  assert.deepEqual(resolution.items, ['letter']);
+
+  const built = buildProjectForStudioEntry(resolution, null, 'open_when');
+  assert.equal(built.chapters.length, 1);
+  assert.equal(built.chapters[0].type, 'letter');
+  if (built.chapters[0].type === 'letter') {
+    assert.equal(built.chapters[0].data.letterMode, 'open_when');
+    assert.ok((built.chapters[0].data.openWhen?.envelopes.length ?? 0) >= 1);
+  }
+
+  const legacyOnly = {
+    ...createProjectFromScratch(),
+    chapters: [createOpenWhenChapter({ heading: 'Custom Envelopes' })],
+  };
+  const migrated = migrateLegacyOpenWhenChapters(legacyOnly);
+  assert.equal(migrated.chapters.length, 1);
+  assert.equal(migrated.chapters[0].type, 'letter');
+  if (migrated.chapters[0].type === 'letter') {
+    assert.equal(migrated.chapters[0].data.letterMode, 'open_when');
+    assert.equal(migrated.chapters[0].data.openWhen?.heading, 'Custom Envelopes');
+  }
 });

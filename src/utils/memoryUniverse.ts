@@ -1,4 +1,4 @@
-import type { GiftProject } from './giftProject';
+import { resolveLetterMode, type GiftProject } from './giftProject';
 
 export type NebulaPaletteId =
   | 'rose_gold'
@@ -81,50 +81,12 @@ export function getNebulaPalette(id?: string): NebulaPalette {
   );
 }
 
-export interface MilestonePlanetItem {
-  id: string;
-  date: string;
-  title: string;
-  story: string;
-}
-
 export interface MemoryUniverseConfig {
   senderName: string;
   recipientName: string;
   cosmicTeaser: string;
   paletteId: NebulaPaletteId;
-  milestones: MilestonePlanetItem[];
 }
-
-let universeIdCounter = 0;
-function nextUniverseId(prefix: string): string {
-  universeIdCounter += 1;
-  return `${prefix}-${Date.now().toString(36)}-${universeIdCounter}`;
-}
-
-export const DEFAULT_MILESTONES: MilestonePlanetItem[] = [
-  {
-    id: 'ms-default-1',
-    date: 'First Hello',
-    title: 'When Our Orbits Crossed',
-    story:
-      'Out of all the days and places in the world, I am endlessly grateful our paths lined up right here.',
-  },
-  {
-    id: 'ms-default-2',
-    date: 'Favorite Memory',
-    title: 'The Laugh I Still Replay',
-    story:
-      'Every time I think back to this moment, the whole room feels lighter and warmer.',
-  },
-  {
-    id: 'ms-default-3',
-    date: 'Always Ahead',
-    title: 'All Our Next Chapters',
-    story:
-      'No matter how far we travel, you are the brightest star in my sky.',
-  },
-];
 
 export function createDefaultMemoryUniverseConfig(
   overrides: Partial<MemoryUniverseConfig> = {}
@@ -134,7 +96,6 @@ export function createDefaultMemoryUniverseConfig(
     recipientName: 'You',
     cosmicTeaser: 'someone rearranged the stars for you',
     paletteId: DEFAULT_NEBULA_PALETTE,
-    milestones: DEFAULT_MILESTONES.map((item) => ({ ...item })),
     ...overrides,
   };
 }
@@ -145,21 +106,6 @@ export function normalizeMemoryUniverseConfig(
   const validPalette = NEBULA_PALETTES.some((p) => p.id === raw?.paletteId)
     ? (raw!.paletteId as NebulaPaletteId)
     : DEFAULT_NEBULA_PALETTE;
-
-  const milestones: MilestonePlanetItem[] = Array.isArray(raw?.milestones)
-    ? raw.milestones
-        .filter((item): item is MilestonePlanetItem => Boolean(item && typeof item === 'object'))
-        .map((item, idx) => ({
-          id:
-            typeof item.id === 'string' && item.id.trim().length > 0
-              ? item.id
-              : `ms-${idx + 1}`,
-          date: typeof item.date === 'string' ? item.date : '',
-          title: typeof item.title === 'string' ? item.title : '',
-          story: typeof item.story === 'string' ? item.story : '',
-        }))
-        .slice(0, 12)
-    : DEFAULT_MILESTONES.map((item) => ({ ...item }));
 
   return {
     senderName:
@@ -175,87 +121,43 @@ export function normalizeMemoryUniverseConfig(
         ? raw.cosmicTeaser
         : 'someone rearranged the stars for you',
     paletteId: validPalette,
-    milestones,
   };
 }
 
-export function addMilestonePlanet(
-  config: MemoryUniverseConfig,
-  partial: Partial<Omit<MilestonePlanetItem, 'id'>> = {}
-): MemoryUniverseConfig {
-  if (config.milestones.length >= 12) return config;
-  const next: MilestonePlanetItem = {
-    id: nextUniverseId('ms'),
-    date: partial.date ?? 'New Date',
-    title: partial.title ?? 'A Star Worth Keeping',
-    story: partial.story ?? '',
-  };
-  return {
-    ...config,
-    milestones: [...config.milestones, next],
-  };
-}
+export type GalaxyNodeKind = 'photo';
 
-export function updateMilestonePlanet(
-  config: MemoryUniverseConfig,
-  milestoneId: string,
-  patch: Partial<Omit<MilestonePlanetItem, 'id'>>
-): MemoryUniverseConfig {
-  return {
-    ...config,
-    milestones: config.milestones.map((item) =>
-      item.id === milestoneId ? { ...item, ...patch } : item
-    ),
-  };
+export interface GiftPhotoItem {
+  id: string;
+  imageUrl: string;
+  caption: string;
+  date?: string;
 }
-
-export function removeMilestonePlanet(
-  config: MemoryUniverseConfig,
-  milestoneId: string
-): MemoryUniverseConfig {
-  return {
-    ...config,
-    milestones: config.milestones.filter((item) => item.id !== milestoneId),
-  };
-}
-
-export type GalaxyNodeKind = 'photo' | 'milestone';
 
 export interface GalaxyStarNode {
   id: string;
   kind: GalaxyNodeKind;
   indexInKind: number;
   totalInKind: number;
-  /** 3D position in galaxy local space (radius ~ 95..310) */
+  /** 3D position in galaxy local space (radius ~ 105..290) */
   x: number;
   y: number;
   z: number;
   armIndex: number;
   orbitRadius: number;
   orbitAngle: number;
-  /** Photo fields */
-  imageUrl?: string;
-  caption?: string;
-  /** Milestone fields */
+  imageUrl: string;
+  caption: string;
   dateLabel?: string;
-  title?: string;
-  story?: string;
 }
 
 /**
- * Combines uploaded gift photos (Polaroids, Open When photos, Photo-Petals,
- * Digicam cover) and dated Milestone Stories into deterministic 3D spiral-arm
- * star nodes inside the Memory Universe galaxy.
+ * Collects unique uploaded gift photos across Polaroids, Open When photos,
+ * Photo-Petal bouquets, and the Digicam cover.
  */
-export function buildGalaxyStarNodes(
-  project: Pick<GiftProject, 'chapters' | 'digicamCover' | 'memoryUniverse'>,
-  configOverride?: MemoryUniverseConfig
-): GalaxyStarNode[] {
-  const config = normalizeMemoryUniverseConfig(
-    configOverride ?? project.memoryUniverse
-  );
-
-  const photoItems: Array<{ id: string; imageUrl: string; caption: string; date?: string }> = [];
+export function collectGiftPhotoItems(
+  project: Pick<GiftProject, 'chapters' | 'digicamCover'>
+): GiftPhotoItem[] {
+  const photoItems: GiftPhotoItem[] = [];
   const seenUrls = new Set<string>();
 
   const pushPhoto = (id: string, imageUrl: string, caption: string, date?: string) => {
@@ -281,6 +183,16 @@ export function buildGalaxyStarNodes(
           pushPhoto(`star-ow-${env.id}`, env.photoUrl, env.label || 'Open When memory');
         }
       }
+    } else if (
+      ch.type === 'letter' &&
+      resolveLetterMode(ch.data) === 'open_when' &&
+      ch.data.openWhen
+    ) {
+      for (const env of ch.data.openWhen.envelopes) {
+        if (env.photoUrl) {
+          pushPhoto(`star-ow-${env.id}`, env.photoUrl, env.label || 'Open When memory');
+        }
+      }
     } else if (ch.type === 'bouquet' && Array.isArray(ch.data.photoPetals)) {
       ch.data.photoPetals.forEach((url, idx) => {
         if (url) {
@@ -300,30 +212,30 @@ export function buildGalaxyStarNodes(
     );
   }
 
-  const validMilestones = config.milestones.filter(
-    (m) => m.title.trim().length > 0 || m.story.trim().length > 0 || m.date.trim().length > 0
-  );
+  return photoItems;
+}
 
-  // Interleave milestones & photos so the spiral arms feel rich and balanced
-  type CombinedRaw =
-    | { kind: 'photo'; item: (typeof photoItems)[number]; idxInKind: number }
-    | { kind: 'milestone'; item: MilestonePlanetItem; idxInKind: number };
+export function countGiftPhotos(
+  project: Pick<GiftProject, 'chapters' | 'digicamCover'>
+): number {
+  return collectGiftPhotoItems(project).length;
+}
 
-  const combined: CombinedRaw[] = [];
-  const maxLen = Math.max(photoItems.length, validMilestones.length);
-  for (let i = 0; i < maxLen; i += 1) {
-    if (i < validMilestones.length) {
-      combined.push({ kind: 'milestone', item: validMilestones[i], idxInKind: i });
-    }
-    if (i < photoItems.length) {
-      combined.push({ kind: 'photo', item: photoItems[i], idxInKind: i });
-    }
-  }
+/**
+ * Maps uploaded gift photos (Polaroids, Open When photos, Photo-Petals,
+ * Digicam cover) onto deterministic 3D spiral-arm star nodes inside the
+ * Memory Universe galaxy.
+ */
+export function buildGalaxyStarNodes(
+  project: Pick<GiftProject, 'chapters' | 'digicamCover'>
+): GalaxyStarNode[] {
+  const photoItems = collectGiftPhotoItems(project);
+  if (photoItems.length === 0) return [];
 
   const armCount = 3;
-  const total = Math.max(1, combined.length);
+  const total = photoItems.length;
 
-  return combined.map((entry, idx) => {
+  return photoItems.map((item, idx) => {
     const armIndex = idx % armCount;
     const t = total === 1 ? 0.45 : idx / (total - 1);
     const orbitRadius = Number((105 + t * 185).toFixed(2));
@@ -334,38 +246,20 @@ export function buildGalaxyStarNodes(
     const z = Number((Math.sin(orbitAngle) * orbitRadius).toFixed(2));
     const y = Number((Math.sin(idx * 1.9 + armIndex) * 28).toFixed(2));
 
-    if (entry.kind === 'photo') {
-      return {
-        id: entry.item.id,
-        kind: 'photo',
-        indexInKind: entry.idxInKind,
-        totalInKind: photoItems.length,
-        x,
-        y,
-        z,
-        armIndex,
-        orbitRadius,
-        orbitAngle,
-        imageUrl: entry.item.imageUrl,
-        caption: entry.item.caption,
-        dateLabel: entry.item.date || undefined,
-      };
-    }
-
     return {
-      id: `star-ms-${entry.item.id}`,
-      kind: 'milestone',
-      indexInKind: entry.idxInKind,
-      totalInKind: validMilestones.length,
+      id: item.id,
+      kind: 'photo',
+      indexInKind: idx,
+      totalInKind: total,
       x,
       y,
       z,
       armIndex,
       orbitRadius,
       orbitAngle,
-      dateLabel: entry.item.date || `Chapter ${entry.idxInKind + 1}`,
-      title: entry.item.title || 'Starlight Moment',
-      story: entry.item.story || '',
+      imageUrl: item.imageUrl,
+      caption: item.caption,
+      dateLabel: item.date || undefined,
     };
   });
 }

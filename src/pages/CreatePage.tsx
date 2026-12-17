@@ -118,6 +118,7 @@ export function CreatePage() {
   const presetParam = searchParams.get('preset');
   const draftParam = searchParams.get('draft');
   const demoParam = searchParams.get('demo');
+  const checkoutParam = searchParams.get('checkout');
 
   const initialResolution = resolveInitialStudioRoute(
     templateParam,
@@ -138,7 +139,11 @@ export function CreatePage() {
     : initialResolution.items;
 
   const [stage, setStage] = useState<CreateStage>(() =>
-    initialResolution.initialStage
+    checkoutParam === '1' &&
+    initialDraftFromParam &&
+    !isGiftFinalised(initialDraftFromParam)
+      ? 'wrap_flow'
+      : initialResolution.initialStage
   );
 
   const [project, setProject] = useState<GiftProject>(() =>
@@ -176,7 +181,12 @@ export function CreatePage() {
     }));
   const { user } = useAuth();
   const [freeGiftUsed, setFreeGiftUsed] = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(
+    () =>
+      checkoutParam === '1' &&
+      Boolean(initialDraftFromParam) &&
+      !isGiftFinalised(initialDraftFromParam!)
+  );
   const [isAdjustingPhoto, setIsAdjustingPhoto] = useState(false);
   const [saveSource, setSaveSource] = useState<GiftSaveSource>('local');
   const [saveStatusText, setSaveStatusText] = useState<string>('Saved locally');
@@ -249,7 +259,12 @@ export function CreatePage() {
         setSelectedItems(restoredItems);
         setActiveCanvasTab(firstAvailableCanvasTab(restoredItems));
         setOpenPopover(null);
-        setStage('studio');
+        if (checkoutParam === '1' && !isGiftFinalised(targetDraft)) {
+          setStage('wrap_flow');
+          setShareOpen(true);
+        } else {
+          setStage('studio');
+        }
         return;
       }
     }
@@ -261,7 +276,7 @@ export function CreatePage() {
     setActiveCanvasTab(resolved.initialCanvasTab);
     setOpenPopover(null);
     setStage(resolved.initialStage);
-  }, [templateParam, presetParam, draftParam, demoParam]);
+  }, [templateParam, presetParam, draftParam, demoParam, checkoutParam]);
 
   const isReadOnlyFinalised = isGiftFinalised(project);
   const finalisedExpiryLabel = formatGiftExpiryDate(project.expiresAt);

@@ -51,10 +51,9 @@ import { logGiftPublishError, logPaymentError } from '../../lib/monitoring';
 import { applyRouteSeoToDocument } from '../../utils/seo';
 import { calculateGiftPricing } from '../../utils/giftPricing';
 import {
-  openRazorpayUpiCheckout,
   readLocalBillingState,
-  requestCreateRazorpayOrder,
-  requestVerifyRazorpayPayment,
+  requestInitiatePayuPayment,
+  submitPayuHostedCheckoutForm,
   writeLocalBillingState,
 } from '../../lib/payments';
 
@@ -169,6 +168,9 @@ export function StudioShareModal({
   const [saving, setSaving] = useState(false);
   const [checkoutPhase, setCheckoutPhase] = useState<string>('');
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [buyerFirstname, setBuyerFirstname] = useState<string>('');
+  const [buyerEmail, setBuyerEmail] = useState<string>('');
+  const [buyerPhone, setBuyerPhone] = useState<string>('');
   const [saveSource, setSaveSource] = useState<GiftSaveSource>('local');
   const [saveErrorCode, setSaveErrorCode] = useState<GiftSaveErrorCode | undefined>(
     undefined
@@ -264,7 +266,7 @@ export function StudioShareModal({
       const syncedMediaProject = mediaSync.project;
       const nowIso = new Date().toISOString();
 
-      // === CLOUD + SERVER-VERIFIED RAZORPAY PAYMENT FLOW ===
+      // === CLOUD + PAYU HOSTED CHECKOUT FLOW ===
       if (supabaseReady && user && session?.access_token) {
         setCheckoutPhase('Saving draft before checkout…');
         const draftToSave: GiftProject = {
@@ -289,54 +291,45 @@ export function StudioShareModal({
             errMsg,
             draftSaveResult.errorCode ?? 'network_error'
           );
+          setSaving(false);
+          setCheckoutPhase('');
           return project.id;
         }
+
+        const effectiveEmail = (buyerEmail || user.email || '').trim();
+        const effectiveFirstname =
+          buyerFirstname.trim() ||
+          (effectiveEmail ? effectiveEmail.split('@')[0] : '') ||
+          'Creator';
 
         setCheckoutPhase(
           pricing.isFreeTrial
             ? 'Applying your free 1st gift…'
-            : 'Creating UPI checkout order…'
+            : 'Preparing PayU secure checkout…'
         );
 
-        const orderResponse = await requestCreateRazorpayOrder({
-          giftId: draftSaveResult.slug,
+        const initiateRes = await requestInitiatePayuPayment({
+          orderId: draftSaveResult.slug,
+          firstname: effectiveFirstname,
+          email: effectiveEmail,
+          phone: buyerPhone.trim(),
           accessToken: session.access_token,
         });
 
-        let serverFinalisedAt = nowIso;
-        let serverExpiresAt = computeGiftExpiryIso(nowIso);
-
-        if (orderResponse.free) {
-          serverFinalisedAt = orderResponse.gift.finalised_at ?? nowIso;
-          serverExpiresAt =
-            orderResponse.gift.expires_at ?? computeGiftExpiryIso(serverFinalisedAt);
-          onFreeGiftUsedChange?.();
-        } else {
-          setCheckoutPhase('Waiting for Razorpay UPI payment…');
-          const checkoutPayload = await openRazorpayUpiCheckout({
-            keyId: orderResponse.keyId,
-            orderId: orderResponse.orderId,
-            amountPaise: orderResponse.amountPaise,
-            currency: orderResponse.currency,
-            giftTitle: orderResponse.giftTitle,
-            featureCount: orderResponse.featureCount,
-            prefillEmail: user.email,
-            giftSlug: orderResponse.giftSlug,
-          });
-
-          setCheckoutPhase('Verifying payment signature…');
-          const verified = await requestVerifyRazorpayPayment({
-            razorpay_order_id: checkoutPayload.razorpay_order_id,
-            razorpay_payment_id: checkoutPayload.razorpay_payment_id,
-            razorpay_signature: checkoutPayload.razorpay_signature,
-            accessToken: session.access_token,
-            giftSlug: orderResponse.giftSlug,
-          });
-
-          serverFinalisedAt = verified.gift.finalised_at ?? nowIso;
-          serverExpiresAt =
-            verified.gift.expires_at ?? computeGiftExpiryIso(serverFinalisedAt);
+        if (!initiateRes.free) {
+          setCheckoutPhase('Redirecting to PayU checkout…');
+          // Keep saving=true (button disabled) while browser submits hidden POST form to PayU
+          submitPayuHostedCheckoutForm(
+            initiateRes.actionUrl,
+            initiateRes.params
+          );
+          return draftSaveResult.slug;
         }
+
+        const serverFinalisedAt = initiateRes.gift.finalised_at ?? nowIso;
+        const serverExpiresAt =
+          initiateRes.gift.expires_at ?? computeGiftExpiryIso(serverFinalisedAt);
+        onFreeGiftUsedChange?.();
 
         const finalisedProject: GiftProject = {
           ...syncedMediaProject,
@@ -349,7 +342,7 @@ export function StudioShareModal({
             : {}),
         };
 
-        // Keep local cache in sync without attempting another Supabase write (already finalised server-side)
+        // Keep local cache in sync without attempting another Supabase write
         await saveGiftToCloudOrLocal(finalisedProject, {
           userId: user.id,
           client: null,
@@ -365,6 +358,8 @@ export function StudioShareModal({
         if (onUpdateProject) {
           onUpdateProject(() => finalisedProject);
         }
+        setSaving(false);
+        setCheckoutPhase('');
         return draftSaveResult.slug;
       }
 
@@ -439,6 +434,8 @@ export function StudioShareModal({
       setPaymentError(message);
       logPaymentError(err, { slug: project.id, stage: 'finalise_checkout_modal' });
       onSaveStatusChange?.('local', message, 'network_error');
+      setSaving(false);
+      setCheckoutPhase('');
       return project.id;
     } finally {
       setSaving(false);
@@ -451,6 +448,9 @@ export function StudioShareModal({
     supabaseReady,
     requiresSignInForCloud,
     pricing.isFreeTrial,
+    buyerFirstname,
+    buyerEmail,
+    buyerPhone,
     onFreeGiftUsedChange,
     onUpdateProject,
     onSaveStatusChange,
@@ -465,6 +465,21 @@ export function StudioShareModal({
       return;
     }
     setSharedSlug(project.id);
+    if (!buyerEmail && user?.email) {
+      setBuyerEmail(user.email);
+    }
+    if (!buyerFirstname) {
+      const letterChapter = project.chapters.find((ch) => ch.type === 'letter');
+      const letterSig =
+        letterChapter?.type === 'letter'
+          ? letterChapter.data.signature?.trim()
+          : '';
+      const emailPrefix = user?.email ? user.email.split('@')[0] : '';
+      const senderPrefill = letterSig || emailPrefix || '';
+      if (senderPrefill) {
+        setBuyerFirstname(senderPrefill.slice(0, 60));
+      }
+    }
     if (isGiftFinalised(project)) {
       if (supabaseReady && user) {
         setSaveSource('cloud');
@@ -595,7 +610,7 @@ export function StudioShareModal({
                       <p className="mt-0.5 text-[11px] text-ink-muted">
                         {pricing.isFreeTrial
                           ? '1st gift trial — any number of features'
-                          : 'One-time INR fee via Razorpay UPI'}
+                          : 'One-time INR fee via PayU Hosted Checkout'}
                       </p>
                     </div>
                     <span
@@ -621,6 +636,48 @@ export function StudioShareModal({
                         </li>
                       ))}
                     </ul>
+                  )}
+
+                  {!pricing.isFreeTrial && !requiresSignInForCloud && (
+                    <div className="mt-3 grid grid-cols-1 gap-2 border-t border-hairline/80 pt-3 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="payu-buyer-firstname"
+                          className="block text-[10px] font-semibold uppercase tracking-wider text-ink-subtle"
+                        >
+                          Your Name
+                        </label>
+                        <input
+                          id="payu-buyer-firstname"
+                          data-testid="payu-buyer-firstname"
+                          type="text"
+                          value={buyerFirstname}
+                          disabled={saving}
+                          onChange={(e) => setBuyerFirstname(e.target.value)}
+                          placeholder="Creator"
+                          className="mt-1 min-h-[36px] w-full rounded-xl border border-hairline bg-ivory px-3 py-1 text-xs text-ink focus:border-teal focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="payu-buyer-phone"
+                          className="block text-[10px] font-semibold uppercase tracking-wider text-ink-subtle"
+                        >
+                          Phone (Optional)
+                        </label>
+                        <input
+                          id="payu-buyer-phone"
+                          data-testid="payu-buyer-phone"
+                          type="tel"
+                          inputMode="tel"
+                          value={buyerPhone}
+                          disabled={saving}
+                          onChange={(e) => setBuyerPhone(e.target.value)}
+                          placeholder="10-digit mobile"
+                          className="mt-1 min-h-[36px] w-full rounded-xl border border-hairline bg-ivory px-3 py-1 text-xs text-ink focus:border-teal focus:outline-none"
+                        />
+                      </div>
+                    </div>
                   )}
 
                   <div className="mt-3 space-y-2 border-t border-hairline/80 pt-2.5 text-[11px] text-ink-muted">
@@ -665,7 +722,7 @@ export function StudioShareModal({
                       Sign in required before publishing your link
                     </p>
                     <p className="mt-1 leading-relaxed text-ink-muted">
-                      Your draft stays safely in this browser. Sign in with your email to claim your free 1st gift or complete UPI checkout and publish a 90-day link.
+                      Your draft stays safely in this browser. Sign in with your email to claim your free 1st gift or complete PayU checkout and publish a 90-day link.
                     </p>
                   </div>
                 )}

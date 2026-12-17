@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertCircle,
@@ -118,6 +118,7 @@ function formatLastUpdatedDate(iso?: string): string {
 
 export function DashboardPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const prefersReducedMotion = Boolean(useReducedMotion());
   const { user } = useAuth();
   const userId = user?.id ?? null;
@@ -188,6 +189,18 @@ export function DashboardPage() {
       active = false;
     };
   }, [userId, records.length]);
+
+  const qrParam = searchParams.get('qr');
+  useEffect(() => {
+    if (!qrParam || records.length === 0) return;
+    const match = records.find((item) => item.slug === qrParam);
+    if (match) {
+      setQrRecord(match);
+      const next = new URLSearchParams(searchParams);
+      next.delete('qr');
+      setSearchParams(next, { replace: true });
+    }
+  }, [qrParam, records, searchParams, setSearchParams]);
 
   const tabCounts = useMemo(() => computeDashboardTabCounts(records), [records]);
   const visibleRecords = useMemo(
@@ -904,8 +917,8 @@ export function DashboardPage() {
                 </p>
                 <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
                   {freeGiftUsed
-                    ? 'Your verified Razorpay UPI receipts will appear here whenever you publish a paid keepsake.'
-                    : 'Your first published keepsake is free with any number of features. Future paid keepsakes (₹10–₹25 via UPI) will show printable receipts here.'}
+                    ? 'Your verified PayU receipts (UPI, cards, netbanking, and wallets) will appear here whenever you publish a paid keepsake.'
+                    : 'Your first published keepsake is free with any number of features. Future paid keepsakes (₹10–₹25 via PayU Hosted Checkout) will show printable receipts here.'}
                 </p>
               </div>
             </div>
@@ -919,14 +932,15 @@ export function DashboardPage() {
         ) : (
           <div className="card-paper mt-5 overflow-hidden rounded-2xl border border-[#D8C39E]/80 shadow-[var(--shadow-card)]">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[680px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-hairline bg-[#F5F0E6]/75 text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
                     <th className="px-4 py-3">Date</th>
                     <th className="px-4 py-3">Keepsake</th>
                     <th className="px-4 py-3">Features</th>
                     <th className="px-4 py-3">Amount</th>
-                    <th className="px-4 py-3">Razorpay Payment ID</th>
+                    <th className="px-4 py-3">Mode</th>
+                    <th className="px-4 py-3">PayU Ref / Txn ID</th>
                     <th className="px-4 py-3 text-right">Receipt</th>
                   </tr>
                 </thead>
@@ -950,8 +964,11 @@ export function DashboardPage() {
                       <td className="px-4 py-3.5 font-semibold text-ink whitespace-nowrap tabular-nums">
                         {formatInrFromPaise(payment.amount_paise)}
                       </td>
+                      <td className="px-4 py-3.5 text-ink-muted whitespace-nowrap">
+                        {payment.payment_mode || 'PayU'}
+                      </td>
                       <td className="px-4 py-3.5 font-mono text-[11px] text-ink-muted whitespace-nowrap">
-                        {payment.razorpay_payment_id || payment.razorpay_order_id}
+                        {payment.payu_mihpayid || payment.txnid || 'Pending'}
                       </td>
                       <td className="px-4 py-3.5 text-right whitespace-nowrap">
                         <button

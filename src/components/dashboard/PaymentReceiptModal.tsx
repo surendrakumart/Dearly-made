@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { CheckCircle2, Printer, Receipt, X } from 'lucide-react';
+import { CheckCircle2, Clock3, AlertCircle, Printer, Receipt, X } from 'lucide-react';
 import type { UserPaymentRecord } from '../../lib/payments';
 import { formatInrFromPaise } from '../../utils/giftPricing';
 import { WaxSealOrnament } from '../BrandMark';
@@ -23,6 +23,17 @@ function formatReceiptDateTime(iso?: string | null): string {
   }).format(new Date(parsed));
 }
 
+function resolveReceiptAmountDisplay(payment: UserPaymentRecord): string {
+  if (typeof payment.amount_paise === 'number' && payment.amount_paise > 0) {
+    return formatInrFromPaise(payment.amount_paise);
+  }
+  const numericAmount = Number(payment.payment_amount);
+  if (Number.isFinite(numericAmount) && numericAmount > 0) {
+    return formatInrFromPaise(Math.round(numericAmount * 100));
+  }
+  return '₹0';
+}
+
 export function PaymentReceiptModal({
   payment,
   accountEmail,
@@ -39,11 +50,26 @@ export function PaymentReceiptModal({
 
   if (!payment) return null;
 
-  const amountDisplay = formatInrFromPaise(payment.amount_paise);
+  const effectiveStatus = payment.payment_status || payment.status;
+  const amountDisplay = resolveReceiptAmountDisplay(payment);
   const receiptDate = formatReceiptDateTime(payment.paid_at || payment.created_at);
   const featureLabel = `${payment.feature_count} ${
     payment.feature_count === 1 ? 'feature' : 'features'
   }`;
+
+  const statusText =
+    effectiveStatus === 'paid'
+      ? 'Paid & Verified via PayU'
+      : effectiveStatus === 'failed'
+        ? 'Payment Failed'
+        : 'Payment Pending';
+
+  const statusBannerStyle =
+    effectiveStatus === 'paid'
+      ? 'border-teal/35 bg-teal-soft/45 text-teal-dark'
+      : effectiveStatus === 'failed'
+        ? 'border-rose/50 bg-rose-soft/35 text-crimson'
+        : 'border-gold/50 bg-[#F5F0E6] text-ink';
 
   return (
     <div
@@ -92,16 +118,18 @@ export function PaymentReceiptModal({
             </button>
           </div>
 
-          <div className="mt-5 flex items-center justify-between rounded-2xl border border-teal/35 bg-teal-soft/45 px-4 py-3">
-            <div className="flex items-center gap-2 text-xs font-semibold text-teal-dark">
-              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>
-                {payment.status === 'paid'
-                  ? 'Paid & Verified via Razorpay'
-                  : payment.status === 'failed'
-                    ? 'Payment Failed'
-                    : 'Order Created'}
-              </span>
+          <div
+            className={`mt-5 flex items-center justify-between rounded-2xl border px-4 py-3 ${statusBannerStyle}`}
+          >
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              {effectiveStatus === 'paid' ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : effectiveStatus === 'failed' ? (
+                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Clock3 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>{statusText}</span>
             </div>
             <span className="font-serif text-2xl font-bold text-ink tabular-nums">
               {amountDisplay}
@@ -134,18 +162,27 @@ export function PaymentReceiptModal({
               </div>
             )}
             <div className="flex items-center justify-between gap-3 py-3">
-              <dt className="text-ink-muted">Razorpay Payment ID</dt>
+              <dt className="text-ink-muted">Payment Mode</dt>
+              <dd className="font-semibold text-ink">
+                {payment.payment_mode || 'PayU Hosted Checkout'}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-3 py-3">
+              <dt className="text-ink-muted">PayU Payment ID</dt>
               <dd
                 data-testid="receipt-payment-id"
                 className="max-w-[58%] truncate font-mono text-[11px] font-semibold text-ink"
               >
-                {payment.razorpay_payment_id || 'Pending'}
+                {payment.payu_mihpayid || 'Pending'}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3 py-3">
-              <dt className="text-ink-muted">Razorpay Order ID</dt>
-              <dd className="max-w-[58%] truncate font-mono text-[11px] text-ink-muted">
-                {payment.razorpay_order_id}
+              <dt className="text-ink-muted">Transaction ID (txnid)</dt>
+              <dd
+                data-testid="receipt-txnid"
+                className="max-w-[58%] truncate font-mono text-[11px] text-ink-muted"
+              >
+                {payment.txnid || '—'}
               </dd>
             </div>
           </dl>
@@ -153,7 +190,7 @@ export function PaymentReceiptModal({
           <p className="mt-4 flex items-start gap-2 text-[11px] leading-relaxed text-ink-muted">
             <Receipt className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
             <span>
-              One-time keepsake publishing fee for a 90-day private link. Finalised keepsakes are read-only and non-refundable; contact support with your Payment ID for any duplicate or failed-charge inquiries.
+              One-time keepsake publishing fee for a 90-day private link. Finalised keepsakes are read-only and non-refundable; contact support with your Transaction ID or PayU Payment ID for any duplicate or failed-charge inquiries.
             </span>
           </p>
 

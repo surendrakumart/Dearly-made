@@ -42,7 +42,7 @@ const CHAPTER_FEATURE_LABELS: Record<ChapterType, string> = {
 /**
  * Extracts the distinct active keepsake features from a GiftProject payload.
  * Used identically on the client (for live Studio badges) and on the server
- * (to compute authoritative Razorpay order pricing from the saved gift record).
+ * (to compute authoritative PayU checkout pricing from the saved gift record).
  */
 export function extractActiveGiftFeatures(
   project?: Pick<GiftProject, 'chapters'> | null
@@ -140,6 +140,6 @@ export function calculateGiftPricing(
     currency: CURRENCY_INR,
     badgeLabel: `${featureCount} ${featureWord} · ${priceText}`,
     priceLabel: priceText,
-    tierDescription: `${featureCount} ${featureWord} · One-time UPI payment (${priceText}) for a 90-day private keepsake link.`,
+    tierDescription: `${featureCount} ${featureWord} · One-time PayU payment (${priceText}) for a 90-day private keepsake link.`,
   };
 }

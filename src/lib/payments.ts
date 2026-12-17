@@ -8,10 +8,14 @@ export interface UserPaymentRecord {
   gift_title?: string | null;
   feature_count: number;
   amount_paise: number;
+  payment_amount?: number | string | null;
   currency: string;
-  razorpay_order_id: string;
-  razorpay_payment_id: string | null;
-  status: 'created' | 'paid' | 'failed';
+  txnid?: string | null;
+  payu_mihpayid?: string | null;
+  payment_provider?: string | null;
+  payment_status?: 'pending' | 'paid' | 'failed' | null;
+  payment_mode?: string | null;
+  status: 'created' | 'pending' | 'paid' | 'failed';
   paid_at: string | null;
   created_at: string;
 }
@@ -22,7 +26,7 @@ export interface UserBillingSummary {
   loaded: boolean;
 }
 
-export interface CreateOrderFreeResponse {
+export interface InitiatePayuFreeResponse {
   free: true;
   gift: {
     slug: string;
@@ -32,49 +36,32 @@ export interface CreateOrderFreeResponse {
   };
 }
 
-export interface CreateOrderPaidResponse {
+export interface InitiatePayuPaidResponse {
   free: false;
+  actionUrl: string;
+  params: Record<string, string>;
   orderId: string;
-  amountPaise: number;
-  currency: string;
+  txnid: string;
+  amount: string;
   featureCount: number;
-  keyId: string;
-  giftSlug: string;
-  giftTitle: string;
 }
 
-export type CreateOrderApiResponse =
-  | CreateOrderFreeResponse
-  | CreateOrderPaidResponse;
+export type InitiatePayuResponse =
+  | InitiatePayuFreeResponse
+  | InitiatePayuPaidResponse;
 
-export interface VerifyPaymentApiResponse {
-  ok: true;
-  paid: true;
-  payment: UserPaymentRecord;
-  gift: {
-    slug: string;
-    status: 'finalised';
-    finalised_at: string | null;
-    expires_at: string | null;
-  };
-}
-
-export interface RazorpayCheckoutSuccessPayload {
-  razorpay_payment_id: string;
-  razorpay_order_id: string;
-  razorpay_signature: string;
-}
-
-interface RazorpayWindowInstance {
-  open: () => void;
-  on: (
-    event: string,
-    cb: (response: { error?: { description?: string; code?: string } }) => void
-  ) => void;
-}
-
-interface RazorpayWindowConstructor {
-  new (options: Record<string, unknown>): RazorpayWindowInstance;
+export interface VerifyPayuPaymentResponse {
+  ok: boolean;
+  status: 'paid' | 'pending' | 'failed';
+  freeTrial?: boolean;
+  orderId: string;
+  giftTitle?: string;
+  txnid?: string | null;
+  mihpayid?: string | null;
+  mode?: string | null;
+  amount?: string | null;
+  paidAt?: string | null;
+  reason?: string;
 }
 
 const LOCAL_BILLING_STORAGE_KEY = 'dearly_made_local_billing_v1';
@@ -114,7 +101,7 @@ export function writeLocalBillingState(state: LocalBillingState): void {
 export async function fetchUserBillingSummary(
   userId?: string | null
 ): Promise<UserBillingSummary> {
-  if (!userId || !isSupabaseConfigured || !supabase) {
+  if (!userId || !isSupabaseConfigured() || !supabase) {
     const local = readLocalBillingState();
     return {
       freeGiftUsed: local.freeGiftUsed,
@@ -133,7 +120,7 @@ export async function fetchUserBillingSummary(
       supabase
         .from('payments')
         .select(
-          'id, user_id, gift_id, gift_title, feature_count, amount_paise, currency, razorpay_order_id, razorpay_payment_id, status, paid_at, created_at'
+          'id, user_id, gift_id, gift_title, feature_count, amount_paise, payment_amount, currency, txnid, payu_mihpayid, payment_provider, payment_status, payment_mode, status, paid_at, created_at'
         )
         .eq('user_id', userId)
         .order('created_at', { ascending: false }),
@@ -159,91 +146,24 @@ export async function fetchUserBillingSummary(
   }
 }
 
-let razorpayScriptPromise: Promise<boolean> | null = null;
-
-/**
- * Dynamically loads Razorpay Standard Checkout (`checkout.js`) once on demand.
- */
-export function loadRazorpayCheckoutScript(): Promise<boolean> {
-  if (typeof window === 'undefined') return Promise.resolve(false);
-  const win = window as unknown as { Razorpay?: RazorpayWindowConstructor };
-  if (win.Razorpay) return Promise.resolve(true);
-
-  if (razorpayScriptPromise) return razorpayScriptPromise;
-
-  razorpayScriptPromise = new Promise<boolean>((resolve) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
-    );
-    if (existing) {
-      existing.addEventListener('load', () => resolve(true), { once: true });
-      existing.addEventListener('error', () => resolve(false), { once: true });
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => {
-      razorpayScriptPromise = null;
-      resolve(false);
-    };
-    document.body.appendChild(script);
-  });
-
-  return razorpayScriptPromise;
-}
-
-export async function requestCreateRazorpayOrder(params: {
-  giftId: string;
+export async function requestInitiatePayuPayment(params: {
+  orderId: string;
+  firstname?: string;
+  email?: string;
+  phone?: string;
   accessToken: string;
-}): Promise<CreateOrderApiResponse> {
-  const res = await fetch('/api/razorpay-create-order', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${params.accessToken}`,
-    },
-    body: JSON.stringify({ gift_id: params.giftId }),
-  });
-
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-
-  if (!res.ok) {
-    const msg =
-      typeof data.error === 'string'
-        ? data.error
-        : `Unable to start payment (${res.status}).`;
-    const err = new Error(msg);
-    logPaymentError(err, {
-      slug: params.giftId,
-      stage: 'create_order',
-      errorCode: String(res.status),
-    });
-    throw err;
-  }
-
-  return data as unknown as CreateOrderApiResponse;
-}
-
-export async function requestVerifyRazorpayPayment(params: {
-  razorpay_order_id: string;
-  razorpay_payment_id: string;
-  razorpay_signature: string;
-  accessToken: string;
-  giftSlug?: string;
-}): Promise<VerifyPaymentApiResponse> {
-  const res = await fetch('/api/razorpay-verify', {
+}): Promise<InitiatePayuResponse> {
+  const res = await fetch('/api/payu/initiate', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${params.accessToken}`,
     },
     body: JSON.stringify({
-      razorpay_order_id: params.razorpay_order_id,
-      razorpay_payment_id: params.razorpay_payment_id,
-      razorpay_signature: params.razorpay_signature,
+      orderId: params.orderId,
+      firstname: params.firstname ?? '',
+      email: params.email ?? '',
+      phone: params.phone ?? '',
     }),
   });
 
@@ -253,105 +173,95 @@ export async function requestVerifyRazorpayPayment(params: {
     const msg =
       typeof data.error === 'string'
         ? data.error
-        : `Payment verification failed (${res.status}).`;
+        : `Unable to start PayU checkout (${res.status}).`;
     const err = new Error(msg);
     logPaymentError(err, {
-      slug: params.giftSlug,
-      stage: 'verify_payment',
+      slug: params.orderId,
+      stage: 'payu_initiate',
       errorCode: String(res.status),
     });
     throw err;
   }
 
-  return data as unknown as VerifyPaymentApiResponse;
+  return data as unknown as InitiatePayuResponse;
+}
+
+const ALLOWED_PAYU_ACTION_PREFIXES = [
+  'https://test.payu.in/_payment',
+  'https://secure.payu.in/_payment',
+];
+
+export function isValidPayuActionUrl(actionUrl: string): boolean {
+  return ALLOWED_PAYU_ACTION_PREFIXES.some((prefix) =>
+    actionUrl.startsWith(prefix)
+  );
 }
 
 /**
- * Opens Razorpay Standard Checkout with UPI enabled.
- * Resolves with the Razorpay signature payload on payment completion,
- * or rejects if dismissed or failed.
+ * Dynamically builds and submits a hidden HTML POST form to PayU Hosted Checkout
+ * using the exact server-signed parameters. Never calculates hashes in the browser.
  */
-export async function openRazorpayUpiCheckout(params: {
-  keyId: string;
-  orderId: string;
-  amountPaise: number;
-  currency: string;
-  giftTitle: string;
-  featureCount: number;
-  prefillEmail?: string | null;
-  giftSlug?: string;
-}): Promise<RazorpayCheckoutSuccessPayload> {
-  const loaded = await loadRazorpayCheckoutScript();
-  const win = window as unknown as { Razorpay?: RazorpayWindowConstructor };
-  if (!loaded || !win.Razorpay) {
-    const err = new Error(
-      'Unable to load Razorpay Checkout. Please check your connection and retry.'
-    );
-    logPaymentError(err, { slug: params.giftSlug, stage: 'checkout_script_load' });
+export function submitPayuHostedCheckoutForm(
+  actionUrl: string,
+  params: Record<string, string>
+): void {
+  if (!isValidPayuActionUrl(actionUrl)) {
+    throw new Error('Unexpected checkout destination URL.');
+  }
+
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = actionUrl;
+  form.style.display = 'none';
+
+  for (const [key, value] of Object.entries(params)) {
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = key;
+    input.value = String(value ?? '');
+    form.appendChild(input);
+  }
+
+  document.body.appendChild(form);
+  form.submit();
+}
+
+export async function requestVerifyPayuPayment(params: {
+  orderId?: string | null;
+  txnid?: string | null;
+  accessToken?: string | null;
+}): Promise<VerifyPayuPaymentResponse> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (params.accessToken) {
+    headers.Authorization = `Bearer ${params.accessToken}`;
+  }
+
+  const res = await fetch('/api/payu/verify', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      orderId: params.orderId || undefined,
+      txnid: params.txnid || undefined,
+    }),
+  });
+
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+
+  if (!res.ok) {
+    const msg =
+      typeof data.error === 'string'
+        ? data.error
+        : `Unable to verify payment status (${res.status}).`;
+    const err = new Error(msg);
+    logPaymentError(err, {
+      slug: params.orderId || undefined,
+      stage: 'payu_verify',
+      errorCode: String(res.status),
+    });
     throw err;
   }
 
-  return new Promise<RazorpayCheckoutSuccessPayload>((resolve, reject) => {
-    let settled = false;
-    const RazorpayCtor = win.Razorpay!;
-
-    const rzp = new RazorpayCtor({
-      key: params.keyId,
-      amount: params.amountPaise,
-      currency: params.currency,
-      name: 'Dearly Made',
-      description: `${params.giftTitle} (${params.featureCount} ${
-        params.featureCount === 1 ? 'feature' : 'features'
-      })`,
-      order_id: params.orderId,
-      prefill: {
-        email: params.prefillEmail || undefined,
-      },
-      theme: {
-        color: '#4F6354',
-      },
-      method: {
-        upi: true,
-        card: true,
-        netbanking: true,
-        wallet: true,
-      },
-      config: {
-        display: {
-          preferences: {
-            show_default_blocks: true,
-          },
-        },
-      },
-      handler: (response: RazorpayCheckoutSuccessPayload) => {
-        if (settled) return;
-        settled = true;
-        resolve(response);
-      },
-      modal: {
-        ondismiss: () => {
-          if (settled) return;
-          settled = true;
-          reject(new Error('Checkout closed before payment was completed.'));
-        },
-      },
-    });
-
-    rzp.on('payment.failed', (failure) => {
-      if (settled) return;
-      settled = true;
-      const desc =
-        failure?.error?.description ||
-        'Payment could not be completed. Please try again.';
-      const err = new Error(desc);
-      logPaymentError(err, {
-        slug: params.giftSlug,
-        stage: 'razorpay_payment_failed',
-        errorCode: failure?.error?.code,
-      });
-      reject(err);
-    });
-
-    rzp.open();
-  });
+  return data as unknown as VerifyPayuPaymentResponse;
 }

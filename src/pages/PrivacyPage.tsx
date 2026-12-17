@@ -87,7 +87,7 @@ export function PrivacyPage() {
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">Payment records:</strong>{' '}
-                  For paid keepsakes, we store transaction metadata (amount in INR, feature count, Razorpay Order ID, Razorpay Payment ID, timestamp, and status) so we can verify purchases and provide receipts in{' '}
+                  For paid keepsakes, we store transaction metadata (amount in INR, feature count, Transaction ID, PayU Payment ID, payment mode, timestamp, and status) so we can verify purchases and provide receipts in{' '}
                   <Link
                     to="/dashboard"
                     className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
@@ -126,11 +126,11 @@ export function PrivacyPage() {
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">Brevo:</strong>{' '}
-                  Delivers transactional 6-digit Email OTP login codes and essential account security emails.
+                  Delivers transactional 6-digit Email OTP login codes, essential account security alerts, and paid keepsake confirmation receipts.
                 </li>
                 <li>
-                  <strong className="font-semibold text-[#233329]">Razorpay:</strong>{' '}
-                  Processes one-time INR payments (UPI, cards, netbanking, and wallets) under PCI-DSS compliant checkout. Razorpay receives your order reference, amount, and optional account email to complete payment verification and issue bank/UPI refunds if required.
+                  <strong className="font-semibold text-[#233329]">PayU:</strong>{' '}
+                  Processes one-time INR payments (UPI, cards, netbanking, and wallets) through PayU Hosted Checkout under PCI-DSS security standards. PayU receives your transaction reference, keepsake summary, amount, account email, and optional buyer name or phone number solely to process payment and handle bank or UPI refunds.
                 </li>
               </ul>
               <p className="mt-3 text-sm leading-relaxed text-[#233329]/90">

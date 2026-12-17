@@ -105,7 +105,7 @@ export function TermsPage() {
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">Server-side payment verification:</strong>{' '}
-                  All paid keepsakes are priced server-side from your saved draft and verified cryptographically with Razorpay before your share link is published. Receipts are available anytime in{' '}
+                  All paid keepsakes are priced server-side from your saved draft and verified cryptographically via PayU SHA-512 hash checks and server-to-server PayU verification before your share link is published. Receipts are available anytime in{' '}
                   <Link
                     to="/dashboard"
                     className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
@@ -171,14 +171,14 @@ export function TermsPage() {
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">Failed, unverified, or duplicate payments:</strong>{' '}
-                  If money is debited from your UPI/bank account but your keepsake fails to finalise, or if an accidental duplicate charge occurs for the same gift, Razorpay typically auto-reverses uncaptured funds within 5&ndash;7 business days. If an erroneous captured charge is not automatically reversed, contact us via{' '}
+                  If money is debited from your UPI/bank account or card but your keepsake fails to finalise, or if an accidental duplicate charge occurs for the same gift, PayU and your issuing bank typically auto-reverse uncaptured funds within 5&ndash;7 business days. If an erroneous captured charge is not automatically reversed, contact us via{' '}
                   <Link
                     to="/support"
                     className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
                   >
                     Support
                   </Link>{' '}
-                  with your Razorpay Payment ID and we will verify and issue a full refund to the original payment method within 5&ndash;7 business days.
+                  with your Transaction ID or PayU Payment ID and we will verify and issue a full refund to the original payment method within 5&ndash;7 business days.
                 </li>
               </ul>
             </section>

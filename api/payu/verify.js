@@ -1,0 +1,259 @@
+import {
+  buildSafePaymentMetadata,
+  classifyVerifiedPayuStatus,
+  computeExpiryIso,
+  createPayuServerDeps,
+  extractBearerToken,
+  formatAmountInr2Decimals,
+  normalizeAmountString,
+  parseRequestBody,
+  resolveGiftDisplayTitle,
+} from './_utils.js';
+
+export async function handlePayuVerify({ authHeader, body }, deps) {
+  const rawOrderId = body?.orderId ?? body?.giftId ?? body?.gift_id;
+  const rawTxnId = body?.txnid;
+
+  const orderId = typeof rawOrderId === 'string' ? rawOrderId.trim() : '';
+  const txnidInput = typeof rawTxnId === 'string' ? rawTxnId.trim() : '';
+
+  if (!orderId && !txnidInput) {
+    return {
+      status: 400,
+      body: { error: 'Either orderId or txnid is required.' },
+    };
+  }
+
+  let optionalUser = null;
+  const token = extractBearerToken(authHeader);
+  if (token) {
+    optionalUser = await deps.getUserFromToken(token);
+  }
+
+  let paymentRow = txnidInput
+    ? await deps.findPaymentByTxnId(txnidInput)
+    : null;
+
+  if (!paymentRow && orderId) {
+    paymentRow = await deps.findLatestPaymentByOrderId(
+      orderId,
+      optionalUser?.id || null
+    );
+  }
+
+  if (!paymentRow) {
+    // Check if the gift was already finalised via the 1st free gift trial
+    if (orderId) {
+      const gift = await deps.findGiftByIdOrSlug(orderId);
+      if (gift && gift.status === 'finalised') {
+        return {
+          status: 200,
+          body: {
+            ok: true,
+            status: 'paid',
+            freeTrial: true,
+            orderId: gift.slug,
+            giftTitle: resolveGiftDisplayTitle(gift),
+            finalisedAt: gift.finalised_at || null,
+            expiresAt: gift.expires_at || null,
+          },
+        };
+      }
+    }
+    return {
+      status: 404,
+      body: { error: 'Payment record not found.' },
+    };
+  }
+
+  if (
+    paymentRow.payment_status === 'paid' ||
+    paymentRow.status === 'paid'
+  ) {
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        status: 'paid',
+        orderId: paymentRow.gift_id,
+        giftTitle: paymentRow.gift_title || 'Dearly Made Keepsake',
+        txnid: paymentRow.txnid,
+        mihpayid: paymentRow.payu_mihpayid || null,
+        mode: paymentRow.payment_mode || null,
+        amount:
+          normalizeAmountString(paymentRow.payment_amount) ||
+          formatAmountInr2Decimals(paymentRow.amount_paise),
+        paidAt: paymentRow.paid_at || null,
+      },
+    };
+  }
+
+  if (!paymentRow.txnid) {
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        status: paymentRow.payment_status || paymentRow.status || 'pending',
+        orderId: paymentRow.gift_id,
+        giftTitle: paymentRow.gift_title || 'Dearly Made Keepsake',
+      },
+    };
+  }
+
+  const verifiedRes = await deps.verifyPaymentWithPayu(paymentRow.txnid);
+  if (!verifiedRes.ok) {
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        status: 'pending',
+        orderId: paymentRow.gift_id,
+        giftTitle: paymentRow.gift_title || 'Dearly Made Keepsake',
+        txnid: paymentRow.txnid,
+      },
+    };
+  }
+
+  const expectedAmount =
+    normalizeAmountString(paymentRow.payment_amount) ||
+    formatAmountInr2Decimals(paymentRow.amount_paise);
+
+  if (verifiedRes.amt !== expectedAmount) {
+    await deps.markPaymentStatusNonPaid({
+      paymentRowId: paymentRow.id,
+      txnid: paymentRow.txnid,
+      paymentStatus: 'failed',
+      mode: verifiedRes.mode,
+      metadata: buildSafePaymentMetadata(
+        { ...verifiedRes, error: 'amount_mismatch' },
+        'verify_endpoint'
+      ),
+    });
+    return {
+      status: 200,
+      body: {
+        ok: false,
+        status: 'failed',
+        orderId: paymentRow.gift_id,
+        giftTitle: paymentRow.gift_title || 'Dearly Made Keepsake',
+        txnid: paymentRow.txnid,
+        reason: 'Payment amount did not match expected order total.',
+      },
+    };
+  }
+
+  const nextStatus = classifyVerifiedPayuStatus(
+    verifiedRes.status,
+    verifiedRes.unmappedstatus
+  );
+  const metadata = buildSafePaymentMetadata(verifiedRes, 'verify_endpoint');
+
+  if (nextStatus === 'paid') {
+    const now = deps.now ? deps.now() : new Date();
+    const { finalisedAt, expiresAt } = computeExpiryIso(now);
+    const transition = await deps.transitionPaymentToPaid({
+      paymentRowId: paymentRow.id,
+      txnid: paymentRow.txnid,
+      mihpayid: verifiedRes.mihpayid,
+      mode: verifiedRes.mode,
+      paidAt: finalisedAt,
+      metadata,
+    });
+
+    const giftRow = await deps.finaliseGift({
+      giftSlug: paymentRow.gift_id,
+      userId: paymentRow.user_id,
+      finalisedAt,
+      expiresAt,
+    });
+
+    if (transition.transitioned) {
+      const emailClaimed = await deps.claimReceiptEmailSend(paymentRow.id);
+      if (emailClaimed && deps.sendReceiptEmail) {
+        const storedBuyerEmail =
+          paymentRow.payment_metadata?.buyer_email ||
+          (deps.getUserEmailById ? await deps.getUserEmailById(paymentRow.user_id) : null);
+        const storedBuyerName =
+          paymentRow.payment_metadata?.buyer_name || 'Creator';
+        await deps.sendReceiptEmail({
+          toEmail: storedBuyerEmail,
+          toName: storedBuyerName,
+          giftTitle: paymentRow.gift_title || resolveGiftDisplayTitle(giftRow),
+          giftUrl: `${deps.appBaseUrl}/gift/${paymentRow.gift_id}`,
+          amountFormatted: `₹${expectedAmount.replace(/\.00$/, '')}`,
+          txnid: paymentRow.txnid,
+          mihpayid: verifiedRes.mihpayid,
+        });
+      }
+    }
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        status: 'paid',
+        orderId: paymentRow.gift_id,
+        giftTitle: paymentRow.gift_title || resolveGiftDisplayTitle(giftRow),
+        txnid: paymentRow.txnid,
+        mihpayid: verifiedRes.mihpayid || null,
+        mode: verifiedRes.mode || null,
+        amount: expectedAmount,
+        paidAt: finalisedAt,
+      },
+    };
+  }
+
+  await deps.markPaymentStatusNonPaid({
+    paymentRowId: paymentRow.id,
+    txnid: paymentRow.txnid,
+    paymentStatus: nextStatus,
+    mode: verifiedRes.mode,
+    metadata,
+  });
+
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      status: nextStatus,
+      orderId: paymentRow.gift_id,
+      giftTitle: paymentRow.gift_title || 'Dearly Made Keepsake',
+      txnid: paymentRow.txnid,
+    },
+  };
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    res.status(405).json({ error: 'Method Not Allowed' });
+    return;
+  }
+
+  let deps;
+  try {
+    deps = createPayuServerDeps();
+    const body = await parseRequestBody(req);
+    const result = await handlePayuVerify(
+      {
+        authHeader: req.headers?.authorization ?? req.headers?.Authorization,
+        body,
+      },
+      deps
+    );
+    res.status(result.status).json(result.body);
+  } catch (err) {
+    if (deps?.reportSentry) {
+      await deps.reportSentry({
+        message: 'PayU verify endpoint error',
+        level: 'error',
+        tags: { eventType: 'payu_verify_exception' },
+      });
+    }
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Unable to verify PayU payment.',
+    });
+  }
+}

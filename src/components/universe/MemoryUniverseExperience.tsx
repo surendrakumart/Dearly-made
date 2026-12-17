@@ -180,8 +180,8 @@ export function MemoryUniverseExperience({
         }}
         className="w-full overflow-x-clip text-[#FAF7F0]"
       >
-        {/* Style 2 Top-Right Corner Pill (ONLY on /gift/:slug, NEVER on /preview) */}
-        {mode === 'standalone' && <TopRightCreatePill />}
+        {/* Style 2 Top-Right Corner Pill (ONLY after unlock on /gift/:slug, NEVER on /preview) */}
+        {mode === 'standalone' && stage !== 'constellation' && <TopRightCreatePill />}
 
       {/* STAGE 1: Press & Hold Constellation Heart Unlock */}
       {stage === 'constellation' && (
@@ -363,11 +363,13 @@ export function MemoryUniverseExperience({
 
                   {/* Card Body: Photo Memory */}
                   <div>
-                    <div className="overflow-hidden rounded-2xl border border-white/15 bg-black/40">
+                    <div className="aspect-[4/3] max-h-[320px] w-full overflow-hidden rounded-2xl border border-white/15 bg-black/40">
                       <img
                         src={activeNode.imageUrl}
                         alt={activeNode.caption || 'Memory star photo'}
-                        className="max-h-[320px] w-full object-cover"
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover"
                       />
                     </div>
                     {activeNode.dateLabel && (

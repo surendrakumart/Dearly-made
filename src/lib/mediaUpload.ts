@@ -10,10 +10,13 @@ export interface MediaUploadResult {
 
 export const MAX_IMAGE_EDGE_PX = 1080;
 export const DEFAULT_IMAGE_QUALITY = 0.82;
+export const MAX_IMAGE_BYTES = 20 * 1024 * 1024; // 20 MB pre-compression safety ceiling
 export const MAX_AUDIO_BYTES = 5 * 1024 * 1024; // 5 MB
+export const CLOUDINARY_UPLOAD_TIMEOUT_MS = 35_000;
 
 const ALLOWED_AUDIO_EXTENSIONS = ['.mp3', '.wav', '.m4a', '.ogg', '.webm', '.mp4', '.aac'];
 const ALLOWED_IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif', '.heic', '.heif'];
+const BLOCKED_IMAGE_MIME_TYPES = new Set(['image/svg+xml', 'image/tiff', 'image/bmp', 'image/x-icon']);
 
 export const PREFERRED_AUDIO_MIME_TYPES = [
   'audio/webm;codecs=opus',
@@ -242,6 +245,31 @@ export function validateAudioFile(file: Blob, fileName = ''): string | null {
   return null;
 }
 
+export function validateImageFile(file: Blob, fileName = ''): string | null {
+  if (file.size === 0) {
+    return 'The selected image file appears to be empty.';
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    return 'Please choose a photo smaller than 20 MB.';
+  }
+  const lower = fileName.toLowerCase();
+  if (file.type && BLOCKED_IMAGE_MIME_TYPES.has(file.type.toLowerCase())) {
+    return 'Please choose a JPG, PNG, WebP, GIF, or AVIF photo.';
+  }
+  if (
+    lower.endsWith('.svg') ||
+    lower.endsWith('.bmp') ||
+    lower.endsWith('.tif') ||
+    lower.endsWith('.tiff')
+  ) {
+    return 'Please choose a JPG, PNG, WebP, GIF, or AVIF photo.';
+  }
+  if (!isLikelyImageFile(file, fileName)) {
+    return 'Please choose a valid JPG, PNG, WebP, GIF, or AVIF image file.';
+  }
+  return null;
+}
+
 function isLikelyImageFile(file: Blob, fileName = ''): boolean {
   if (!file.type) {
     const lower = fileName.toLowerCase();
@@ -249,6 +277,9 @@ function isLikelyImageFile(file: Blob, fileName = ''): boolean {
       lower.length === 0 ||
       ALLOWED_IMAGE_EXTENSIONS.some((ext) => lower.endsWith(ext))
     );
+  }
+  if (BLOCKED_IMAGE_MIME_TYPES.has(file.type.toLowerCase())) {
+    return false;
   }
   return file.type.startsWith('image/');
 }
@@ -321,15 +352,29 @@ function canvasToBlobSafe(
   });
 }
 
+function isHeicOrHeif(file: Blob, fileName = ''): boolean {
+  const mime = (file.type || '').toLowerCase();
+  const lower = fileName.toLowerCase();
+  return (
+    mime === 'image/heic' ||
+    mime === 'image/heif' ||
+    lower.endsWith('.heic') ||
+    lower.endsWith('.heif')
+  );
+}
+
 /**
  * Resizes an image to max 1080px on its longest edge and converts it to
  * image/webp (quality 0.82) using an offscreen HTML5 Canvas.
- * Falls back safely to image/jpeg and then to the original file so compression never hangs.
+ * Uses `createImageBitmap(..., { imageOrientation: 'from-image' })` first so EXIF
+ * rotation from mobile cameras is preserved accurately, then falls back cleanly to
+ * `HTMLImageElement` -> JPEG -> original file so compression never hangs.
  */
 export async function compressImageToWebP(
   file: Blob,
   maxEdge: number = MAX_IMAGE_EDGE_PX,
-  quality: number = DEFAULT_IMAGE_QUALITY
+  quality: number = DEFAULT_IMAGE_QUALITY,
+  fileName = ''
 ): Promise<Blob> {
   if (
     typeof document === 'undefined' ||
@@ -339,12 +384,36 @@ export async function compressImageToWebP(
     return file;
   }
 
-  const objectUrl = URL.createObjectURL(file);
+  let bitmap: ImageBitmap | null = null;
+  let objectUrl: string | null = null;
+
   try {
-    const img = await loadImageElement(objectUrl);
+    let sourceWidth = 0;
+    let sourceHeight = 0;
+    let drawSource: CanvasImageSource | null = null;
+
+    if (typeof createImageBitmap === 'function') {
+      try {
+        bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+        sourceWidth = bitmap.width;
+        sourceHeight = bitmap.height;
+        drawSource = bitmap;
+      } catch {
+        bitmap = null;
+      }
+    }
+
+    if (!drawSource) {
+      objectUrl = URL.createObjectURL(file);
+      const img = await loadImageElement(objectUrl);
+      sourceWidth = img.naturalWidth || img.width;
+      sourceHeight = img.naturalHeight || img.height;
+      drawSource = img;
+    }
+
     const { width, height } = computeResizedDimensions(
-      img.naturalWidth || img.width,
-      img.naturalHeight || img.height,
+      sourceWidth,
+      sourceHeight,
       maxEdge
     );
 
@@ -358,7 +427,7 @@ export async function compressImageToWebP(
 
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, 0, 0, width, height);
+    ctx.drawImage(drawSource, 0, 0, width, height);
 
     const webpBlob = await canvasToBlobSafe(canvas, 'image/webp', quality);
     if (webpBlob && webpBlob.size > 0 && webpBlob.type === 'image/webp') {
@@ -373,10 +442,20 @@ export async function compressImageToWebP(
 
     return file;
   } catch {
+    if (isHeicOrHeif(file, fileName)) {
+      throw new Error(
+        'This HEIC/HEIF photo cannot be decoded in this browser. Please select a JPG, PNG, or WebP photo.'
+      );
+    }
     // If image decoding or canvas export fails on any browser, keep the original file
     return file;
   } finally {
-    URL.revokeObjectURL(objectUrl);
+    if (bitmap && typeof bitmap.close === 'function') {
+      bitmap.close();
+    }
+    if (objectUrl) {
+      URL.revokeObjectURL(objectUrl);
+    }
   }
 }
 
@@ -434,10 +513,30 @@ async function uploadBlobToCloudinary(
   formData.append('file', blob, fileName);
   formData.append('upload_preset', config.uploadPreset);
 
-  const response = await fetchImpl(endpoint, {
-    method: 'POST',
-    body: formData,
-  });
+  const controller =
+    typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId =
+    controller !== null
+      ? setTimeout(() => controller.abort(), CLOUDINARY_UPLOAD_TIMEOUT_MS)
+      : null;
+
+  let response: Response;
+  try {
+    response = await fetchImpl(endpoint, {
+      method: 'POST',
+      body: formData,
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Upload timed out — please check your connection and retry.');
+    }
+    throw err;
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
+  }
 
   if (!response.ok) {
     const reason = await extractCloudinaryErrorMessage(response);
@@ -493,13 +592,16 @@ export async function prepareLocalImageMedia(
   file: File | Blob
 ): Promise<MediaUploadResult> {
   const fileName = file instanceof File && file.name ? file.name : '';
-  if (!isLikelyImageFile(file, fileName)) {
-    throw new Error('Please choose a valid image file.');
+  const validationError = validateImageFile(file, fileName);
+  if (validationError) {
+    throw new Error(validationError);
   }
 
   const isAnimatedGif =
     file.type === 'image/gif' || fileName.toLowerCase().endsWith('.gif');
-  const prepared = isAnimatedGif ? file : await compressImageToWebP(file);
+  const prepared = isAnimatedGif
+    ? file
+    : await compressImageToWebP(file, MAX_IMAGE_EDGE_PX, DEFAULT_IMAGE_QUALITY, fileName);
   const sizeKb = Math.max(1, Math.round(prepared.size / 1024));
   const mimeType = isAnimatedGif
     ? 'image/gif'
@@ -559,11 +661,17 @@ export async function uploadImageMedia(
   options: UploadMediaOptions = {}
 ): Promise<MediaUploadResult> {
   const fileName = file instanceof File && file.name ? file.name : '';
-  if (!isLikelyImageFile(file, fileName)) {
-    throw new Error('Please choose a valid image file.');
+  const validationError = validateImageFile(file, fileName);
+  if (validationError) {
+    throw new Error(validationError);
   }
 
-  const compressed = await compressImageToWebP(file);
+  const compressed = await compressImageToWebP(
+    file,
+    MAX_IMAGE_EDGE_PX,
+    DEFAULT_IMAGE_QUALITY,
+    fileName
+  );
   const sizeKb = Math.max(1, Math.round(compressed.size / 1024));
   const mimeType = compressed.type || file.type || 'image/webp';
   const ext =

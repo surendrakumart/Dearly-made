@@ -4,21 +4,12 @@ import {
   Heart,
   ImagePlus,
   Loader2,
+  Lock,
   QrCode,
   Sparkles,
 } from 'lucide-react';
-import {
-  computeGiftExpiryIso,
-  isGiftFinalised,
-  type GiftProject,
-} from '../../utils/giftProject';
-import {
-  saveGiftToCloudOrLocal,
-  syncLocalMediaToCloudinary,
-} from '../../lib/giftStorage';
+import { isGiftFinalised, type GiftProject } from '../../utils/giftProject';
 import { prepareLocalImageMedia } from '../../lib/mediaUpload';
-import { useAuth } from '../../lib/auth';
-import { logGiftPublishError } from '../../lib/monitoring';
 import {
   DEFAULT_VISUAL_QR_ZOOM_PERCENT,
   MAX_VISUAL_QR_ZOOM_PERCENT,
@@ -37,25 +28,26 @@ import {
   renderHeartQrToCanvas,
   type HeartQrPaletteId,
 } from '../../utils/heartQr';
+import { ContextualHintPopoverButton } from '../onboarding/ContextualHint';
 
 interface VisualQrCodeCardProps {
   project: GiftProject;
-  onUpdateProject: (updater: (prev: GiftProject) => GiftProject) => void;
+  /** Retained optional for layout callers; QR card is strictly read-only for gift status. */
+  onUpdateProject?: (updater: (prev: GiftProject) => GiftProject) => void;
 }
 
 type QrCardTab = 'visual_photo' | 'heart_qr';
 
 /**
- * Stage 3 Keepsake QR Code Card with two focused tabs:
- *   1. Visual Photo QR (untouched: strictly Choose Image + Photo Zoom + Download)
- *   2. Heart QR Code (sculpted 45°-rotated heart QR + 3 color palettes + Download)
- * Both render scan-verified 900×900 high-res PNGs bound to the gift link.
+ * Stage 3 Keepsake QR Code Card (Strictly Read-Only for Gift Status):
+ * - Displays locked state ("Publish your gift to generate its shareable QR code")
+ *   whenever `project.status !== 'finalised'`. Never mutates or publishes drafts.
+ * - Once published, generates Visual Photo QR & Heart QR PNGs strictly from the
+ *   canonical public gift URL (`/gift/:slug`).
  */
-export function VisualQrCodeCard({
-  project,
-  onUpdateProject,
-}: VisualQrCodeCardProps) {
-  const { user } = useAuth();
+export function VisualQrCodeCard({ project }: VisualQrCodeCardProps) {
+  const isPublished = isGiftFinalised(project);
+
   const projectPhotos = useMemo(
     () => getVisualQrProjectPhotos(project),
     [project]
@@ -79,7 +71,6 @@ export function VisualQrCodeCard({
   const [heartScanVerified, setHeartScanVerified] = useState<boolean>(true);
 
   const [busy, setBusy] = useState<boolean>(false);
-  const [progressLabel, setProgressLabel] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -93,18 +84,18 @@ export function VisualQrCodeCard({
     return imageSelection;
   }, [imageSelection, projectPhotos]);
 
-  const giftUrl = useMemo(() => {
+  const canonicalGiftUrl = useMemo(() => {
     const origin =
       typeof window !== 'undefined' && window.location.origin
         ? window.location.origin
         : 'https://dearly-made.vercel.app';
-    return `${origin}/gift/${project.id}`;
+    return `${origin}/gift/${encodeURIComponent(project.id)}`;
   }, [project.id]);
 
-  // Load the chosen photo (if any) with crossOrigin='anonymous'
+  // Load the chosen photo (if any) with crossOrigin='anonymous' only when published
   useEffect(() => {
     let cancelled = false;
-    if (!activePhotoUrl) {
+    if (!isPublished || !activePhotoUrl) {
       setLoadedImage(null);
       return;
     }
@@ -117,45 +108,45 @@ export function VisualQrCodeCard({
     return () => {
       cancelled = true;
     };
-  }, [activePhotoUrl]);
+  }, [isPublished, activePhotoUrl]);
 
-  // Render the 900×900 Visual QR code when Visual tab is active
+  // Render the 900×900 Visual QR code strictly when published & Visual tab is active
   useEffect(() => {
-    if (activeTab !== 'visual_photo') return;
+    if (!isPublished || activeTab !== 'visual_photo') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const { scan } = renderAutoVisualQrToCanvas({
       canvas,
-      url: giftUrl,
+      url: canonicalGiftUrl,
       image: loadedImage,
       zoomPercent,
       size: VISUAL_QR_CANVAS_SIZE,
     });
     setScanVerified(scan.ok);
-  }, [activeTab, giftUrl, loadedImage, zoomPercent]);
+  }, [isPublished, activeTab, canonicalGiftUrl, loadedImage, zoomPercent]);
 
-  // Render the 900×900 Heart QR code when Heart tab is active
+  // Render the 900×900 Heart QR code strictly when published & Heart tab is active
   useEffect(() => {
-    if (activeTab !== 'heart_qr') return;
+    if (!isPublished || activeTab !== 'heart_qr') return;
     const canvas = heartCanvasRef.current;
     if (!canvas) return;
     const { scan } = renderHeartQrToCanvas({
       canvas,
-      url: giftUrl,
+      url: canonicalGiftUrl,
       paletteId: heartPaletteId,
       size: HEART_QR_CANVAS_SIZE,
     });
     setHeartScanVerified(scan.ok);
-  }, [activeTab, giftUrl, heartPaletteId]);
+  }, [isPublished, activeTab, canonicalGiftUrl, heartPaletteId]);
 
   const handleUploadCustomPhoto = async (event: ChangeEvent<HTMLInputElement>) => {
+    if (!isPublished) return;
     const file = event.target.files?.[0];
     if (!file) return;
 
     setUploadingPhoto(true);
     setStatusNotice(null);
     try {
-      // Keep strictly local in browser memory (never prematurely uploads to Cloudinary)
       const localRes = await prepareLocalImageMedia(file);
       setUploadedPhotoUrl(localRes.url);
       setImageSelection(localRes.url);
@@ -168,60 +159,6 @@ export function VisualQrCodeCard({
       setUploadingPhoto(false);
       event.target.value = '';
     }
-  };
-
-  const publishGiftAndResolveUrl = async () => {
-    const origin =
-      typeof window !== 'undefined' && window.location.origin
-        ? window.location.origin
-        : 'https://dearly-made.vercel.app';
-
-    // Already finalised gifts are read-only under RLS — reuse the existing live slug
-    if (isGiftFinalised(project)) {
-      return {
-        activeSlug: project.id,
-        finalUrl: `${origin}/gift/${project.id}`,
-      };
-    }
-
-    setProgressLabel('Sealing & uploading keepsake...');
-    const syncedMediaProject = await syncLocalMediaToCloudinary(project);
-    const nowIso = new Date().toISOString();
-    const finalisedAt = syncedMediaProject.finalisedAt || nowIso;
-    const expiresAt =
-      syncedMediaProject.expiresAt || computeGiftExpiryIso(finalisedAt);
-
-    const finalisedProject: GiftProject = {
-      ...syncedMediaProject,
-      status: 'finalised',
-      finalisedAt,
-      expiresAt,
-      updatedAt: nowIso,
-    };
-    const saveRes = await saveGiftToCloudOrLocal(finalisedProject, {
-      userId: user?.id ?? null,
-    });
-    if (saveRes.errorCode && saveRes.errorCode !== 'rls_auth_required') {
-      logGiftPublishError(saveRes.errorMessage ?? saveRes.errorCode, {
-        slug: saveRes.slug,
-        stage: 'visual_qr_export',
-        errorCode: saveRes.errorCode,
-      });
-    }
-    const activeSlug = saveRes.slug || project.id;
-    onUpdateProject(() => ({
-      ...finalisedProject,
-      finalisedAt: saveRes.finalisedAt ?? finalisedAt,
-      expiresAt: saveRes.expiresAt ?? expiresAt,
-      ...(saveRes.mediaPublicIds
-        ? { mediaPublicIds: saveRes.mediaPublicIds }
-        : {}),
-    }));
-
-    return {
-      activeSlug,
-      finalUrl: `${origin}/gift/${activeSlug}`,
-    };
   };
 
   const triggerPngDownload = (canvas: HTMLCanvasElement, filename: string) => {
@@ -240,7 +177,8 @@ export function VisualQrCodeCard({
     }, 2800);
   };
 
-  const handleDownloadVisualQr = async () => {
+  const handleDownloadVisualQr = () => {
+    if (!isPublished) return;
     const canvas = canvasRef.current;
     if (!canvas || busy) return;
 
@@ -248,24 +186,23 @@ export function VisualQrCodeCard({
     setStatusNotice(null);
 
     try {
-      const { activeSlug, finalUrl } = await publishGiftAndResolveUrl();
       renderAutoVisualQrToCanvas({
         canvas,
-        url: finalUrl,
+        url: canonicalGiftUrl,
         image: loadedImage,
         zoomPercent,
         size: VISUAL_QR_CANVAS_SIZE,
       });
-      triggerPngDownload(canvas, getVisualQrFilename(activeSlug));
+      triggerPngDownload(canvas, getVisualQrFilename(project.id));
     } catch {
       setStatusNotice('Could not export PNG — please try again.');
     } finally {
-      setProgressLabel(null);
       setBusy(false);
     }
   };
 
-  const handleDownloadHeartQr = async () => {
+  const handleDownloadHeartQr = () => {
+    if (!isPublished) return;
     const canvas = heartCanvasRef.current;
     if (!canvas || busy) return;
 
@@ -273,23 +210,61 @@ export function VisualQrCodeCard({
     setStatusNotice(null);
 
     try {
-      const { activeSlug, finalUrl } = await publishGiftAndResolveUrl();
       renderHeartQrToCanvas({
         canvas,
-        url: finalUrl,
+        url: canonicalGiftUrl,
         paletteId: heartPaletteId,
         size: HEART_QR_CANVAS_SIZE,
       });
-      triggerPngDownload(canvas, getHeartQrFilename(activeSlug));
+      triggerPngDownload(canvas, getHeartQrFilename(project.id));
     } catch {
       setStatusNotice('Could not export PNG — please try again.');
     } finally {
-      setProgressLabel(null);
       setBusy(false);
     }
   };
 
   const isCleanLinenSelected = !activePhotoUrl;
+
+  if (!isPublished) {
+    return (
+      <section
+        id="stage3-qr-studio"
+        aria-labelledby="visual-qr-studio-heading"
+        data-testid="visual-qr-studio-card"
+        className="relative overflow-hidden rounded-3xl border border-[#D8C39E] bg-[#FAF7F0] p-5 shadow-[var(--shadow-card)] sm:p-6"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-2.5 rounded-[18px] border border-[#D8C39E]/45"
+        />
+
+        <div
+          data-testid="visual-qr-locked-state"
+          className="relative z-10 flex flex-col items-center px-2 py-5 text-center"
+        >
+          <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-[#D8C39E] bg-[#F2ECDF] text-ink">
+            <Lock className="h-5 w-5" aria-hidden="true" />
+          </span>
+
+          <h2
+            id="visual-qr-studio-heading"
+            className="mt-3.5 font-serif text-2xl font-semibold text-ink"
+          >
+            4. Keepsake QR Code
+          </h2>
+
+          <p className="mt-1.5 max-w-md text-sm font-medium text-ink">
+            Publish your gift to generate its shareable QR code
+          </p>
+          <p className="mt-1 max-w-md text-xs leading-relaxed text-ink-muted">
+            Once your keepsake is sealed and published above, you can customise a 900×900 Visual Photo QR or Heart QR Code linked directly to your gift.
+          </p>
+          <ContextualHintPopoverButton hintId="qr-publish-lock" className="mt-2.5" />
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -528,13 +503,13 @@ export function VisualQrCodeCard({
                   type="button"
                   data-testid="visual-qr-download-btn"
                   disabled={busy}
-                  onClick={() => void handleDownloadVisualQr()}
+                  onClick={handleDownloadVisualQr}
                   className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-[#233529] px-5 py-2.5 text-sm font-semibold text-[#FAF7F0] shadow-xs transition-colors hover:bg-[#19271E] disabled:opacity-70 whitespace-nowrap"
                 >
                   {busy ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      <span>{progressLabel ?? 'Preparing PNG...'}</span>
+                      <span>Preparing PNG...</span>
                     </>
                   ) : (
                     <>
@@ -618,13 +593,13 @@ export function VisualQrCodeCard({
                   type="button"
                   data-testid="heart-qr-download-btn"
                   disabled={busy}
-                  onClick={() => void handleDownloadHeartQr()}
+                  onClick={handleDownloadHeartQr}
                   className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-[#8E2A43] px-5 py-2.5 text-sm font-semibold text-[#FAF7F0] shadow-xs transition-colors hover:bg-[#731F34] disabled:opacity-70 whitespace-nowrap"
                 >
                   {busy ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      <span>{progressLabel ?? 'Preparing PNG...'}</span>
+                      <span>Preparing PNG...</span>
                     </>
                   ) : (
                     <>
@@ -652,4 +627,3 @@ export function VisualQrCodeCard({
     </section>
   );
 }
-

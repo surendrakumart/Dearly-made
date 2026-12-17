@@ -1,10 +1,8 @@
 import {
-  computeExpiryIso,
-  computePaidAmountPaise,
+  computeServerGiftQuote,
   createPayuServerDeps,
-  extractActiveGiftFeatureCount,
+  doesDraftMatchPurchasedFeatures,
   extractBearerToken,
-  formatAmountInr2Decimals,
   generatePayuRequestHash,
   generatePayuTxnId,
   parseRequestBody,
@@ -46,14 +44,41 @@ export async function handlePayuInitiate(
     };
   }
 
-  if (gift.status === 'finalised') {
+  if (gift.status === 'finalised' || gift.active_payment_status === 'paid') {
     return {
       status: 409,
       body: { error: 'This keepsake has already been finalised.' },
     };
   }
 
-  const now = deps.now ? deps.now() : new Date();
+  // Reject attempts to alter draft features while a payment transaction is pending
+  if (
+    gift.active_payment_status === 'pending' &&
+    Array.isArray(gift.purchased_features) &&
+    gift.purchased_features.length > 0 &&
+    !doesDraftMatchPurchasedFeatures(gift.payload, gift.purchased_features)
+  ) {
+    return {
+      status: 409,
+      body: {
+        error: 'Draft features are locked while a PayU payment is pending verification.',
+        code: 'FEATURES_LOCKED_PENDING_PAYMENT',
+      },
+    };
+  }
+
+  // Enforce separation: eligible free-trial users redeem via POST /api/gifts/claim-free
+  const alreadyUsedFreeGift = await deps.getFreeGiftUsed(user.id);
+  if (!alreadyUsedFreeGift) {
+    return {
+      status: 409,
+      body: {
+        error: 'Your first keepsake is free — use the free claim endpoint to publish it.',
+        code: 'FREE_GIFT_AVAILABLE',
+      },
+    };
+  }
+
   const giftTitle = resolveGiftDisplayTitle(gift);
   const buyerEmail = sanitizeHashField(
     (typeof body?.email === 'string' && body.email.trim()) || user.email || '',
@@ -69,41 +94,6 @@ export async function handlePayuInitiate(
     typeof body?.phone === 'string' ? body.phone : ''
   );
 
-  // Enforce 1-free-gift trial per verified account
-  const alreadyUsedFreeGift = await deps.getFreeGiftUsed(user.id);
-  if (!alreadyUsedFreeGift) {
-    const consumed = await deps.consumeFreeGift(user.id);
-    if (consumed) {
-      const { finalisedAt, expiresAt } = computeExpiryIso(now);
-      const finalisedGift = await deps.finaliseGift({
-        giftSlug: gift.slug,
-        userId: user.id,
-        finalisedAt,
-        expiresAt,
-      });
-
-      if (deps.sendReceiptEmail && buyerEmail) {
-        await deps.sendReceiptEmail({
-          toEmail: buyerEmail,
-          toName: buyerFirstname,
-          giftTitle,
-          giftUrl: `${deps.appBaseUrl}/gift/${gift.slug}`,
-          amountFormatted: 'Free (1st Gift Trial)',
-          txnid: 'FREE_TRIAL',
-          mihpayid: '—',
-        });
-      }
-
-      return {
-        status: 200,
-        body: {
-          free: true,
-          gift: finalisedGift,
-        },
-      };
-    }
-  }
-
   if (!buyerEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail)) {
     return {
       status: 400,
@@ -111,14 +101,19 @@ export async function handlePayuInitiate(
     };
   }
 
-  // Always compute price server-side from the saved gift record — NEVER trust client price
-  const featureCount = extractActiveGiftFeatureCount(gift.payload);
-  const amountPaise = computePaidAmountPaise(featureCount);
-  const amountStr = formatAmountInr2Decimals(amountPaise);
+  // Always compute price & validate 1..5 features server-side — NEVER trust client price
+  const quote = computeServerGiftQuote(gift.payload, { isFreeTrial: false });
+  if (!quote.ok) {
+    return {
+      status: quote.statusCode,
+      body: { error: quote.error, code: quote.code },
+    };
+  }
+
   const txnid = (deps.generateTxnId || generatePayuTxnId)();
   const productinfo = sanitizeAsciiProductInfo(
-    `Dearly Made Keepsake (${featureCount} ${
-      featureCount === 1 ? 'feature' : 'features'
+    `Dearly Made Keepsake (${quote.featureCount} ${
+      quote.featureCount === 1 ? 'feature' : 'features'
     })`
   );
   const udf1 = sanitizeHashField(gift.slug, 100);
@@ -129,14 +124,16 @@ export async function handlePayuInitiate(
 
   const callbackUrl = `${deps.appBaseUrl}/api/payu/callback`;
 
-  // Persist pending PayU payment row BEFORE returning signed params to browser
+  // Persist pending PayU payment row & lock gift features BEFORE returning signed params
   await deps.upsertPendingPayuPayment({
     userId: user.id,
     giftId: gift.slug,
     giftTitle,
-    featureCount,
-    amountPaise,
-    amountInr2Dec: amountStr,
+    featureCount: quote.featureCount,
+    purchasedFeatures: quote.features,
+    featuresHash: quote.featuresHash,
+    amountPaise: quote.amountPaise,
+    amountInr2Dec: quote.amountInr2Dec,
     txnid,
     buyerEmail,
     buyerName: buyerFirstname,
@@ -145,7 +142,7 @@ export async function handlePayuInitiate(
   const hash = generatePayuRequestHash({
     key: deps.payuKey,
     txnid,
-    amount: amountStr,
+    amount: quote.amountInr2Dec,
     productinfo,
     firstname: buyerFirstname,
     email: buyerEmail,
@@ -160,7 +157,7 @@ export async function handlePayuInitiate(
   const params = {
     key: deps.payuKey,
     txnid,
-    amount: amountStr,
+    amount: quote.amountInr2Dec,
     productinfo,
     firstname: buyerFirstname,
     email: buyerEmail,
@@ -183,8 +180,9 @@ export async function handlePayuInitiate(
       params,
       orderId: gift.slug,
       txnid,
-      amount: amountStr,
-      featureCount,
+      amount: quote.amountInr2Dec,
+      featureCount: quote.featureCount,
+      purchasedFeatures: quote.features,
     },
   };
 }

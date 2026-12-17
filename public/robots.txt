@@ -1,8 +1,15 @@
 User-agent: *
 Allow: /
-Allow: /privacy
 Allow: /terms
+Allow: /privacy
+Allow: /refunds
+Allow: /contact
+Allow: /support
 Disallow: /gift/
 Disallow: /preview
+Disallow: /create
+Disallow: /dashboard
+Disallow: /login
+Disallow: /api/
 
 Sitemap: https://dearly-made.vercel.app/sitemap.xml

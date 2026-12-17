@@ -38,6 +38,7 @@ export function WrapPicture({
         src={src}
         alt={alt}
         aria-hidden={ariaHidden || undefined}
+        decoding="async"
         draggable={false}
         data-testid={imgTestId}
         onError={() => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -8,15 +8,12 @@ import {
   Leaf,
   Link2,
   Loader2,
+  Lock,
   QrCode,
   Sparkles,
   Tag,
 } from 'lucide-react';
-import {
-  computeGiftExpiryIso,
-  isGiftFinalised,
-  type GiftProject,
-} from '../../utils/giftProject';
+import { isGiftFinalised, type GiftProject } from '../../utils/giftProject';
 import {
   QR_COLOR_PRESETS,
   extractProjectPhotos,
@@ -30,22 +27,15 @@ import {
   type QrDestinationMode,
   type QrImageShape,
 } from '../../utils/qrStudio';
-import {
-  saveGiftToCloudOrLocal,
-  syncLocalMediaToCloudinary,
-} from '../../lib/giftStorage';
-import { useAuth } from '../../lib/auth';
 
 interface QrCodeStudioCardProps {
   project: GiftProject;
+  /** Retained optional; QR card never mutates gift status. */
   onUpdateProject?: (updater: (prev: GiftProject) => GiftProject) => void;
 }
 
-export function QrCodeStudioCard({
-  project,
-  onUpdateProject,
-}: QrCodeStudioCardProps) {
-  const { user } = useAuth();
+export function QrCodeStudioCard({ project }: QrCodeStudioCardProps) {
+  const isPublished = isGiftFinalised(project);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -67,17 +57,11 @@ export function QrCodeStudioCard({
     useState<QrColorPresetId>('botanical_linen');
   const [showTagCaption, setShowTagCaption] = useState(true);
 
-  const [savedSlug, setSavedSlug] = useState(project.id);
-  const [savingGift, setSavingGift] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [qrCopied, setQrCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [copyingImage, setCopyingImage] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
-
-  useEffect(() => {
-    setSavedSlug(project.id);
-  }, [project.id]);
 
   // If Stage 2 photos become available and user hasn't uploaded a custom photo yet
   useEffect(() => {
@@ -90,54 +74,16 @@ export function QrCodeStudioCard({
     typeof window !== 'undefined'
       ? window.location.origin
       : 'https://dearly-made.vercel.app';
-  const giftUrl = `${origin}/gift/${savedSlug || project.id}`;
+  const giftUrl = `${origin}/gift/${encodeURIComponent(project.id)}`;
 
   const activeEncodedUrl = useMemo(
     () => resolveQrDestinationUrl(destinationMode, giftUrl, customUrlInput),
     [destinationMode, giftUrl, customUrlInput]
   );
 
-  const ensureGiftSaved = useCallback(async (): Promise<string> => {
-    if (isGiftFinalised(project)) {
-      setSavedSlug(project.id);
-      return project.id;
-    }
-
-    setSavingGift(true);
-    try {
-      const synced = await syncLocalMediaToCloudinary(project);
-      const nowIso = new Date().toISOString();
-      const finalisedAt = synced.finalisedAt || nowIso;
-      const expiresAt = synced.expiresAt || computeGiftExpiryIso(finalisedAt);
-      const finalised: GiftProject = {
-        ...synced,
-        status: 'finalised',
-        finalisedAt,
-        expiresAt,
-        updatedAt: nowIso,
-      };
-      const result = await saveGiftToCloudOrLocal(finalised, {
-        userId: user?.id ?? null,
-      });
-      setSavedSlug(result.slug);
-      if (onUpdateProject) {
-        onUpdateProject(() => ({
-          ...finalised,
-          finalisedAt: result.finalisedAt ?? finalisedAt,
-          expiresAt: result.expiresAt ?? expiresAt,
-          ...(result.mediaPublicIds
-            ? { mediaPublicIds: result.mediaPublicIds }
-            : {}),
-        }));
-      }
-      return result.slug;
-    } finally {
-      setSavingGift(false);
-    }
-  }, [project, user?.id, onUpdateProject]);
-
-  // Live QR preview canvas render
+  // Live QR preview canvas render strictly when published
   useEffect(() => {
+    if (!isPublished) return;
     const canvas = previewCanvasRef.current;
     if (!canvas) return;
     let cancelled = false;
@@ -159,6 +105,7 @@ export function QrCodeStudioCard({
       cancelled = true;
     };
   }, [
+    isPublished,
     activeEncodedUrl,
     colorPreset,
     centerMode,
@@ -176,11 +123,10 @@ export function QrCodeStudioCard({
   };
 
   const handleCopyGiftLink = async () => {
-    const slug = await ensureGiftSaved();
-    const urlToCopy = `${origin}/gift/${slug}`;
+    if (!isPublished) return;
     try {
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(urlToCopy);
+        await navigator.clipboard.writeText(giftUrl);
       }
     } catch {
       // Fallback confirmation still shown cleanly
@@ -190,7 +136,7 @@ export function QrCodeStudioCard({
   };
 
   const handleUploadCenterFile = (file: File | undefined) => {
-    if (!file) return;
+    if (!isPublished || !file) return;
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -205,12 +151,9 @@ export function QrCodeStudioCard({
     canvas: HTMLCanvasElement;
     slug: string;
   }> => {
-    let targetUrl = activeEncodedUrl;
-    let slug = savedSlug || project.id;
-    if (destinationMode === 'gift_link') {
-      slug = await ensureGiftSaved();
-      targetUrl = `${origin}/gift/${slug}`;
-    }
+    const slug = project.id;
+    const targetUrl =
+      destinationMode === 'gift_link' ? giftUrl : activeEncodedUrl;
 
     const exportCanvas = document.createElement('canvas');
     await renderKeepsakeQrToCanvas(exportCanvas, {
@@ -227,6 +170,7 @@ export function QrCodeStudioCard({
   };
 
   const handleDownloadQrPng = async () => {
+    if (!isPublished) return;
     setDownloading(true);
     try {
       const { canvas, slug } = await buildHighResCanvas();
@@ -247,6 +191,7 @@ export function QrCodeStudioCard({
   };
 
   const handleCopyQrImage = async () => {
+    if (!isPublished) return;
     setCopyingImage(true);
     try {
       const { canvas } = await buildHighResCanvas();
@@ -276,6 +221,32 @@ export function QrCodeStudioCard({
   };
 
   const normalizedPreviewCustom = normalizeCustomQrUrl(customUrlInput);
+
+  if (!isPublished) {
+    return (
+      <section
+        id="qr-code-studio"
+        data-testid="qr-code-studio-card"
+        className="relative rounded-3xl border border-[#D8C39E] bg-[#FAF7F0] p-5 shadow-[var(--shadow-card)] sm:p-6"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-2.5 rounded-[20px] border border-[#D8C39E]/45"
+        />
+        <div className="relative z-10 flex flex-col items-center px-2 py-5 text-center">
+          <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-[#D8C39E] bg-[#F2ECDF] text-ink">
+            <Lock className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <h2 className="mt-3 font-serif text-2xl font-semibold text-ink">
+            Create QR Code
+          </h2>
+          <p className="mt-1.5 max-w-md text-sm font-medium text-ink">
+            Publish your gift to generate its shareable QR code
+          </p>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -308,13 +279,10 @@ export function QrCodeStudioCard({
           <button
             type="button"
             data-testid="stage3-quick-copy-link-btn"
-            disabled={savingGift}
             onClick={() => void handleCopyGiftLink()}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#CFD7CE] bg-[#FCF9F2] px-4 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-[#D8C39E] hover:bg-white disabled:opacity-65 whitespace-nowrap"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#CFD7CE] bg-[#FCF9F2] px-4 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-[#D8C39E] hover:bg-white whitespace-nowrap"
           >
-            {savingGift ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-teal" aria-hidden="true" />
-            ) : linkCopied ? (
+            {linkCopied ? (
               <Check className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
             ) : (
               <Copy className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />

@@ -212,7 +212,7 @@ export function GiftPickerStage({
   return (
     <div
       data-testid="gift-picker-stage"
-      className="craft-desk-dots flex min-h-screen flex-col pb-28"
+      className="craft-desk-dots flex min-h-screen flex-col pb-[calc(7rem+env(safe-area-inset-bottom))]"
     >
       {/* Slim Mobile-First Top Bar */}
       <header className="sticky top-0 z-30 border-b border-hairline/85 bg-parchment/95 backdrop-blur-xs">
@@ -243,7 +243,7 @@ export function GiftPickerStage({
             <button
               type="button"
               onClick={onResumeDraft}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-hairline bg-ivory px-3.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:text-teal whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-hairline bg-ivory px-3.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:text-teal whitespace-nowrap shrink-0"
             >
               <span>Resume Draft</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -272,6 +272,7 @@ export function GiftPickerStage({
         <section
           aria-labelledby="picker-contents-heading"
           data-testid="picker-contents-section"
+          data-tour="studio-gift-type"
           className="mt-7 sm:mt-9"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -435,9 +436,9 @@ export function GiftPickerStage({
                       onClick={() =>
                         onChangePresentation({ backgroundPreset: preset.id })
                       }
-                      className={`inline-flex min-h-[42px] items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                      className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
                         active
-                          ? 'border-teal bg-teal text-ivory shadow-xs'
+                          ? 'border-teal bg-teal text-ivory ring-2 ring-[#C4A468]/45 shadow-xs'
                           : 'border-hairline bg-ivory text-ink hover:border-gold/80'
                       }`}
                     >
@@ -476,7 +477,7 @@ export function GiftPickerStage({
                         onClick={() =>
                           onChangePresentation({ openingEffect: effect.id })
                         }
-                        className={`inline-flex min-h-[40px] items-center rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                        className={`inline-flex min-h-[44px] items-center rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
                           active
                             ? 'border-teal bg-teal text-ivory shadow-xs'
                             : 'border-hairline bg-ivory text-ink hover:border-gold/80'
@@ -523,7 +524,7 @@ export function GiftPickerStage({
       </main>
 
       {/* Sticky Compact Bottom Action Bar (<= 15% mobile height) */}
-      <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-3 pointer-events-none sm:bottom-5 sm:px-4">
+      <div className="fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-3 pointer-events-none sm:bottom-5 sm:px-4">
         <div className="pointer-events-auto flex w-full max-w-xl items-center justify-between gap-3 rounded-full border border-hairline bg-ivory/98 py-2 pl-4 pr-2 shadow-xl sm:pl-5">
           <div className="min-w-0 text-left">
             <p className="truncate text-xs font-medium text-ink-muted sm:text-sm">

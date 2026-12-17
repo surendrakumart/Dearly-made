@@ -18,8 +18,8 @@
   --color-gold-deep: #7A5F2E;
   --color-gold-soft: #F3ECDC;
   --color-ink: #233329;
-  --color-ink-muted: #536358;
-  --color-ink-subtle: #5D6D62;
+  --color-ink-muted: #45554A;
+  --color-ink-subtle: #4C5C51;
   --color-hairline: #CFD7CE;
 
   /* Category palettes: Letters (crimson, linen, gold) & Flowers (sage, blush, spruce) */
@@ -70,9 +70,34 @@
   }
 }
 
+.skeleton-linen {
+  background: linear-gradient(
+    90deg,
+    rgba(229, 237, 230, 0.55) 25%,
+    rgba(245, 240, 230, 0.9) 50%,
+    rgba(229, 237, 230, 0.55) 75%
+  );
+  background-size: 200% 100%;
+  animation: linenShimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes linenShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .skeleton-linen {
+    animation: none !important;
+    background: rgba(229, 237, 230, 0.72);
   }
 
   *,

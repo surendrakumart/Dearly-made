@@ -7,6 +7,9 @@ import { HomePage } from './pages/HomePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { AuthProvider } from './lib/auth';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { OnboardingProvider } from './components/onboarding/OnboardingContext';
+import { OnboardingCoordinator } from './components/onboarding/OnboardingCoordinator';
+import { sanitizeAnalyticsEvent } from './lib/monitoring';
 
 const CreatePage = lazy(() =>
   import('./pages/CreatePage').then((m) => ({ default: m.CreatePage }))
@@ -25,6 +28,9 @@ const PrivacyPage = lazy(() =>
 );
 const TermsPage = lazy(() =>
   import('./pages/TermsPage').then((m) => ({ default: m.TermsPage }))
+);
+const RefundsPage = lazy(() =>
+  import('./pages/RefundsPage').then((m) => ({ default: m.RefundsPage }))
 );
 const SupportPage = lazy(() =>
   import('./pages/SupportPage').then((m) => ({ default: m.SupportPage }))
@@ -55,25 +61,30 @@ export default function App() {
       <ErrorBoundary variant="app" scopeName="app_root">
         <AuthProvider>
           <BrowserRouter>
-            <Suspense fallback={<RouteLoadingFallback />}>
-              <Routes>
-                <Route element={<Layout />}>
-                  <Route path="/" element={<HomePage />} />
-                  <Route path="/create" element={<CreatePage />} />
-                  <Route path="/dashboard" element={<DashboardPage />} />
-                  <Route path="/login" element={<LoginPage />} />
-                  <Route path="/privacy" element={<PrivacyPage />} />
-                  <Route path="/terms" element={<TermsPage />} />
-                  <Route path="/support" element={<SupportPage />} />
-                  <Route path="/gift/:id" element={<GiftPage />} />
-                  <Route path="*" element={<NotFoundPage />} />
-                </Route>
-              </Routes>
-            </Suspense>
+            <OnboardingProvider>
+              <Suspense fallback={<RouteLoadingFallback />}>
+                <Routes>
+                  <Route element={<Layout />}>
+                    <Route path="/" element={<HomePage />} />
+                    <Route path="/create" element={<CreatePage />} />
+                    <Route path="/dashboard" element={<DashboardPage />} />
+                    <Route path="/login" element={<LoginPage />} />
+                    <Route path="/privacy" element={<PrivacyPage />} />
+                    <Route path="/terms" element={<TermsPage />} />
+                    <Route path="/refunds" element={<RefundsPage />} />
+                    <Route path="/contact" element={<SupportPage />} />
+                    <Route path="/support" element={<SupportPage />} />
+                    <Route path="/gift/:id" element={<GiftPage />} />
+                    <Route path="*" element={<NotFoundPage />} />
+                  </Route>
+                </Routes>
+              </Suspense>
+              <OnboardingCoordinator />
+            </OnboardingProvider>
           </BrowserRouter>
         </AuthProvider>
       </ErrorBoundary>
-      <Analytics />
+      <Analytics beforeSend={sanitizeAnalyticsEvent} />
     </MotionConfig>
   );
 }

@@ -13,13 +13,46 @@ export interface RouteSeoMeta {
   canonicalUrl: string;
 }
 
-export function isPrivateNoIndexPath(pathname: string): boolean {
+function hasPrivateQueryParam(search: string = ''): boolean {
+  const normalizedSearch = search.trim().toLowerCase();
+  if (!normalizedSearch) return false;
+  const query = normalizedSearch.startsWith('?')
+    ? normalizedSearch.slice(1)
+    : normalizedSearch;
+  const params = new URLSearchParams(query);
+  return (
+    params.has('payment') ||
+    params.has('preview') ||
+    params.has('draft') ||
+    params.has('checkout')
+  );
+}
+
+function stripContactInfoForMeta(raw: string): string {
+  return raw
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '')
+    .replace(/(?:\+?\d[\d\s\-()]{6,}\d)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function isPrivateNoIndexPath(
+  pathname: string,
+  search: string = ''
+): boolean {
   const normalized = pathname.trim().toLowerCase();
   return (
     normalized === '/gift' ||
     normalized.startsWith('/gift/') ||
     normalized === '/preview' ||
-    normalized.startsWith('/preview/')
+    normalized.startsWith('/preview/') ||
+    normalized === '/create' ||
+    normalized.startsWith('/create/') ||
+    normalized === '/dashboard' ||
+    normalized.startsWith('/dashboard/') ||
+    normalized === '/login' ||
+    normalized.startsWith('/login/') ||
+    hasPrivateQueryParam(search)
   );
 }
 
@@ -42,8 +75,10 @@ export function buildGiftSeoMeta(
     };
   }
 
-  const recipient = getRecipientSummary(project as GiftProject);
-  const titleText = project.title?.trim();
+  const recipient = stripContactInfoForMeta(
+    getRecipientSummary(project as GiftProject)
+  );
+  const titleText = stripContactInfoForMeta(project.title?.trim() ?? '');
   const title =
     recipient && recipient !== 'Someone Special'
       ? `A Keepsake For ${recipient} — Dearly Made`
@@ -51,7 +86,7 @@ export function buildGiftSeoMeta(
         ? `${titleText} — Dearly Made`
         : 'A Keepsake For You — Dearly Made';
 
-  const occasion = project.occasion?.trim();
+  const occasion = stripContactInfoForMeta(project.occasion?.trim() ?? '');
   const description =
     recipient && recipient !== 'Someone Special'
       ? `Unseal a handcrafted ${occasion ? `${occasion.toLowerCase()} ` : ''}keepsake made for ${recipient} on Dearly Made.`
@@ -67,11 +102,12 @@ export function buildGiftSeoMeta(
 
 export function getRouteSeoMeta(
   pathname: string,
-  origin: string = DEFAULT_SITE_URL
+  origin: string = DEFAULT_SITE_URL,
+  search: string = ''
 ): RouteSeoMeta {
   const cleanOrigin = origin.replace(/\/+$/, '') || DEFAULT_SITE_URL;
   const cleanPath = pathname.startsWith('/') ? pathname : `/${pathname}`;
-  const isPrivate = isPrivateNoIndexPath(cleanPath);
+  const isPrivate = isPrivateNoIndexPath(cleanPath, search);
 
   if (cleanPath.startsWith('/gift/')) {
     return {
@@ -95,7 +131,7 @@ export function getRouteSeoMeta(
       title: 'Craft Studio — Dearly Made',
       description:
         'Compose a handwritten letter, arrange a 3-layer watercolor bouquet, frame Polaroids, and seal your private digital keepsake.',
-      robots: null,
+      robots: 'noindex, nofollow',
       canonicalUrl: `${cleanOrigin}/create`,
     };
   }
@@ -104,7 +140,7 @@ export function getRouteSeoMeta(
       title: 'My Gifts — Dearly Made',
       description:
         'Manage your saved drafts, sealed keepsakes, and active 90-day share links in Dearly Made.',
-      robots: null,
+      robots: 'noindex, nofollow',
       canonicalUrl: `${cleanOrigin}/dashboard`,
     };
   }
@@ -113,7 +149,7 @@ export function getRouteSeoMeta(
       title: 'Sign In — Dearly Made',
       description:
         'Sign in with email or Google to publish and sync your handcrafted Dearly Made keepsakes across devices.',
-      robots: null,
+      robots: 'noindex, nofollow',
       canonicalUrl: `${cleanOrigin}/login`,
     };
   }
@@ -121,27 +157,36 @@ export function getRouteSeoMeta(
     return {
       title: 'Privacy Policy — Dearly Made',
       description:
-        'Learn how Dearly Made protects your letters, photos, and private keepsake links.',
-      robots: null,
+        'Learn how Dearly Made handles your letters, photos, Supabase storage, Cloudinary media, PayU payments, and private 90-day keepsake links.',
+      robots: isPrivate ? 'noindex, nofollow' : null,
       canonicalUrl: `${cleanOrigin}/privacy`,
     };
   }
   if (cleanPath === '/terms') {
     return {
-      title: 'Terms of Use — Dearly Made',
+      title: 'Terms of Service — Dearly Made',
       description:
-        'Terms of Use for crafting and sharing digital keepsakes on Dearly Made.',
-      robots: null,
+        'Terms of Service for crafting, publishing, and sharing digital keepsakes on Dearly Made, including 90-day links and INR pricing.',
+      robots: isPrivate ? 'noindex, nofollow' : null,
       canonicalUrl: `${cleanOrigin}/terms`,
     };
   }
-  if (cleanPath === '/support') {
+  if (cleanPath === '/refunds') {
     return {
-      title: 'Support & Contact — Dearly Made',
+      title: 'Refund & Cancellation Policy — Dearly Made',
       description:
-        'Get help with Dearly Made keepsakes, 90-day share links, account sign-in, or contact our support team directly.',
-      robots: null,
-      canonicalUrl: `${cleanOrigin}/support`,
+        'Review Dearly Made cancellation and refund rules for immediate digital keepsake delivery, failed payments, and duplicate debits via PayU.',
+      robots: isPrivate ? 'noindex, nofollow' : null,
+      canonicalUrl: `${cleanOrigin}/refunds`,
+    };
+  }
+  if (cleanPath === '/contact' || cleanPath === '/support') {
+    return {
+      title: 'Contact & Support — Dearly Made',
+      description:
+        'Contact Dearly Made support for help with keepsakes, 90-day share links, Gift IDs, or PayU payment and refund inquiries.',
+      robots: isPrivate ? 'noindex, nofollow' : null,
+      canonicalUrl: `${cleanOrigin}/contact`,
     };
   }
 
@@ -208,7 +253,7 @@ function writeSeoMetaToDocument(meta: RouteSeoMeta, robotsValue: string | null):
  */
 export function applyRouteSeoToDocument(
   pathname: string,
-  options?: { forceNoIndex?: boolean; origin?: string }
+  options?: { forceNoIndex?: boolean; origin?: string; search?: string }
 ): void {
   if (typeof document === 'undefined') return;
   const origin =
@@ -216,7 +261,10 @@ export function applyRouteSeoToDocument(
     (typeof window !== 'undefined' && window.location.origin
       ? window.location.origin
       : DEFAULT_SITE_URL);
-  const meta = getRouteSeoMeta(pathname, origin);
+  const search =
+    options?.search ??
+    (typeof window !== 'undefined' ? window.location.search : '');
+  const meta = getRouteSeoMeta(pathname, origin, search);
   const robotsValue = options?.forceNoIndex ? 'noindex, nofollow' : meta.robots;
   writeSeoMetaToDocument(meta, robotsValue);
 }

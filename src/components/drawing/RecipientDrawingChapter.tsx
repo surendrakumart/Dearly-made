@@ -362,6 +362,8 @@ export function RecipientDrawingChapter({
               <img
                 src={data.imageUrl}
                 alt={caption || 'Hand-drawn sketchbook keepsake'}
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 data-testid="recipient-drawing-img"
                 className="h-full w-full object-contain"
@@ -465,6 +467,8 @@ export function RecipientDrawingChapter({
                 <img
                   src={data.imageUrl}
                   alt={caption || 'Hand-drawn sketchbook keepsake'}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-contain"
                 />

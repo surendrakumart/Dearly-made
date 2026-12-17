@@ -152,6 +152,13 @@ export interface SupabaseGiftsClientLike {
       };
     };
   };
+  rpc?: (
+    fn: string,
+    args?: Record<string, unknown>
+  ) => PromiseLike<{
+    data: Partial<SupabaseGiftRow>[] | Partial<SupabaseGiftRow> | null;
+    error: { message?: string; code?: string } | null;
+  }>;
 }
 
 export function isRemoteHttpUrl(url?: unknown): url is string {
@@ -788,8 +795,38 @@ export async function saveGiftToCloudOrLocal(
     };
   }
 
+  // Prevent browser clients from ever directly writing finalised status or expiry fields to Supabase.
+  // Live cloud publishing happens strictly server-side via api/gifts/claim-free.js or api/payu/*.
+  if (options.client === undefined && row.status === 'finalised') {
+    return {
+      ok: true,
+      source: 'local',
+      slug: row.slug,
+      statusText: STATUS_FINALISED_READ_ONLY,
+      finalisedAt: row.finalised_at ?? null,
+      expiresAt: row.expires_at ?? null,
+      mediaPublicIds: row.media_public_ids ?? [],
+      errorCode: 'rls_finalised_read_only',
+      errorMessage: 'Finalising gifts is only permitted through server verification.',
+    };
+  }
+
   try {
-    let activeRow: SupabaseGiftRow = row;
+    let activeRow: SupabaseGiftRow =
+      options.client === undefined
+        ? {
+            ...row,
+            status: 'draft',
+            finalised_at: null,
+            expires_at: null,
+            payload: normalizeGiftProject({
+              ...row.payload,
+              status: 'draft',
+              finalisedAt: undefined,
+              expiresAt: undefined,
+            }),
+          }
+        : row;
     let { error } = await client
       .from(SUPABASE_GIFTS_TABLE)
       .upsert(activeRow, { onConflict: 'slug' });
@@ -929,12 +966,33 @@ export async function loadGiftBySlug(
 
   let cloudError: string | undefined;
 
-  // 2. Query Supabase `public.gifts` for a single exact slug only (never a list)
+  // 2. Query Supabase safely:
+  // Prefer public safe RPC get_public_gift_by_slug (omits user_id, payment fields, emails),
+  // falling back cleanly to explicit non-sensitive columns for owner previews or mock clients.
   if (client) {
     try {
+      if (options.client === undefined && typeof client.rpc === 'function') {
+        const rpcRes = await client.rpc('get_public_gift_by_slug', {
+          gift_slug: cleanSlug,
+        });
+        const rpcRow = Array.isArray(rpcRes.data)
+          ? rpcRes.data[0]
+          : rpcRes.data;
+        if (!rpcRes.error && rpcRow && isValidGiftProject(rpcRow.payload)) {
+          const hydratedRpc = hydrateProjectFromSupabaseRow(rpcRow, cleanSlug);
+          return {
+            project: hydratedRpc,
+            source: 'cloud',
+            isExpired: isGiftExpired(hydratedRpc),
+          };
+        }
+      }
+
       const slugQuery = client
         .from(SUPABASE_GIFTS_TABLE)
-        .select('*')
+        .select(
+          'slug, title, recipient_name, payload, status, finalised_at, expires_at, view_count, first_opened_at, updated_at'
+        )
         .eq('slug', cleanSlug);
 
       const { data, error } =

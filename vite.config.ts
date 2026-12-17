@@ -19,18 +19,19 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const rootDir = import.meta.dirname;
+          const distDir = path.resolve(rootDir, 'dist');
+          const srcAssets = path.resolve(rootDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
-          const rootFlowers = path.resolve(__dirname, 'flowers');
+          const rootFlowers = path.resolve(rootDir, 'flowers');
           const distFlowers = path.resolve(distDir, 'flowers');
           if (fs.existsSync(distDir) && fs.existsSync(rootFlowers)) {
             fs.cpSync(rootFlowers, distFlowers, {recursive: true, force: true});
           }
-          const rootWraps = path.resolve(__dirname, 'wraps');
+          const rootWraps = path.resolve(rootDir, 'wraps');
           const distWraps = path.resolve(distDir, 'wraps');
           if (fs.existsSync(distDir) && fs.existsSync(rootWraps)) {
             fs.cpSync(rootWraps, distWraps, {recursive: true, force: true});
@@ -38,9 +39,26 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      rolldownOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('@sentry')) return 'vendor-sentry';
+            if (id.includes('@supabase')) return 'vendor-supabase';
+            if (id.includes('framer-motion')) return 'vendor-motion';
+            if (id.includes('react-router')) return 'vendor-router';
+            if (id.includes('lucide-react')) return 'vendor-icons';
+            if (id.includes('jsqr') || id.includes('qrcode-generator')) return 'vendor-qr';
+            if (id.includes('/react/') || id.includes('/react-dom/')) return 'vendor-react';
+            return undefined;
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

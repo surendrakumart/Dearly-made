@@ -77,16 +77,27 @@ export function GiftPage() {
   if (loading) {
     return (
       <div
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
         data-testid="gift-loading-state"
-        className="paper-texture flex min-h-screen flex-col items-center justify-center px-6 text-center text-ink"
+        className="paper-texture flex min-h-dvh flex-col items-center justify-center px-5 py-10 text-center text-ink"
       >
-        <WaxSealOrnament tone="gold" size="md" />
-        <p className="mt-4 font-hand text-2xl text-rose-deep">
-          Unsealing your keepsake...
-        </p>
-        <div className="mt-3 inline-flex items-center gap-2 text-xs font-medium text-ink-muted">
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-teal" aria-hidden="true" />
-          <span>Fetching your gift</span>
+        <div className="card-paper mx-auto w-full max-w-sm rounded-3xl border border-[#D8C39E] bg-[#FAF7F0] p-7 shadow-[var(--shadow-card)]">
+          <div className="flex justify-center">
+            <WaxSealOrnament tone="gold" size="md" />
+          </div>
+          <p className="mt-4 font-hand text-2xl text-rose-deep">
+            Unsealing your keepsake&hellip;
+          </p>
+          <div className="mt-4 space-y-2.5 px-3" aria-hidden="true">
+            <div className="skeleton-linen mx-auto h-3 w-3/4 rounded-full" />
+            <div className="skeleton-linen mx-auto h-3 w-1/2 rounded-full" />
+          </div>
+          <div className="mt-5 inline-flex items-center gap-2 text-xs font-medium text-ink-muted">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-teal" aria-hidden="true" />
+            <span>Preparing envelope &amp; letters</span>
+          </div>
         </div>
       </div>
     );
@@ -97,7 +108,7 @@ export function GiftPage() {
     return (
       <div
         data-testid="gift-expired-state"
-        className="paper-texture flex min-h-screen flex-col items-center justify-center px-5 py-12 text-center text-ink"
+        className="paper-texture flex min-h-dvh flex-col items-center justify-center px-5 py-12 text-center text-ink"
       >
         <div className="card-paper mx-auto w-full max-w-md rounded-3xl border border-[#D8C39E] bg-[#FAF7F0] p-7 shadow-[var(--shadow-card)] sm:p-9">
           <div className="flex justify-center">
@@ -115,14 +126,20 @@ export function GiftPage() {
           <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
             Shared keepsakes stay open for 90 days before their private link and uploaded media are retired to keep every gift personal and tidy.
           </p>
-          <div className="mt-6 flex flex-col items-stretch justify-center gap-2.5 sm:flex-row">
+          <div className="mt-6 flex flex-col items-stretch justify-center gap-2.5 sm:flex-row sm:items-center">
             <Link
-              to="/"
+              to="/create"
               data-testid="expired-create-own-btn"
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-[#233529] px-6 py-2.5 text-sm font-semibold text-[#FAF7F0] transition-colors hover:bg-[#19271E] whitespace-nowrap"
+              className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-full bg-[#233529] px-6 py-2.5 text-sm font-semibold text-[#FAF7F0] transition-colors hover:bg-[#19271E] whitespace-nowrap"
             >
               <span>Create Your Own Gift</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+            <Link
+              to="/"
+              className="inline-flex min-h-[46px] items-center justify-center rounded-full border border-[#D8C39E] bg-ivory px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-teal/60 hover:bg-parchment whitespace-nowrap"
+            >
+              Return Home
             </Link>
           </div>
         </div>

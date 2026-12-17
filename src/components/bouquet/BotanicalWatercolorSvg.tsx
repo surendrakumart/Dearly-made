@@ -8,6 +8,7 @@ interface BotanicalImageProps {
   hex?: string;
   className?: string;
   draggable?: boolean;
+  loading?: 'lazy' | 'eager';
 }
 
 /**
@@ -23,6 +24,7 @@ export function BotanicalImage({
   hex = '#E68FA3',
   className = '',
   draggable = false,
+  loading = 'lazy',
 }: BotanicalImageProps) {
   const [failed, setFailed] = useState(false);
 
@@ -42,6 +44,8 @@ export function BotanicalImage({
     <img
       src={src}
       alt={alt}
+      loading={loading}
+      decoding="async"
       draggable={draggable}
       onError={() => setFailed(true)}
       className={className}

@@ -401,6 +401,10 @@ export function BouquetDockPopover({
                       src={asset.src}
                       alt=""
                       aria-hidden="true"
+                      width={28}
+                      height={40}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       className="h-10 w-7 shrink-0 object-contain"
                     />

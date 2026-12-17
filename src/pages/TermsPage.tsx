@@ -33,10 +33,10 @@ export function TermsPage() {
               <WaxSealOrnament tone="gold" size="sm" />
             </div>
             <p className="text-xs font-medium tracking-wide text-ink-muted">
-              &copy; {COPYRIGHT_YEAR} {SITE_NAME} &middot; Last updated {LAST_UPDATED}
+              &copy; {COPYRIGHT_YEAR} {SITE_NAME} &middot; Effective {LAST_UPDATED}
             </p>
             <h1 className="mt-2 font-serif text-4xl font-semibold tracking-tight text-[#233329] sm:text-5xl">
-              Terms &amp; Conditions
+              Terms of Service
             </h1>
             <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-ink-muted">
               By creating, publishing, or paying for a digital keepsake on {SITE_NAME}, you agree to these clear terms covering free trials, INR pricing, finalisation locks, 90-day expiry, refunds, and acceptable use.
@@ -65,7 +65,7 @@ export function TermsPage() {
                   <tbody className="divide-y divide-hairline/75 text-ink">
                     <tr>
                       <td className="px-4 py-2.5 font-medium">
-                        1st Published Gift (Trial &middot; any number of features)
+                        1st Published Gift (Trial &middot; up to 5 features)
                       </td>
                       <td className="px-4 py-2.5 text-right font-semibold text-teal-dark">
                         Free
@@ -84,15 +84,9 @@ export function TermsPage() {
                       </td>
                     </tr>
                     <tr>
-                      <td className="px-4 py-2.5">4 Features</td>
+                      <td className="px-4 py-2.5">4&ndash;5 Features (Maximum 5 per keepsake)</td>
                       <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
                         ₹20
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2.5">More than 4 Features (5+)</td>
-                      <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
-                        ₹25
                       </td>
                     </tr>
                   </tbody>
@@ -100,8 +94,12 @@ export function TermsPage() {
               </div>
               <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-muted">
                 <li>
+                  <strong className="font-semibold text-[#233329]">Account &amp; Email OTP sign-in:</strong>{' '}
+                  Publishing keepsakes requires signing in with a valid email address (via 6-digit Email OTP or Google authentication). You are responsible for keeping your inbox and OTP codes private and for activity saved under your account.
+                </li>
+                <li>
                   <strong className="font-semibold text-[#233329]">One free trial per verified account:</strong>{' '}
-                  Your first published keepsake is free regardless of feature count. Once claimed, the free trial remains used for your account even if you later delete that first keepsake.
+                  Your first published keepsake is free (₹0, including up to all 5 features). Once claimed, the free trial remains used for your account even if you later delete that first keepsake.
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">Server-side payment verification:</strong>{' '}
@@ -173,12 +171,19 @@ export function TermsPage() {
                   <strong className="font-semibold text-[#233329]">Failed, unverified, or duplicate payments:</strong>{' '}
                   If money is debited from your UPI/bank account or card but your keepsake fails to finalise, or if an accidental duplicate charge occurs for the same gift, PayU and your issuing bank typically auto-reverse uncaptured funds within 5&ndash;7 business days. If an erroneous captured charge is not automatically reversed, contact us via{' '}
                   <Link
-                    to="/support"
+                    to="/contact"
                     className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
                   >
-                    Support
+                    Contact &amp; Support
                   </Link>{' '}
-                  with your Transaction ID or PayU Payment ID and we will verify and issue a full refund to the original payment method within 5&ndash;7 business days.
+                  with your Gift ID or PayU <code className="rounded bg-[#EFEAE0] px-1 py-0.5 font-mono text-xs text-[#233329]">txnid</code> / Payment ID and we will verify and issue a full refund to the original payment method within 5&ndash;7 business days. See full details in our{' '}
+                  <Link
+                    to="/refunds"
+                    className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
+                  >
+                    Refund &amp; Cancellation Policy
+                  </Link>
+                  .
                 </li>
               </ul>
             </section>
@@ -238,13 +243,20 @@ export function TermsPage() {
                   className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
                 >
                   Privacy Policy
-                </Link>{' '}
-                or reach our team anytime through{' '}
+                </Link>
+                ,{' '}
                 <Link
-                  to="/support"
+                  to="/refunds"
                   className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
                 >
-                  Support &amp; Contact
+                  Refund &amp; Cancellation Policy
+                </Link>
+                , or reach our team anytime through{' '}
+                <Link
+                  to="/contact"
+                  className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
+                >
+                  Contact &amp; Support
                 </Link>{' '}
                 for billing help, refund requests, or abuse reports.
               </p>

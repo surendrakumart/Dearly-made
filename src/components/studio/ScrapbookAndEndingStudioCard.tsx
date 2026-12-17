@@ -186,7 +186,15 @@ export function ScrapbookAndEndingStudioCard({
                           : 'border-white'
                       }`}
                     >
-                      <img src={cand.url} alt={cand.label} className="h-full w-full object-cover" />
+                      <img
+                        src={cand.url}
+                        alt={cand.label}
+                        width={32}
+                        height={32}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover"
+                      />
                     </button>
                   ))}
                 </div>

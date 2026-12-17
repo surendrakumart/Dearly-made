@@ -84,12 +84,18 @@ function AntiqueGoldDSeal() {
       <img
         src="/flowers/greenery/eucalyptus.png"
         alt=""
+        width={80}
+        height={64}
+        decoding="async"
         className="absolute -left-11 -top-2 h-16 w-20 -rotate-[56deg] object-contain opacity-90 drop-shadow-[0_4px_6px_rgba(25,39,30,0.18)]"
         draggable={false}
       />
       <img
         src="/flowers/greenery/eucalyptus.png"
         alt=""
+        width={72}
+        height={56}
+        decoding="async"
         className="absolute -right-11 -top-1 h-14 w-18 rotate-[58deg] scale-x-[-1] object-contain opacity-85 drop-shadow-[0_4px_6px_rgba(25,39,30,0.16)]"
         draggable={false}
       />
@@ -486,6 +492,10 @@ export function LoginPage() {
                     <img
                       src={userAvatarUrl}
                       alt={userDisplayName}
+                      width={56}
+                      height={56}
+                      loading="lazy"
+                      decoding="async"
                       className="h-14 w-14 rounded-full border-2 border-[#D8C39E] object-cover"
                       referrerPolicy="no-referrer"
                     />

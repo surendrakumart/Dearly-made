@@ -5,7 +5,7 @@ import { Footer } from './Footer';
 import { applyRouteSeoToDocument } from '../utils/seo';
 
 export function Layout() {
-  const { pathname, hash } = useLocation();
+  const { pathname, search, hash } = useLocation();
 
   useEffect(() => {
     if (!hash) {
@@ -14,8 +14,8 @@ export function Layout() {
   }, [pathname, hash]);
 
   useEffect(() => {
-    applyRouteSeoToDocument(pathname);
-  }, [pathname]);
+    applyRouteSeoToDocument(pathname, { search });
+  }, [pathname, search]);
 
   const isGiftOrPreview =
     pathname === '/gift' ||

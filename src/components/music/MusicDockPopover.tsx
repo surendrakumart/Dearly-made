@@ -419,7 +419,7 @@ export function MusicDockPopover({
           type="button"
           onClick={onClose}
           aria-label="Close Music settings"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-parchment hover:text-ink"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-parchment hover:text-ink sm:h-9 sm:w-9"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -520,7 +520,7 @@ export function MusicDockPopover({
                 <Upload className="h-4 w-4 text-teal" aria-hidden="true" />
               )}
               <span>
-                {uploadingAudio ? 'Adding...' : 'Upload Audio (5 MB)'}
+                {uploadingAudio ? 'Saving audio…' : 'Upload Audio (5 MB)'}
               </span>
               <input
                 type="file"
@@ -533,6 +533,12 @@ export function MusicDockPopover({
               />
             </div>
           </div>
+
+          <p aria-live="polite" className="text-[11px] text-ink-muted">
+            {uploadingAudio
+              ? 'Saving voice note to your keepsake…'
+              : 'MP3, WAV, M4A, OGG, or WebM up to 5 MB · Or record a 30s note'}
+          </p>
 
           {/* Cassette Tape Label + Remove */}
           <div>
@@ -641,7 +647,7 @@ export function MusicDockPopover({
                           moveSpotifyTrack(prev, track.id, 'up')
                         )
                       }
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-hairline bg-ivory text-ink-muted hover:text-ink disabled:opacity-35"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-hairline bg-ivory text-ink-muted hover:text-ink disabled:opacity-35 sm:h-8 sm:w-8"
                     >
                       <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -654,7 +660,7 @@ export function MusicDockPopover({
                           moveSpotifyTrack(prev, track.id, 'down')
                         )
                       }
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-hairline bg-ivory text-ink-muted hover:text-ink disabled:opacity-35"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-hairline bg-ivory text-ink-muted hover:text-ink disabled:opacity-35 sm:h-8 sm:w-8"
                     >
                       <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -666,7 +672,7 @@ export function MusicDockPopover({
                           removeSpotifyTrack(prev, track.id)
                         )
                       }
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-hairline bg-ivory text-crimson hover:bg-rose-soft/60"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-hairline bg-ivory text-crimson hover:bg-rose-soft/60 sm:h-8 sm:w-8"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>

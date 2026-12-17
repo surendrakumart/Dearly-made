@@ -334,7 +334,7 @@ export function FloatingStudioDock({
   return (
     <div
       ref={dockRootRef}
-      className="fixed inset-x-0 bottom-4 z-40 flex flex-col items-center px-3 pointer-events-none sm:bottom-5 sm:px-4"
+      className="fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex flex-col items-center px-3 pointer-events-none sm:bottom-5 sm:px-4"
     >
       {/* Non-blocking upload indicator if popover closed while compressing/uploading */}
       {!openPopover && (polaroidUploading || musicAudioUploading) && (
@@ -367,7 +367,7 @@ export function FloatingStudioDock({
                 : { opacity: 0, y: 8, scale: 0.98 }
             }
             transition={{ duration: prefersReducedMotion ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className={`pointer-events-auto mb-3 max-h-[58vh] w-full overflow-y-auto rounded-3xl border border-hairline bg-ivory p-4 shadow-2xl sm:max-h-[66vh] sm:p-5 ${
+            className={`pointer-events-auto mb-3 max-h-[calc(100dvh-11rem)] w-full overflow-y-auto rounded-3xl border border-hairline bg-ivory p-4 shadow-2xl sm:max-h-[66vh] sm:p-5 ${
               openPopover === 'bouquet' ? 'max-w-2xl' : 'max-w-lg'
             }`}
           >
@@ -865,6 +865,7 @@ export function FloatingStudioDock({
       <nav
         aria-label="Gift studio toolbar"
         data-testid="floating-studio-dock"
+        data-tour="studio-chapters"
         className="pointer-events-auto flex max-w-full items-center rounded-full border border-[#D8C39E] bg-[#FAF7F0]/98 p-1.5 shadow-xl"
       >
         <div className="relative min-w-0 flex-1 overflow-hidden rounded-full">

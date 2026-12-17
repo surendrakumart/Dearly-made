@@ -405,6 +405,10 @@ export function InteractiveKeepsakeEnding({
                 <img
                   src={avatarUrl}
                   alt={`${sender} and ${recipient}`}
+                  width={80}
+                  height={80}
+                  loading="lazy"
+                  decoding="async"
                   className="h-full w-full object-cover"
                 />
               ) : (

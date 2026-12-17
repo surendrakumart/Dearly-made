@@ -55,7 +55,7 @@ export function PrivacyPage() {
               <WaxSealOrnament tone="gold" size="sm" />
             </div>
             <p className="text-xs font-medium tracking-wide text-ink-muted">
-              {SITE_NAME} &middot; Last updated {LAST_UPDATED}
+              {SITE_NAME} &middot; Effective {LAST_UPDATED}
             </p>
             <h1 className="mt-2 font-serif text-4xl font-semibold tracking-tight text-[#233329] sm:text-5xl">
               Privacy Policy
@@ -125,12 +125,16 @@ export function PrivacyPage() {
                   Stores and delivers uploaded keepsake photos, sketches, and audio clips only once you choose to publish. We track Cloudinary asset IDs so deleted or expired keepsakes can be cleaned up cleanly.
                 </li>
                 <li>
-                  <strong className="font-semibold text-[#233329]">Brevo:</strong>{' '}
+                  <strong className="font-semibold text-[#233329]">Brevo (when enabled):</strong>{' '}
                   Delivers transactional 6-digit Email OTP login codes, essential account security alerts, and paid keepsake confirmation receipts.
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">PayU:</strong>{' '}
-                  Processes one-time INR payments (UPI, cards, netbanking, and wallets) through PayU Hosted Checkout under PCI-DSS security standards. PayU receives your transaction reference, keepsake summary, amount, account email, and optional buyer name or phone number solely to process payment and handle bank or UPI refunds.
+                  Processes one-time INR payments (UPI, cards, netbanking, and wallets) through PayU Hosted Checkout under PCI-DSS security standards. PayU receives your transaction reference, keepsake summary, amount, account email, and optional buyer name or phone number solely to process payment and handle bank or UPI refunds. Dearly Made never stores your UPI PIN, bank credentials, or full card details.
+                </li>
+                <li>
+                  <strong className="font-semibold text-[#233329]">Sentry &amp; Vercel Analytics (when enabled):</strong>{' '}
+                  Captures sanitized crash diagnostics and aggregate page-view metrics to keep the studio reliable. Personal email addresses, tokens, PayU hashes, and sensitive checkout query parameters are scrubbed before telemetry leaves your browser or server.
                 </li>
               </ul>
               <p className="mt-3 text-sm leading-relaxed text-[#233329]/90">
@@ -170,8 +174,8 @@ export function PrivacyPage() {
                   <strong className="font-semibold text-[#233329]">90 days</strong> from finalisation. Once a gift expires, its public link stops rendering gift content and displays an Expired Keepsake notice, and expired media is eligible for scheduled permanent removal.
                 </li>
                 <li>
-                  <strong className="font-semibold text-[#233329]">Unlisted private URLs:</strong>{' '}
-                  Every published link (<code className="rounded bg-[#EFEAE0] px-1.5 py-0.5 font-mono text-xs text-[#233329]">/gift/:slug</code>) is marked <code className="rounded bg-[#EFEAE0] px-1.5 py-0.5 font-mono text-xs text-[#233329]">noindex, nofollow</code> and blocked in <code className="rounded bg-[#EFEAE0] px-1.5 py-0.5 font-mono text-xs text-[#233329]">robots.txt</code>. Anyone holding the link can view the keepsake unless you enable a Passcode Lock in Wrap &amp; Style.
+                  <strong className="font-semibold text-[#233329]">Unlisted private URLs without exposing sender details:</strong>{' '}
+                  Every published link (<code className="rounded bg-[#EFEAE0] px-1.5 py-0.5 font-mono text-xs text-[#233329]">/gift/:slug</code>) is marked <code className="rounded bg-[#EFEAE0] px-1.5 py-0.5 font-mono text-xs text-[#233329]">noindex, nofollow</code> and blocked in <code className="rounded bg-[#EFEAE0] px-1.5 py-0.5 font-mono text-xs text-[#233329]">robots.txt</code>. Anyone holding the link can unwrap the keepsake (unless you enable a Passcode Lock in Wrap &amp; Style), and recipient views never expose your account email address, user ID, or PayU payment details publicly.
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">Payment receipt retention:</strong>{' '}
@@ -223,10 +227,10 @@ export function PrivacyPage() {
                   <strong className="font-semibold text-[#233329]">Request full account &amp; data deletion:</strong>{' '}
                   Email our support team from the address associated with your account (or submit a request via our{' '}
                   <Link
-                    to="/support"
+                    to="/contact"
                     className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
                   >
-                    Support &amp; Contact page
+                    Contact &amp; Support page
                   </Link>
                   ) with the subject &ldquo;Account Deletion Request&rdquo;. We verify ownership and permanently erase your profile, active gifts, and uploaded media within 7 business days (except minimal legally mandated payment records).
                 </li>
@@ -247,12 +251,19 @@ export function PrivacyPage() {
                 7. Contact &amp; Privacy Requests
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
-                Have a privacy question, takedown notice, refund inquiry, or account deletion request? Reveal or copy our support address below, or visit our{' '}
+                Have a privacy question, takedown notice, refund inquiry, or account deletion request? Reveal or copy our support address below, visit our{' '}
                 <Link
-                  to="/support"
+                  to="/contact"
                   className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
                 >
-                  Support page
+                  Contact &amp; Support page
+                </Link>
+                , or review our{' '}
+                <Link
+                  to="/refunds"
+                  className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
+                >
+                  Refund &amp; Cancellation Policy
                 </Link>
                 .
               </p>

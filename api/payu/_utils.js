@@ -1,15 +1,25 @@
 import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import {
+  CURRENCY_INR,
+  MAX_FEATURES_PER_GIFT,
+  PRICING_TIER_PAISE,
+  computePaidAmountPaiseFromCount,
+  computeServerGiftQuote,
+  doesDraftMatchPurchasedFeatures,
+  extractCanonicalGiftFeatures,
+  formatAmountInr2DecimalsFromPaise,
+} from '../_pricing.js';
 
-export const CURRENCY_INR = 'INR';
-export const GIFT_EXPIRY_DAYS = 90;
-
-export const PRICING_TIER_PAISE = {
-  ONE_FEATURE: 1000, // ₹10
-  TWO_TO_THREE_FEATURES: 1500, // ₹15
-  FOUR_FEATURES: 2000, // ₹20
-  FIVE_PLUS_FEATURES: 2500, // ₹25
+export {
+  CURRENCY_INR,
+  MAX_FEATURES_PER_GIFT,
+  PRICING_TIER_PAISE,
+  computeServerGiftQuote,
+  doesDraftMatchPurchasedFeatures,
+  extractCanonicalGiftFeatures,
 };
+export const GIFT_EXPIRY_DAYS = 90;
 
 export const PAYU_ENDPOINTS = {
   test: {
@@ -80,36 +90,30 @@ export function computeExpiryIso(fromDate = new Date()) {
 }
 
 /**
- * Computes authoritative distinct active feature count from a saved GiftProject payload.
- * Mirrors src/utils/giftPricing.ts exactly without importing .ts modules in Node.js ESM.
+ * Extracts authoritative distinct active feature count from a saved GiftProject payload.
+ * Returns 0 if no valid features exist (rejected server-side with HTTP 400).
  */
 export function extractActiveGiftFeatureCount(project) {
-  if (!project || !Array.isArray(project.chapters) || project.chapters.length === 0) {
-    return 1;
+  const extracted = extractCanonicalGiftFeatures(project);
+  if (extracted.ok) return extracted.featureCount;
+  if (project && Array.isArray(project.chapters)) {
+    const seen = new Set();
+    for (const ch of project.chapters) {
+      if (ch && typeof ch.type === 'string' && ch.type.trim()) {
+        seen.add(ch.type.trim());
+      }
+    }
+    return seen.size;
   }
-  const seen = new Set();
-  for (const ch of project.chapters) {
-    if (!ch || typeof ch.type !== 'string') continue;
-    seen.add(ch.type);
-  }
-  return Math.max(1, seen.size);
+  return 0;
 }
 
 export function computePaidAmountPaise(featureCount) {
-  const safeCount = Number.isFinite(featureCount)
-    ? Math.max(1, Math.floor(featureCount))
-    : 1;
-
-  if (safeCount <= 1) return PRICING_TIER_PAISE.ONE_FEATURE;
-  if (safeCount <= 3) return PRICING_TIER_PAISE.TWO_TO_THREE_FEATURES;
-  if (safeCount === 4) return PRICING_TIER_PAISE.FOUR_FEATURES;
-  return PRICING_TIER_PAISE.FIVE_PLUS_FEATURES;
+  return computePaidAmountPaiseFromCount(featureCount) ?? 0;
 }
 
 export function formatAmountInr2Decimals(amountPaise) {
-  const paise = Number(amountPaise);
-  if (!Number.isFinite(paise) || paise <= 0) return '0.00';
-  return (paise / 100).toFixed(2);
+  return formatAmountInr2DecimalsFromPaise(amountPaise);
 }
 
 export function normalizeAmountString(value) {
@@ -667,7 +671,11 @@ export function createPayuServerDeps() {
     async getUserFromToken(token) {
       const { data, error } = await supabaseAdmin.auth.getUser(token);
       if (error || !data?.user?.id) return null;
-      return { id: data.user.id, email: data.user.email || null };
+      return {
+        id: data.user.id,
+        email: data.user.email || null,
+        email_confirmed_at: data.user.email_confirmed_at ?? null,
+      };
     },
 
     async getUserEmailById(userId) {
@@ -680,32 +688,55 @@ export function createPayuServerDeps() {
     },
 
     async findGiftByIdOrSlug(giftId) {
-      const { data: bySlug, error: slugErr } = await supabaseAdmin
+      const fullCols =
+        'id, slug, user_id, title, status, finalised_at, published_at, expires_at, purchased_features, active_payment_status, locked_at, recipient_name, payload';
+      const baseCols =
+        'id, slug, user_id, title, status, finalised_at, expires_at, recipient_name, payload';
+
+      let { data: bySlug, error: slugErr } = await supabaseAdmin
         .from('gifts')
-        .select(
-          'id, slug, user_id, title, status, finalised_at, expires_at, recipient_name, payload'
-        )
+        .select(fullCols)
         .eq('slug', giftId)
         .maybeSingle();
+
+      if (slugErr && /column/i.test(slugErr.message || '')) {
+        ({ data: bySlug, error: slugErr } = await supabaseAdmin
+          .from('gifts')
+          .select(baseCols)
+          .eq('slug', giftId)
+          .maybeSingle());
+      }
 
       if (!slugErr && bySlug) return bySlug;
 
       const uuidPattern =
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       if (uuidPattern.test(giftId)) {
-        const { data: byId } = await supabaseAdmin
+        let { data: byId, error: idErr } = await supabaseAdmin
           .from('gifts')
-          .select(
-            'id, slug, user_id, title, status, finalised_at, expires_at, recipient_name, payload'
-          )
+          .select(fullCols)
           .eq('id', giftId)
           .maybeSingle();
+        if (idErr && /column/i.test(idErr.message || '')) {
+          ({ data: byId } = await supabaseAdmin
+            .from('gifts')
+            .select(baseCols)
+            .eq('id', giftId)
+            .maybeSingle());
+        }
         if (byId) return byId;
       }
       return null;
     },
 
     async getFreeGiftUsed(userId) {
+      const { data: redemption } = await supabaseAdmin
+        .from('free_gift_redemptions')
+        .select('id')
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (redemption?.id) return true;
+
       const { data } = await supabaseAdmin
         .from('profiles')
         .select('free_gift_used')
@@ -721,50 +752,124 @@ export function createPayuServerDeps() {
       return Boolean(data.free_gift_used);
     },
 
-    async consumeFreeGift(userId) {
-      await supabaseAdmin
-        .from('profiles')
-        .upsert(
-          { id: userId, free_gift_used: false },
-          { onConflict: 'id', ignoreDuplicates: true }
-        );
+    async claimFreeFirstGiftAtomic({
+      userId,
+      giftId,
+      giftSlug,
+      giftTitle,
+      features,
+      featureCount,
+      finalisedAt,
+      expiresAt,
+      buyerEmail,
+      buyerName,
+    }) {
+      const { data, error } = await supabaseAdmin.rpc('claim_free_first_gift', {
+        p_user_id: userId,
+        p_gift_id: giftId,
+        p_features: features,
+        p_feature_count: featureCount,
+        p_finalised_at: finalisedAt,
+        p_expires_at: expiresAt,
+        p_gift_title: giftTitle || null,
+        p_buyer_email: buyerEmail || null,
+        p_buyer_name: buyerName || null,
+      });
 
-      const { data, error } = await supabaseAdmin
-        .from('profiles')
-        .update({ free_gift_used: true, updated_at: new Date().toISOString() })
-        .eq('id', userId)
-        .eq('free_gift_used', false)
-        .select('id, free_gift_used')
-        .maybeSingle();
+      if (error) {
+        const msg = String(error.message || '');
+        if (/already_claimed|unique|duplicate/i.test(msg)) {
+          return { ok: false, outcome: 'already_claimed', reason: 'Your free 1st gift has already been redeemed.' };
+        }
+        throw new Error(msg || 'Unable to claim free first gift.');
+      }
 
-      if (error || !data) return false;
-      return Boolean(data.free_gift_used);
+      const payload = Array.isArray(data) ? data[0] : data;
+      if (!payload || payload.ok === false) {
+        const code = String(payload?.code || '');
+        if (code === 'FREE_GIFT_ALREADY_CLAIMED' || payload?.already_claimed) {
+          return {
+            ok: false,
+            outcome: 'already_claimed',
+            reason: payload?.reason || 'Your free 1st gift has already been used.',
+          };
+        }
+        if (code === 'ALREADY_FINALISED') {
+          return {
+            ok: false,
+            outcome: 'already_finalised',
+            reason: payload?.reason || 'This keepsake has already been finalised.',
+          };
+        }
+        return {
+          ok: false,
+          outcome: 'error',
+          reason: payload?.reason || 'Unable to claim free first gift.',
+        };
+      }
+
+      return {
+        ok: true,
+        outcome: 'claimed',
+        gift: payload.gift || {
+          id: giftId,
+          slug: giftSlug,
+          status: 'finalised',
+          finalised_at: finalisedAt,
+          published_at: finalisedAt,
+          expires_at: expiresAt,
+          purchased_features: features,
+        },
+      };
     },
 
-    async finaliseGift({ giftSlug, userId, finalisedAt, expiresAt }) {
-      const { data: existing } = await supabaseAdmin
-        .from('gifts')
-        .select('slug, user_id, title, status, finalised_at, expires_at, recipient_name, payload')
-        .eq('slug', giftSlug)
-        .eq('user_id', userId)
-        .maybeSingle();
-
-      if (existing?.status === 'finalised') {
+    async finaliseGift({
+      giftSlug,
+      userId,
+      finalisedAt,
+      expiresAt,
+      purchasedFeatures,
+    }) {
+      const existing = await this.findGiftByIdOrSlug(giftSlug);
+      if (existing && existing.user_id === userId && existing.status === 'finalised') {
         return existing;
       }
 
-      const { data, error } = await supabaseAdmin
+      const updateFields = {
+        status: 'finalised',
+        finalised_at: finalisedAt,
+        published_at: finalisedAt,
+        expires_at: expiresAt,
+        active_payment_status: 'paid',
+        locked_at: existing?.locked_at || finalisedAt,
+        ...(Array.isArray(purchasedFeatures) && purchasedFeatures.length > 0
+          ? { purchased_features: purchasedFeatures }
+          : {}),
+      };
+
+      let { data, error } = await supabaseAdmin
         .from('gifts')
-        .update({
-          status: 'finalised',
-          finalised_at: finalisedAt,
-          expires_at: expiresAt,
-        })
+        .update(updateFields)
         .eq('slug', giftSlug)
         .eq('user_id', userId)
         .eq('status', 'draft')
-        .select('slug, user_id, title, status, finalised_at, expires_at, recipient_name, payload')
+        .select('slug, user_id, title, status, finalised_at, published_at, expires_at, purchased_features, active_payment_status, recipient_name, payload')
         .single();
+
+      if (error && /column/i.test(error.message || '')) {
+        ({ data, error } = await supabaseAdmin
+          .from('gifts')
+          .update({
+            status: 'finalised',
+            finalised_at: finalisedAt,
+            expires_at: expiresAt,
+          })
+          .eq('slug', giftSlug)
+          .eq('user_id', userId)
+          .eq('status', 'draft')
+          .select('slug, user_id, title, status, finalised_at, expires_at, recipient_name, payload')
+          .single());
+      }
 
       if (error || !data) {
         throw new Error(error?.message || 'Failed to finalise gift in database.');
@@ -777,35 +882,77 @@ export function createPayuServerDeps() {
       giftId,
       giftTitle,
       featureCount,
+      purchasedFeatures,
+      featuresHash,
       amountPaise,
       amountInr2Dec,
       txnid,
       buyerEmail,
       buyerName,
     }) {
-      const { data, error } = await supabaseAdmin
-        .from('payments')
-        .insert({
-          user_id: userId,
-          gift_id: giftId,
-          gift_title: giftTitle,
-          feature_count: featureCount,
-          amount_paise: amountPaise,
-          payment_amount: Number(amountInr2Dec),
-          currency: CURRENCY_INR,
-          txnid,
-          payment_provider: 'payu',
-          payment_status: 'pending',
-          status: 'pending',
-          receipt_email_sent: false,
-          payment_metadata: {
-            source: 'initiate',
-            buyer_email: buyerEmail || null,
-            buyer_name: buyerName || null,
-          },
+      const nowIso = new Date().toISOString();
+      const canonicalFeatures = Array.isArray(purchasedFeatures)
+        ? [...purchasedFeatures].sort()
+        : [];
+
+      const { error: lockError } = await supabaseAdmin
+        .from('gifts')
+        .update({
+          active_payment_status: 'pending',
+          purchased_features: canonicalFeatures,
+          locked_at: nowIso,
         })
+        .eq('slug', giftId)
+        .eq('user_id', userId)
+        .eq('status', 'draft');
+
+      if (lockError && !/column/i.test(lockError.message || '')) {
+        throw new Error(lockError.message || 'Failed to lock gift features for checkout.');
+      }
+
+      const insertPayload = {
+        user_id: userId,
+        gift_id: giftId,
+        gift_title: giftTitle,
+        feature_count: featureCount,
+        purchased_features: canonicalFeatures,
+        purchased_features_hash: featuresHash || null,
+        amount_paise: amountPaise,
+        payment_amount: Number(amountInr2Dec),
+        currency: CURRENCY_INR,
+        txnid,
+        payment_provider: 'payu',
+        payment_status: 'pending',
+        status: 'pending',
+        receipt_email_sent: false,
+        payment_metadata: {
+          source: 'initiate',
+          buyer_email: buyerEmail || null,
+          buyer_name: buyerName || null,
+          purchased_features: canonicalFeatures,
+        },
+      };
+
+      let { data, error } = await supabaseAdmin
+        .from('payments')
+        .insert(insertPayload)
         .select('*')
         .single();
+
+      if (error && /column/i.test(error.message || '')) {
+        const {
+          purchased_features: _pf,
+          purchased_features_hash: _pfh,
+          ...legacyInsert
+        } = insertPayload;
+        void _pf;
+        void _pfh;
+        ({ data, error } = await supabaseAdmin
+          .from('payments')
+          .insert(legacyInsert)
+          .select('*')
+          .single());
+      }
 
       if (error || !data) {
         throw new Error(error?.message || 'Failed to store pending PayU transaction.');
@@ -894,6 +1041,16 @@ export function createPayuServerDeps() {
         .neq('payment_status', 'paid')
         .select('*')
         .maybeSingle();
+
+      if (data && paymentStatus === 'failed' && data.gift_id) {
+        await supabaseAdmin
+          .from('gifts')
+          .update({ active_payment_status: 'failed' })
+          .eq('slug', data.gift_id)
+          .eq('user_id', data.user_id)
+          .eq('status', 'draft')
+          .neq('active_payment_status', 'paid');
+      }
 
       return data || null;
     },
@@ -1079,6 +1236,44 @@ export async function reconcilePayuTransaction({
   const metadata = buildSafePaymentMetadata(effectiveMetaPayload, trustSource);
 
   if (finalClass === 'paid') {
+    const giftForVerification = await deps.findGiftByIdOrSlug(paymentRow.gift_id);
+    const snapshotFeatures =
+      paymentRow.purchased_features ||
+      paymentRow.payment_metadata?.purchased_features;
+
+    if (
+      !giftForVerification ||
+      !doesDraftMatchPurchasedFeatures(giftForVerification.payload, snapshotFeatures)
+    ) {
+      const mismatchMeta = buildSafePaymentMetadata(
+        { ...effectiveMetaPayload, error: 'feature_mismatch' },
+        trustSource
+      );
+      await deps.markPaymentStatusNonPaid({
+        paymentRowId: paymentRow.id,
+        txnid,
+        paymentStatus: 'failed',
+        mode: effectiveMode,
+        metadata: mismatchMeta,
+      });
+      if (deps.reportSentry) {
+        await deps.reportSentry({
+          message: 'PayU reconciliation refused due to post-payment draft feature mismatch',
+          level: 'error',
+          tags: { txnid, eventType: `payu_${source}_feature_mismatch` },
+          extra: { orderId: paymentRow.gift_id },
+        });
+      }
+      return {
+        statusCode: 400,
+        outcome: 'feature_mismatch',
+        paymentStatus: 'failed',
+        orderId: paymentRow.gift_id,
+        txnid,
+        reason: 'Draft features were modified after payment initiation.',
+      };
+    }
+
     const now = deps.now ? deps.now() : new Date();
     const { finalisedAt, expiresAt } = computeExpiryIso(now);
     const transition = await deps.transitionPaymentToPaid({
@@ -1095,6 +1290,7 @@ export async function reconcilePayuTransaction({
       userId: paymentRow.user_id,
       finalisedAt,
       expiresAt,
+      purchasedFeatures: snapshotFeatures,
     });
 
     if (transition.transitioned) {

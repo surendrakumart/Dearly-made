@@ -9,7 +9,7 @@ import {
   Mail,
   Send,
 } from 'lucide-react';
-import { SITE_NAME, SUPPORT_EMAIL } from '../config/legal';
+import { SITE_NAME, SUPPORT_EMAIL, SUPPORT_RESPONSE_WINDOW } from '../config/legal';
 import { WaxSealOrnament } from '../components/BrandMark';
 
 interface SupportFaqItem {
@@ -46,6 +46,7 @@ const SUPPORT_FAQS: SupportFaqItem[] = [
 ];
 
 const SUPPORT_TOPICS = [
+  'Payment, duplicate debit, or refund inquiry',
   'Publishing or share link help',
   '90-day expiry or keepsake access',
   'Account sign-in or My Gifts',
@@ -196,7 +197,9 @@ export function SupportPage() {
                   {SUPPORT_EMAIL}
                 </p>
                 <p className="mt-1 text-xs text-ink-muted">
-                  We reply to all keepsake, privacy, and account inquiries within 1–2 business days.
+                  Expected response: {SUPPORT_RESPONSE_WINDOW}. For payment or refund questions, please include your{' '}
+                  <strong className="font-semibold text-ink">Gift ID / slug</strong> or{' '}
+                  <strong className="font-semibold text-ink">PayU Transaction ID (<code className="font-mono">txnid</code>)</strong> so we can look it up right away.
                 </p>
               </div>
 
@@ -428,46 +431,53 @@ export function SupportPage() {
                   >
                     How can we help?
                   </label>
-                  <textarea
-                    id="support-message"
-                    name="message"
-                    required
-                    rows={4}
-                    maxLength={2000}
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                    placeholder="Share your keepsake link (if relevant) and what you need help with…"
-                    className="mt-1.5 w-full rounded-xl border border-[#D8C39E] bg-ivory px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-subtle"
-                  />
-                </div>
+                    <textarea
+                      id="support-message"
+                      name="message"
+                      required
+                      rows={4}
+                      maxLength={2000}
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
+                      placeholder="Include your Gift ID / share link or PayU Transaction ID (txnid) for payment issues, and describe how we can help…"
+                      className="mt-1.5 w-full rounded-xl border border-[#D8C39E] bg-ivory px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-subtle"
+                    />
+                  </div>
 
-                {formError && (
-                  <p
-                    role="alert"
-                    data-testid="support-form-error"
-                    className="rounded-xl border border-[#E0B0B7] bg-[#FBF1F2] px-3.5 py-2 text-xs font-semibold text-[#8B1E24]"
-                  >
-                    {formError}
-                  </p>
-                )}
+                  {formError && (
+                    <p
+                      role="alert"
+                      data-testid="support-form-error"
+                      className="rounded-xl border border-[#E0B0B7] bg-[#FBF1F2] px-3.5 py-2 text-xs font-semibold text-[#8B1E24]"
+                    >
+                      {formError}
+                    </p>
+                  )}
 
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <p className="text-xs text-ink-subtle">
-                    Looking for legal policies?{' '}
-                    <Link
-                      to="/privacy"
-                      className="font-semibold text-teal underline underline-offset-2 hover:text-teal-dark"
-                    >
-                      Privacy Policy
-                    </Link>{' '}
-                    &middot;{' '}
-                    <Link
-                      to="/terms"
-                      className="font-semibold text-teal underline underline-offset-2 hover:text-teal-dark"
-                    >
-                      Terms of Use
-                    </Link>
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <p className="text-xs text-ink-subtle">
+                      Policies:{' '}
+                      <Link
+                        to="/terms"
+                        className="font-semibold text-teal underline underline-offset-2 hover:text-teal-dark"
+                      >
+                        Terms of Service
+                      </Link>{' '}
+                      &middot;{' '}
+                      <Link
+                        to="/privacy"
+                        className="font-semibold text-teal underline underline-offset-2 hover:text-teal-dark"
+                      >
+                        Privacy Policy
+                      </Link>{' '}
+                      &middot;{' '}
+                      <Link
+                        to="/refunds"
+                        className="font-semibold text-teal underline underline-offset-2 hover:text-teal-dark"
+                      >
+                        Refund Policy
+                      </Link>
+                    </p>
                   <button
                     type="submit"
                     data-testid="support-form-submit"

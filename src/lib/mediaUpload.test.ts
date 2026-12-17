@@ -11,7 +11,28 @@ import {
   selectSupportedAudioMimeType,
   uploadAudioMedia,
   uploadImageMedia,
+  validateImageFile,
 } from './mediaUpload';
+
+test('validateImageFile rejects SVG, BMP, TIFF, empty, and >20MB files while accepting standard photos', () => {
+  const okJpg = new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' });
+  assert.equal(validateImageFile(okJpg, 'memory.jpg'), null);
+
+  const okHeic = new Blob([new Uint8Array([0, 0, 0, 24])], { type: '' });
+  assert.equal(validateImageFile(okHeic, 'iphone.heic'), null);
+
+  const emptyFile = new Blob([], { type: 'image/png' });
+  assert.match(validateImageFile(emptyFile, 'empty.png') ?? '', /empty/i);
+
+  const svgFile = new Blob(['<svg></svg>'], { type: 'image/svg+xml' });
+  assert.match(validateImageFile(svgFile, 'vector.svg') ?? '', /JPG, PNG, WebP/i);
+
+  const bmpFile = new Blob([new Uint8Array([66, 77])], { type: 'image/bmp' });
+  assert.match(validateImageFile(bmpFile, 'raw.bmp') ?? '', /JPG, PNG, WebP/i);
+
+  const oversized = new Blob([new Uint8Array(21 * 1024 * 1024)], { type: 'image/jpeg' });
+  assert.match(validateImageFile(oversized, 'huge.jpg') ?? '', /20 MB/i);
+});
 
 test('buildCloudinaryUploadUrl uses /image/upload for images and /video/upload for audio', () => {
   assert.equal(

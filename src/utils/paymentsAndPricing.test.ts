@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  MAX_FEATURES_PER_GIFT,
   PRICING_TIER_PAISE,
   calculateGiftPricing,
   computePaidAmountPaise,
@@ -16,6 +17,8 @@ import {
 } from './giftProject';
 import {
   computePaidAmountPaise as payuComputePaidAmountPaise,
+  computeServerGiftQuote,
+  doesDraftMatchPurchasedFeatures,
   extractActiveGiftFeatureCount as payuExtractActiveGiftFeatureCount,
   generatePayuRequestHash,
   generatePayuReverseHash,
@@ -26,6 +29,8 @@ import {
   resolvePayuMode,
   verifyPayuReverseHash,
 } from '../../api/payu/_utils.js';
+import { handleClaimFreeGift } from '../../api/gifts/claim-free.js';
+import { handleCheckFreeGiftEligibility } from '../../api/gifts/eligibility.js';
 import { handlePayuInitiate } from '../../api/payu/initiate.js';
 import { handlePayuCallback } from '../../api/payu/callback.js';
 import { handlePayuWebhook } from '../../api/payu/webhook.js';
@@ -49,13 +54,18 @@ function makeProjectWithChapters(types: ChapterType[]): GiftProject {
 }
 
 interface MockGiftRow {
+  id: string;
   slug: string;
   user_id: string;
   status: 'draft' | 'finalised';
   title?: string;
   recipient_name?: string;
   finalised_at?: string | null;
+  published_at?: string | null;
   expires_at?: string | null;
+  purchased_features?: string[] | null;
+  active_payment_status?: 'none' | 'pending' | 'paid' | 'failed';
+  locked_at?: string | null;
   payload: GiftProject;
 }
 
@@ -65,6 +75,8 @@ interface MockPaymentRow {
   gift_id: string;
   gift_title: string;
   feature_count: number;
+  purchased_features: string[];
+  purchased_features_hash?: string | null;
   amount_paise: number;
   payment_amount: number;
   currency: string;
@@ -91,16 +103,46 @@ function createInMemoryPayuBackend(options?: {
     mode: string;
   };
 }) {
-  const users = new Map<string, { id: string; email: string }>([
-    ['token-alice', { id: 'user-alice', email: 'alice@example.com' }],
-    ['token-bob', { id: 'user-bob', email: 'bob@example.com' }],
+  const users = new Map<
+    string,
+    { id: string; email: string; email_confirmed_at: string | null }
+  >([
+    [
+      'token-alice',
+      {
+        id: 'user-alice',
+        email: 'alice@example.com',
+        email_confirmed_at: '2026-01-01T00:00:00.000Z',
+      },
+    ],
+    [
+      'token-bob',
+      {
+        id: 'user-bob',
+        email: 'bob@example.com',
+        email_confirmed_at: '2026-01-01T00:00:00.000Z',
+      },
+    ],
+    [
+      'token-unverified',
+      {
+        id: 'user-unverified',
+        email: 'unverified@example.com',
+        email_confirmed_at: null,
+      },
+    ],
   ]);
 
   const profiles = new Map<string, { free_gift_used: boolean }>([
     ['user-alice', { free_gift_used: false }],
     ['user-bob', { free_gift_used: true }],
+    ['user-unverified', { free_gift_used: false }],
   ]);
 
+  const freeRedemptions = new Map<
+    string,
+    { id: string; gift_id: string; gift_slug: string; redeemed_at: string }
+  >();
   const gifts = new Map<string, MockGiftRow>();
   const paymentsByTxn = new Map<string, MockPaymentRow>();
   const sentEmails: Array<Record<string, unknown>> = [];
@@ -154,15 +196,106 @@ function createInMemoryPayuBackend(options?: {
     },
 
     async getFreeGiftUsed(userId: string) {
+      if (freeRedemptions.has(userId)) return true;
       return profiles.get(userId)?.free_gift_used ?? false;
     },
 
-    async consumeFreeGift(userId: string) {
-      const profile = profiles.get(userId) ?? { free_gift_used: false };
-      if (profile.free_gift_used) return false;
-      profile.free_gift_used = true;
-      profiles.set(userId, profile);
-      return true;
+    async getRedemptionState(userId: string) {
+      const redemption = freeRedemptions.get(userId);
+      const freeGiftUsed =
+        Boolean(redemption) || Boolean(profiles.get(userId)?.free_gift_used);
+      return {
+        freeGiftUsed,
+        redeemedAt: redemption?.redeemed_at ?? null,
+      };
+    },
+
+    async claimFreeFirstGiftAtomic({
+      userId,
+      giftId,
+      giftSlug,
+      giftTitle,
+      features,
+      featureCount,
+      finalisedAt,
+      expiresAt,
+      buyerEmail,
+      buyerName,
+    }: {
+      userId: string;
+      giftId?: string;
+      giftSlug: string;
+      giftTitle?: string;
+      features: string[];
+      featureCount: number;
+      finalisedAt: string;
+      expiresAt: string;
+      buyerEmail?: string;
+      buyerName?: string;
+    }) {
+      const existing = gifts.get(giftSlug);
+      if (!existing || existing.user_id !== userId) {
+        return { ok: false, outcome: 'error', reason: 'Gift draft not found.' };
+      }
+      if (existing.status === 'finalised') {
+        return { ok: false, outcome: 'already_finalised', reason: 'Already finalised.' };
+      }
+      if (freeRedemptions.has(userId) || profiles.get(userId)?.free_gift_used) {
+        return {
+          ok: false,
+          outcome: 'already_claimed',
+          reason: 'Your free 1st gift has already been used.',
+        };
+      }
+
+      freeRedemptions.set(userId, {
+        id: `redemp-${userId}`,
+        gift_id: giftId || existing.id,
+        gift_slug: giftSlug,
+        redeemed_at: finalisedAt,
+      });
+      profiles.set(userId, { free_gift_used: true });
+
+      const freeTxn = `FREE_${payRowSeq++}`;
+      paymentsByTxn.set(freeTxn, {
+        id: `payrow_${payRowSeq}`,
+        user_id: userId,
+        gift_id: giftSlug,
+        gift_title: giftTitle || existing.title || 'Dearly Made Keepsake',
+        feature_count: featureCount,
+        purchased_features: [...features],
+        amount_paise: 0,
+        payment_amount: 0,
+        currency: 'INR',
+        txnid: freeTxn,
+        payu_mihpayid: null,
+        payment_provider: 'free_first_gift',
+        payment_status: 'paid',
+        payment_mode: 'FREE_TRIAL',
+        status: 'paid',
+        receipt_email_sent: false,
+        payment_metadata: {
+          source: 'claim_free_first_gift',
+          buyer_email: buyerEmail || null,
+          buyer_name: buyerName || null,
+          purchased_features: features,
+        },
+        paid_at: finalisedAt,
+        created_at: finalisedAt,
+      });
+
+      const updated: MockGiftRow = {
+        ...existing,
+        status: 'finalised',
+        finalised_at: finalisedAt,
+        published_at: finalisedAt,
+        expires_at: expiresAt,
+        purchased_features: [...features],
+        active_payment_status: 'paid',
+        locked_at: finalisedAt,
+      };
+      gifts.set(giftSlug, updated);
+      return { ok: true, outcome: 'claimed', gift: updated };
     },
 
     async finaliseGift({
@@ -170,11 +303,13 @@ function createInMemoryPayuBackend(options?: {
       userId,
       finalisedAt,
       expiresAt,
+      purchasedFeatures,
     }: {
       giftSlug: string;
       userId: string;
       finalisedAt: string;
       expiresAt: string;
+      purchasedFeatures?: string[];
     }) {
       const existing = gifts.get(giftSlug);
       if (!existing || existing.user_id !== userId) {
@@ -187,7 +322,11 @@ function createInMemoryPayuBackend(options?: {
         ...existing,
         status: 'finalised',
         finalised_at: finalisedAt,
+        published_at: finalisedAt,
         expires_at: expiresAt,
+        active_payment_status: 'paid',
+        locked_at: existing.locked_at || finalisedAt,
+        ...(Array.isArray(purchasedFeatures) ? { purchased_features: purchasedFeatures } : {}),
       };
       gifts.set(giftSlug, updated);
       return updated;
@@ -198,6 +337,8 @@ function createInMemoryPayuBackend(options?: {
       giftId,
       giftTitle,
       featureCount,
+      purchasedFeatures,
+      featuresHash,
       amountPaise,
       amountInr2Dec,
       txnid,
@@ -208,18 +349,32 @@ function createInMemoryPayuBackend(options?: {
       giftId: string;
       giftTitle: string;
       featureCount: number;
+      purchasedFeatures: string[];
+      featuresHash?: string;
       amountPaise: number;
       amountInr2Dec: string;
       txnid: string;
       buyerEmail: string;
       buyerName: string;
     }) {
+      const existingGift = gifts.get(giftId);
+      if (existingGift && existingGift.user_id === userId && existingGift.status === 'draft') {
+        gifts.set(giftId, {
+          ...existingGift,
+          active_payment_status: 'pending',
+          purchased_features: [...purchasedFeatures],
+          locked_at: fixedNow().toISOString(),
+        });
+      }
+
       const row: MockPaymentRow = {
         id: `payrow_${payRowSeq++}`,
         user_id: userId,
         gift_id: giftId,
         gift_title: giftTitle,
         feature_count: featureCount,
+        purchased_features: [...purchasedFeatures],
+        purchased_features_hash: featuresHash || null,
         amount_paise: amountPaise,
         payment_amount: Number(amountInr2Dec),
         currency: 'INR',
@@ -234,6 +389,7 @@ function createInMemoryPayuBackend(options?: {
           source: 'initiate',
           buyer_email: buyerEmail || null,
           buyer_name: buyerName || null,
+          purchased_features: [...purchasedFeatures],
         },
         paid_at: null,
         created_at: fixedNow().toISOString(),
@@ -346,6 +502,7 @@ function createInMemoryPayuBackend(options?: {
     deps,
     gifts,
     profiles,
+    freeRedemptions,
     paymentsByTxn,
     sentEmails,
     sentryEvents,
@@ -359,9 +516,12 @@ function createInMemoryPayuBackend(options?: {
       const payload = makeProjectWithChapters(chapters);
       payload.id = slug;
       const row: MockGiftRow = {
+        id: `uuid-${slug}`,
         slug,
         user_id: userId,
         status: 'draft',
+        active_payment_status: 'none',
+        purchased_features: null,
         title: payload.title,
         payload,
       };
@@ -374,16 +534,15 @@ function createInMemoryPayuBackend(options?: {
   };
 }
 
-describe('Pricing Tiers & Client/Server Parity', () => {
-  it('computes exact INR amounts per distinct feature count and stays identical between frontend TS and PayU backend JS', () => {
+describe('Pricing Tiers & Client/Server Parity (₹10 / ₹15 / ₹20, 1..5 features)', () => {
+  it('computes exact INR amounts per distinct feature count (1→₹10, 2–3→₹15, 4–5→₹20) across TS and server JS', () => {
     const scenarios: Array<{ chapters: ChapterType[]; expectedPaise: number; expectedCount: number }> = [
       { chapters: ['letter'], expectedPaise: PRICING_TIER_PAISE.ONE_FEATURE, expectedCount: 1 },
       { chapters: ['letter', 'letter'], expectedPaise: PRICING_TIER_PAISE.ONE_FEATURE, expectedCount: 1 },
       { chapters: ['letter', 'bouquet'], expectedPaise: PRICING_TIER_PAISE.TWO_TO_THREE_FEATURES, expectedCount: 2 },
       { chapters: ['letter', 'bouquet', 'polaroids'], expectedPaise: PRICING_TIER_PAISE.TWO_TO_THREE_FEATURES, expectedCount: 3 },
-      { chapters: ['letter', 'bouquet', 'polaroids', 'balloons'], expectedPaise: PRICING_TIER_PAISE.FOUR_FEATURES, expectedCount: 4 },
-      { chapters: ['letter', 'bouquet', 'polaroids', 'balloons', 'scratch_card'], expectedPaise: PRICING_TIER_PAISE.FIVE_PLUS_FEATURES, expectedCount: 5 },
-      { chapters: ['letter', 'bouquet', 'polaroids', 'balloons', 'scratch_card', 'spotify_songs'], expectedPaise: PRICING_TIER_PAISE.FIVE_PLUS_FEATURES, expectedCount: 6 },
+      { chapters: ['letter', 'bouquet', 'polaroids', 'balloons'], expectedPaise: PRICING_TIER_PAISE.FOUR_TO_FIVE_FEATURES, expectedCount: 4 },
+      { chapters: ['letter', 'bouquet', 'polaroids', 'balloons', 'scratch_card'], expectedPaise: PRICING_TIER_PAISE.FOUR_TO_FIVE_FEATURES, expectedCount: 5 },
     ];
 
     for (const s of scenarios) {
@@ -392,27 +551,79 @@ describe('Pricing Tiers & Client/Server Parity', () => {
       const clientPaise = computePaidAmountPaise(clientFeatures.length);
       const serverCount = payuExtractActiveGiftFeatureCount(gift);
       const serverPaise = payuComputePaidAmountPaise(serverCount);
+      const serverQuote = computeServerGiftQuote(gift, { isFreeTrial: false }) as {
+        ok: boolean;
+        amountPaise?: number;
+      };
 
+      assert.equal(MAX_FEATURES_PER_GIFT, 5);
       assert.equal(clientFeatures.length, s.expectedCount);
       assert.equal(serverCount, clientFeatures.length);
       assert.equal(clientPaise, s.expectedPaise);
       assert.equal(serverPaise, s.expectedPaise);
+      assert.equal(serverQuote.ok, true);
+      assert.equal(serverQuote.amountPaise, s.expectedPaise);
     }
 
     assert.equal(formatInrFromPaise(1000), '₹10');
     assert.equal(formatInrFromPaise(1500), '₹15');
     assert.equal(formatInrFromPaise(2000), '₹20');
-    assert.equal(formatInrFromPaise(2500), '₹25');
+  });
+
+  it('rejects 0 features, >5 features, and unknown feature IDs with HTTP 400 server-side and invalid quote client-side', () => {
+    const zeroGift = makeProjectWithChapters([]);
+    const sixGift = makeProjectWithChapters([
+      'letter',
+      'bouquet',
+      'polaroids',
+      'balloons',
+      'scratch_card',
+      'spotify_songs',
+    ]);
+    const unknownGift = makeProjectWithChapters(['unknown_widget' as ChapterType]);
+
+    assert.equal(calculateGiftPricing(zeroGift, { freeGiftUsed: true }).isValid, false);
+    assert.equal(calculateGiftPricing(sixGift, { freeGiftUsed: true }).isValid, false);
+    assert.equal(calculateGiftPricing(sixGift, { freeGiftUsed: false }).isValid, false);
+
+    const qZero = computeServerGiftQuote(zeroGift, { isFreeTrial: false }) as {
+      ok: boolean;
+      statusCode?: number;
+      code?: string;
+    };
+    assert.equal(qZero.ok, false);
+    assert.equal(qZero.statusCode, 400);
+    assert.equal(qZero.code, 'NO_FEATURES');
+
+    const qSix = computeServerGiftQuote(sixGift, { isFreeTrial: true }) as {
+      ok: boolean;
+      statusCode?: number;
+      code?: string;
+    };
+    assert.equal(qSix.ok, false);
+    assert.equal(qSix.statusCode, 400);
+    assert.equal(qSix.code, 'TOO_MANY_FEATURES');
+
+    const qUnknown = computeServerGiftQuote(unknownGift, { isFreeTrial: false }) as {
+      ok: boolean;
+      statusCode?: number;
+      code?: string;
+    };
+    assert.equal(qUnknown.ok, false);
+    assert.equal(qUnknown.statusCode, 400);
+    assert.equal(qUnknown.code, 'UNKNOWN_FEATURE');
   });
 
   it('marks 1st gift free for new users and paid after free_gift_used=true', () => {
     const project = makeProjectWithChapters(['letter', 'bouquet', 'polaroids']);
     const freeQuote = calculateGiftPricing(project, { freeGiftUsed: false });
     assert.equal(freeQuote.isFreeTrial, true);
+    assert.equal(freeQuote.isValid, true);
     assert.equal(freeQuote.amountPaise, 0);
 
     const paidQuote = calculateGiftPricing(project, { freeGiftUsed: true });
     assert.equal(paidQuote.isFreeTrial, false);
+    assert.equal(paidQuote.isValid, true);
     assert.equal(paidQuote.amountPaise, 1500);
   });
 });
@@ -556,8 +767,8 @@ describe('PayU Crypto, Endpoints & Body Parsing', () => {
   });
 });
 
-describe('PayU Endpoints Integration', () => {
-  it('enforces 1 free gift per verified user even after deleting the 1st keepsake', async () => {
+describe('Free Gift Claim & PayU Endpoints Integration', () => {
+  it('enforces 1 free gift per verified user via /api/gifts/claim-free even concurrently or after deleting the 1st keepsake', async () => {
     const env = createInMemoryPayuBackend();
     env.seedGift('alice-first-gift', 'user-alice', [
       'letter',
@@ -566,8 +777,34 @@ describe('PayU Endpoints Integration', () => {
       'balloons',
       'scratch_card',
     ]);
+    env.seedGift('alice-concurrent-gift', 'user-alice', ['letter']);
 
-    const firstRes = await handlePayuInitiate(
+    // Direct /api/payu/initiate must reject free-eligible user until claimed via /api/gifts/claim-free
+    const directPayuRes = await handlePayuInitiate(
+      {
+        authHeader: 'Bearer token-alice',
+        body: { orderId: 'alice-first-gift' },
+      },
+      env.deps
+    );
+    assert.equal(directPayuRes.status, 409);
+    assert.equal(directPayuRes.body.code, 'FREE_GIFT_AVAILABLE');
+
+    // Unauthorized and non-owner free claim must fail cleanly
+    const unauthClaim = await handleClaimFreeGift(
+      { authHeader: '', body: { orderId: 'alice-first-gift' } },
+      env.deps
+    );
+    assert.equal(unauthClaim.status, 401);
+
+    const crossOwnerClaim = await handleClaimFreeGift(
+      { authHeader: 'Bearer token-bob', body: { orderId: 'alice-first-gift' } },
+      env.deps
+    );
+    assert.equal(crossOwnerClaim.status, 403);
+
+    // Valid first claim succeeds & records permanent ₹0 free_first_gift audit payment row
+    const firstRes = await handleClaimFreeGift(
       {
         authHeader: 'Bearer token-alice',
         body: { orderId: 'alice-first-gift' },
@@ -577,11 +814,32 @@ describe('PayU Endpoints Integration', () => {
     assert.equal(firstRes.status, 200);
     assert.equal(firstRes.body.free, true);
     assert.equal(firstRes.body.gift?.status, 'finalised');
+    assert.ok(env.freeRedemptions.has('user-alice'));
     assert.equal(env.sentEmails.length, 1);
 
-    // Delete 1st keepsake — free trial must remain consumed
+    // Double-claim attempt is blocked with 409
+    const doubleClaim = await handleClaimFreeGift(
+      {
+        authHeader: 'Bearer token-alice',
+        body: { orderId: 'alice-concurrent-gift' },
+      },
+      env.deps
+    );
+    assert.equal(doubleClaim.status, 409);
+    assert.equal(doubleClaim.body.code, 'FREE_GIFT_ALREADY_CLAIMED');
+
+    // Delete 1st keepsake — free trial must STILL remain consumed
     env.deleteGift('alice-first-gift');
     env.seedGift('alice-second-gift', 'user-alice', ['letter', 'bouquet']);
+
+    const postDeleteClaim = await handleClaimFreeGift(
+      {
+        authHeader: 'Bearer token-alice',
+        body: { orderId: 'alice-second-gift' },
+      },
+      env.deps
+    );
+    assert.equal(postDeleteClaim.status, 409);
 
     const secondRes = await handlePayuInitiate(
       {
@@ -595,7 +853,7 @@ describe('PayU Endpoints Integration', () => {
     assert.equal(secondRes.body.amount, '15.00');
   });
 
-  it('ignores tampered client pricing, writes pending row first, and uses APP_BASE_URL/api/payu/callback', async () => {
+  it('ignores tampered client pricing, charges ₹20 for 5 features, rejects 0/>5 features, snapshots purchased_features, and uses APP_BASE_URL/api/payu/callback', async () => {
     const env = createInMemoryPayuBackend();
     env.seedGift('bob-5-features', 'user-bob', [
       'letter',
@@ -604,6 +862,35 @@ describe('PayU Endpoints Integration', () => {
       'balloons',
       'scratch_card',
     ]);
+    env.seedGift('bob-6-features', 'user-bob', [
+      'letter',
+      'bouquet',
+      'polaroids',
+      'balloons',
+      'scratch_card',
+      'spotify_songs',
+    ]);
+    env.seedGift('bob-0-features', 'user-bob', []);
+
+    const sixErr = await handlePayuInitiate(
+      {
+        authHeader: 'Bearer token-bob',
+        body: { orderId: 'bob-6-features' },
+      },
+      env.deps
+    );
+    assert.equal(sixErr.status, 400);
+    assert.equal(sixErr.body.code, 'TOO_MANY_FEATURES');
+
+    const zeroErr = await handlePayuInitiate(
+      {
+        authHeader: 'Bearer token-bob',
+        body: { orderId: 'bob-0-features' },
+      },
+      env.deps
+    );
+    assert.equal(zeroErr.status, 400);
+    assert.equal(zeroErr.body.code, 'NO_FEATURES');
 
     const initRes = await handlePayuInitiate(
       {
@@ -622,8 +909,8 @@ describe('PayU Endpoints Integration', () => {
     assert.equal(initRes.status, 200);
     assert.equal(initRes.body.free, false);
     assert.equal(initRes.body.actionUrl, 'https://test.payu.in/_payment');
-    assert.equal(initRes.body.amount, '25.00');
-    assert.equal(initRes.body.params?.amount, '25.00');
+    assert.equal(initRes.body.amount, '20.00');
+    assert.equal(initRes.body.params?.amount, '20.00');
     assert.equal(
       initRes.body.params?.surl,
       `${env.appBaseUrl}/api/payu/callback`
@@ -636,8 +923,78 @@ describe('PayU Endpoints Integration', () => {
     const pendingRow = env.paymentsByTxn.get(String(initRes.body.txnid));
     assert.ok(pendingRow);
     assert.equal(pendingRow.payment_status, 'pending');
-    assert.equal(pendingRow.amount_paise, 2500);
+    assert.equal(pendingRow.amount_paise, 2000);
     assert.equal(pendingRow.payment_provider, 'payu');
+    assert.deepEqual(pendingRow.purchased_features, [
+      'balloons',
+      'bouquet',
+      'letter',
+      'polaroids',
+      'scratch_card',
+    ]);
+    assert.equal(env.gifts.get('bob-5-features')?.active_payment_status, 'pending');
+  });
+
+  it('refuses finalisation if draft features were modified after PayU payment initiation', async () => {
+    const env = createInMemoryPayuBackend();
+    env.seedGift('bob-feature-tamper', 'user-bob', ['letter']); // ₹10.00
+
+    const initRes = await handlePayuInitiate(
+      {
+        authHeader: 'Bearer token-bob',
+        body: { orderId: 'bob-feature-tamper', firstname: 'Bob', email: 'bob@example.com' },
+      },
+      env.deps
+    );
+    const params = initRes.body.params as Record<string, string>;
+
+    // Simulate tampering: extra features added to gift payload while payment is pending
+    const row = env.gifts.get('bob-feature-tamper')!;
+    row.payload = makeProjectWithChapters(['letter', 'bouquet', 'polaroids', 'balloons']);
+    row.payload.id = 'bob-feature-tamper';
+
+    assert.equal(
+      doesDraftMatchPurchasedFeatures(row.payload, env.paymentsByTxn.get(params.txnid)?.purchased_features),
+      false
+    );
+
+    const reverseHash = generatePayuReverseHash({
+      salt: env.payuSalt,
+      status: 'success',
+      udf1: params.udf1,
+      email: params.email,
+      firstname: params.firstname,
+      productinfo: params.productinfo,
+      amount: params.amount,
+      txnid: params.txnid,
+      key: env.payuKey,
+    });
+
+    const cbRes = await handlePayuCallback(
+      {
+        body: {
+          key: env.payuKey,
+          txnid: params.txnid,
+          amount: params.amount,
+          productinfo: params.productinfo,
+          firstname: params.firstname,
+          email: params.email,
+          udf1: params.udf1,
+          status: 'success',
+          unmappedstatus: 'captured',
+          mihpayid: 'MIH_TAMPER_FEAT',
+          mode: 'UPI',
+          hash: reverseHash,
+        },
+      },
+      env.deps
+    );
+
+    assert.equal(cbRes.result.outcome, 'feature_mismatch');
+    assert.equal(env.gifts.get('bob-feature-tamper')?.status, 'draft');
+    assert.equal(env.paymentsByTxn.get(params.txnid)?.payment_status, 'failed');
+    assert.equal(env.sentEmails.length, 0);
+    assert.equal(env.sentryEvents.length, 1);
   });
 
   it('handles valid callback success -> paid + finalised + single email + clean redirect without sensitive params', async () => {
@@ -895,5 +1252,90 @@ describe('PayU Database Migration 003 Contract', () => {
     // Must never drop historical payment table or columns
     assert.doesNotMatch(sql, /DROP TABLE/i);
     assert.doesNotMatch(sql, /DROP COLUMN/i);
+  });
+
+  it('Migration 004 enforces strict RLS, atomic free_gift_redemptions, safe public projection, and pending feature locks', () => {
+    const migrationPath = path.resolve(
+      process.cwd(),
+      'supabase/migrations/004_rls_free_gift_and_feature_lock.sql'
+    );
+    const sql = fs.readFileSync(migrationPath, 'utf8');
+
+    assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.free_gift_redemptions/i);
+    assert.match(sql, /user_id UUID NOT NULL UNIQUE/i);
+    assert.match(sql, /CREATE OR REPLACE FUNCTION public\.claim_free_first_gift/i);
+    assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.claim_free_first_gift[\s\S]*TO service_role/i);
+    assert.match(sql, /CHECK \(amount_paise >= 0\)/i);
+    assert.match(sql, /CREATE OR REPLACE VIEW public\.public_gifts/i);
+    assert.match(sql, /CREATE OR REPLACE FUNCTION public\.get_public_gift_by_slug/i);
+    assert.match(sql, /CREATE OR REPLACE FUNCTION public\.enforce_gift_security_invariants/i);
+    assert.match(sql, /REVOKE INSERT, UPDATE, DELETE ON public\.payments FROM anon, authenticated/i);
+    assert.match(sql, /REVOKE INSERT, UPDATE, DELETE ON public\.free_gift_redemptions FROM anon, authenticated/i);
+    assert.doesNotMatch(sql, /DROP TABLE/i);
+    assert.doesNotMatch(sql, /DROP COLUMN/i);
+  });
+
+  it('rejects unverified email accounts from claiming free 1st gift and exposes /api/gifts/eligibility', async () => {
+    const env = createInMemoryPayuBackend();
+    env.seedGift('unverified-gift', 'user-unverified', [
+      'letter',
+      'bouquet',
+      'polaroids',
+      'balloons',
+      'scratch_card',
+    ]);
+
+    const eligUnverified = await handleCheckFreeGiftEligibility(
+      { authHeader: 'Bearer token-unverified' },
+      env.deps
+    );
+    assert.equal(eligUnverified.status, 200);
+    assert.equal(eligUnverified.body.emailVerified, false);
+    assert.equal(eligUnverified.body.eligible, false);
+
+    const claimBlocked = await handleClaimFreeGift(
+      { authHeader: 'Bearer token-unverified', body: { orderId: 'unverified-gift' } },
+      env.deps
+    );
+    assert.equal(claimBlocked.status, 403);
+    assert.equal(claimBlocked.body.code, 'EMAIL_NOT_VERIFIED');
+
+    const eligAlice = await handleCheckFreeGiftEligibility(
+      { authHeader: 'Bearer token-alice' },
+      env.deps
+    );
+    assert.equal(eligAlice.status, 200);
+    assert.equal(eligAlice.body.eligible, true);
+    assert.equal(eligAlice.body.freeGiftUsed, false);
+  });
+
+  it('Migration 005 hardens free_gift_redemptions with gift_id ON DELETE SET NULL and 10-arg search_path="" atomic RPC', () => {
+    const migrationPath = path.resolve(
+      process.cwd(),
+      'supabase/migrations/005_free_gift_rpc_hardening.sql'
+    );
+    const sql = fs.readFileSync(migrationPath, 'utf8');
+
+    assert.match(sql, /ADD COLUMN IF NOT EXISTS gift_id UUID/i);
+    assert.match(sql, /ON DELETE SET NULL/i);
+    assert.match(sql, /ALTER COLUMN gift_slug DROP NOT NULL/i);
+    assert.match(sql, /CREATE OR REPLACE FUNCTION public\.claim_free_first_gift/i);
+    assert.match(sql, /p_gift_id UUID/i);
+    assert.match(sql, /SET search_path = ''/i);
+    assert.match(sql, /ON CONFLICT \(user_id\) DO NOTHING/i);
+    assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.claim_free_first_gift[\s\S]*TO service_role/i);
+  });
+
+  it('QR cards are strictly read-only on gift status and never call saveGiftToCloudOrLocal or publish drafts client-side', () => {
+    for (const rel of [
+      'src/components/studio/VisualQrCodeCard.tsx',
+      'src/components/studio/QrCodeStudioCard.tsx',
+    ]) {
+      const code = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+      assert.doesNotMatch(code, /saveGiftToCloudOrLocal/);
+      assert.doesNotMatch(code, /syncLocalMediaToCloudinary/);
+      assert.doesNotMatch(code, /status:\s*['"]finalised['"]/);
+      assert.match(code, /Publish your gift to generate its shareable QR code/i);
+    }
   });
 });

@@ -1,11 +1,15 @@
+import { Suspense, lazy } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ScrapbookCraftTableHero } from '../components/home/ScrapbookCraftTableHero';
 import { StartingPathsSection } from '../components/home/StartingPathsSection';
 import { GiftGallerySection } from '../components/home/GiftGallerySection';
-import {
-  PayuReturnScreen,
-  type PayuReturnState,
-} from '../components/payments/PayuReturnScreen';
+import type { PayuReturnState } from '../components/payments/PayuReturnScreen';
+
+const PayuReturnScreen = lazy(() =>
+  import('../components/payments/PayuReturnScreen').then((m) => ({
+    default: m.PayuReturnScreen,
+  }))
+);
 
 function parsePaymentReturnState(raw: string | null): PayuReturnState | null {
   if (raw === 'success' || raw === 'pending' || raw === 'failed') {
@@ -21,11 +25,13 @@ export function HomePage() {
 
   if (paymentState) {
     return (
-      <PayuReturnScreen
-        initialState={paymentState}
-        orderId={orderId}
-        onDismiss={() => setSearchParams({}, { replace: true })}
-      />
+      <Suspense fallback={null}>
+        <PayuReturnScreen
+          initialState={paymentState}
+          orderId={orderId}
+          onDismiss={() => setSearchParams({}, { replace: true })}
+        />
+      </Suspense>
     );
   }
 

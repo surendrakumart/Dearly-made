@@ -7,6 +7,7 @@ export interface UserPaymentRecord {
   gift_id: string;
   gift_title?: string | null;
   feature_count: number;
+  purchased_features?: string[] | null;
   amount_paise: number;
   payment_amount?: number | string | null;
   currency: string;
@@ -24,6 +25,20 @@ export interface UserBillingSummary {
   freeGiftUsed: boolean;
   payments: UserPaymentRecord[];
   loaded: boolean;
+}
+
+export interface ClaimFreeGiftResponse {
+  ok: true;
+  free: true;
+  features?: string[];
+  featureCount?: number;
+  gift: {
+    slug: string;
+    status: 'finalised';
+    finalised_at: string | null;
+    published_at?: string | null;
+    expires_at: string | null;
+  };
 }
 
 export interface InitiatePayuFreeResponse {
@@ -44,6 +59,7 @@ export interface InitiatePayuPaidResponse {
   txnid: string;
   amount: string;
   featureCount: number;
+  purchasedFeatures?: string[];
 }
 
 export type InitiatePayuResponse =
@@ -111,7 +127,7 @@ export async function fetchUserBillingSummary(
   }
 
   try {
-    const [profileRes, paymentsRes] = await Promise.all([
+    const [profileRes, paymentsRes, redemptionRes] = await Promise.all([
       supabase
         .from('profiles')
         .select('free_gift_used')
@@ -124,9 +140,16 @@ export async function fetchUserBillingSummary(
         )
         .eq('user_id', userId)
         .order('created_at', { ascending: false }),
+      supabase
+        .from('free_gift_redemptions')
+        .select('id')
+        .eq('user_id', userId)
+        .maybeSingle(),
     ]);
 
-    const freeGiftUsed = Boolean(profileRes.data?.free_gift_used);
+    const freeGiftUsed =
+      Boolean(profileRes.data?.free_gift_used) ||
+      Boolean(!redemptionRes.error && redemptionRes.data?.id);
     const payments = Array.isArray(paymentsRes.data)
       ? (paymentsRes.data as UserPaymentRecord[])
       : [];
@@ -144,6 +167,117 @@ export async function fetchUserBillingSummary(
       loaded: true,
     };
   }
+}
+
+export interface FreeGiftEligibilityResult {
+  eligible: boolean;
+  freeGiftUsed: boolean;
+  emailVerified: boolean;
+  redeemedAt: string | null;
+}
+
+export async function fetchFreeGiftEligibility(params: {
+  userId?: string | null;
+  accessToken?: string | null;
+  emailConfirmedAt?: string | null;
+}): Promise<FreeGiftEligibilityResult> {
+  if (!params.userId || !isSupabaseConfigured() || !supabase) {
+    const local = readLocalBillingState();
+    return {
+      eligible: !local.freeGiftUsed,
+      freeGiftUsed: local.freeGiftUsed,
+      emailVerified: true,
+      redeemedAt: null,
+    };
+  }
+
+  if (params.accessToken) {
+    try {
+      const res = await fetch('/api/gifts/eligibility', {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${params.accessToken}`,
+        },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as Partial<FreeGiftEligibilityResult>;
+        return {
+          eligible: Boolean(data.eligible),
+          freeGiftUsed: Boolean(data.freeGiftUsed),
+          emailVerified: Boolean(data.emailVerified),
+          redeemedAt: typeof data.redeemedAt === 'string' ? data.redeemedAt : null,
+        };
+      }
+    } catch {
+      // Fall back cleanly to read-only RLS query below
+    }
+  }
+
+  const [redemptionRes, profileRes] = await Promise.all([
+    supabase
+      .from('free_gift_redemptions')
+      .select('id, redeemed_at')
+      .eq('user_id', params.userId)
+      .maybeSingle(),
+    supabase
+      .from('profiles')
+      .select('free_gift_used')
+      .eq('id', params.userId)
+      .maybeSingle(),
+  ]);
+
+  const freeGiftUsed =
+    Boolean(profileRes.data?.free_gift_used) ||
+    Boolean(!redemptionRes.error && redemptionRes.data?.id);
+  const emailVerified = Boolean(params.emailConfirmedAt);
+
+  return {
+    eligible: !freeGiftUsed && emailVerified,
+    freeGiftUsed,
+    emailVerified,
+    redeemedAt: redemptionRes.data?.redeemed_at ?? null,
+  };
+}
+
+export async function requestClaimFreeFirstGift(params: {
+  orderId: string;
+  firstname?: string;
+  email?: string;
+  accessToken: string;
+}): Promise<ClaimFreeGiftResponse> {
+  const res = await fetch('/api/gifts/claim-free', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${params.accessToken}`,
+    },
+    body: JSON.stringify({
+      orderId: params.orderId,
+      firstname: params.firstname ?? '',
+      email: params.email ?? '',
+    }),
+  });
+
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+
+  if (!res.ok) {
+    const msg =
+      typeof data.error === 'string'
+        ? data.error
+        : `Unable to claim free first gift (${res.status}).`;
+    const err = new Error(msg) as Error & { code?: string };
+    if (typeof data.code === 'string') {
+      err.code = data.code;
+    }
+    logPaymentError(err, {
+      slug: params.orderId,
+      stage: 'claim_free_first_gift',
+      errorCode: String(res.status),
+    });
+    throw err;
+  }
+
+  return data as unknown as ClaimFreeGiftResponse;
 }
 
 export async function requestInitiatePayuPayment(params: {
@@ -174,7 +308,10 @@ export async function requestInitiatePayuPayment(params: {
       typeof data.error === 'string'
         ? data.error
         : `Unable to start PayU checkout (${res.status}).`;
-    const err = new Error(msg);
+    const err = new Error(msg) as Error & { code?: string };
+    if (typeof data.code === 'string') {
+      err.code = data.code;
+    }
     logPaymentError(err, {
       slug: params.orderId,
       stage: 'payu_initiate',

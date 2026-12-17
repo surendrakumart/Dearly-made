@@ -39,15 +39,6 @@ import {
 import { audioCoordinator } from '../../utils/audioCoordinator';
 import { BrandMark } from '../BrandMark';
 import { LetterPaperPreview } from '../letter/LetterPaperPreview';
-import { RecipientBouquetChapter } from '../bouquet/RecipientBouquetChapter';
-import { RecipientPolaroidsChapter } from '../polaroids/RecipientPolaroidsChapter';
-import { RecipientMusicChapter } from '../music/RecipientMusicChapter';
-import { RecipientDrawingChapter } from '../drawing/RecipientDrawingChapter';
-import { RecipientBalloonsChapter } from '../balloons/RecipientBalloonsChapter';
-import { RecipientLoveNotesChapter } from '../loveNotes/RecipientLoveNotesChapter';
-import { RecipientScratchCardChapter } from '../scratch/RecipientScratchCardChapter';
-import { RecipientOpenWhenChapter } from '../openWhen/RecipientOpenWhenChapter';
-import { FinaleStage } from '../finale/FinaleStage';
 import { MadeJustForYouHub } from './MadeJustForYouHub';
 import { MoodBackdrop } from './MoodBackdrop';
 import { PasscodeGate } from './PasscodeGate';
@@ -74,11 +65,65 @@ import { PastelHighlighterQuoteCard } from '../stationery/PastelHighlighterQuote
 import { CutoutScrapbookTitle } from '../stationery/CutoutScrapbookTitle';
 import { MidGiftPadlockGate } from './MidGiftPadlockGate';
 import { StoryChaptersPager } from './StoryChaptersPager';
-import { InteractiveKeepsakeEnding } from '../ending/InteractiveKeepsakeEnding';
 import { ErrorBoundary } from '../ErrorBoundary';
-import { ReportGiftModal } from './ReportGiftModal';
 import { recordGiftViewOnce } from '../../utils/giftTelemetry';
+import { shouldShowPostUnwrapReferralCta } from '../../utils/referralCta';
 
+const RecipientBouquetChapter = lazy(() =>
+  import('../bouquet/RecipientBouquetChapter').then((m) => ({
+    default: m.RecipientBouquetChapter,
+  }))
+);
+const RecipientPolaroidsChapter = lazy(() =>
+  import('../polaroids/RecipientPolaroidsChapter').then((m) => ({
+    default: m.RecipientPolaroidsChapter,
+  }))
+);
+const RecipientMusicChapter = lazy(() =>
+  import('../music/RecipientMusicChapter').then((m) => ({
+    default: m.RecipientMusicChapter,
+  }))
+);
+const RecipientDrawingChapter = lazy(() =>
+  import('../drawing/RecipientDrawingChapter').then((m) => ({
+    default: m.RecipientDrawingChapter,
+  }))
+);
+const RecipientBalloonsChapter = lazy(() =>
+  import('../balloons/RecipientBalloonsChapter').then((m) => ({
+    default: m.RecipientBalloonsChapter,
+  }))
+);
+const RecipientLoveNotesChapter = lazy(() =>
+  import('../loveNotes/RecipientLoveNotesChapter').then((m) => ({
+    default: m.RecipientLoveNotesChapter,
+  }))
+);
+const RecipientScratchCardChapter = lazy(() =>
+  import('../scratch/RecipientScratchCardChapter').then((m) => ({
+    default: m.RecipientScratchCardChapter,
+  }))
+);
+const RecipientOpenWhenChapter = lazy(() =>
+  import('../openWhen/RecipientOpenWhenChapter').then((m) => ({
+    default: m.RecipientOpenWhenChapter,
+  }))
+);
+const FinaleStage = lazy(() =>
+  import('../finale/FinaleStage').then((m) => ({
+    default: m.FinaleStage,
+  }))
+);
+const InteractiveKeepsakeEnding = lazy(() =>
+  import('../ending/InteractiveKeepsakeEnding').then((m) => ({
+    default: m.InteractiveKeepsakeEnding,
+  }))
+);
+const ReportGiftModal = lazy(() =>
+  import('./ReportGiftModal').then((m) => ({
+    default: m.ReportGiftModal,
+  }))
+);
 const IntroCurtainOverlay = lazy(() =>
   import('./IntroCurtainOverlay').then((m) => ({
     default: m.IntroCurtainOverlay,
@@ -421,6 +466,11 @@ export function GiftExperience({
     regularChapters.length >= 1;
 
   const showMidGiftPadlock = isMidGiftLock && !midGiftUnlocked;
+  const showPostUnwrapReferral = shouldShowPostUnwrapReferralCta({
+    mode,
+    stage,
+    isMidGiftLocked: showMidGiftPadlock,
+  });
   const hasFinaleContent =
     endingConfig.enabled || finaleChapters.length > 0 || mode === 'standalone';
   const effectiveSubstage: 'chapters' | 'universe' | 'finale' =
@@ -564,7 +614,9 @@ export function GiftExperience({
       giftSlug={project.id}
       resetKey={`${chapter.id}-${replaySeed}`}
     >
-      {renderChapterContent(chapter, idx, compact)}
+      <Suspense fallback={null}>
+        {renderChapterContent(chapter, idx, compact)}
+      </Suspense>
     </ErrorBoundary>
   );
 
@@ -691,8 +743,8 @@ export function GiftExperience({
         data-opening-effect={activeOpeningEffect}
       >
 
-      {/* Style 2: Top-Right Corner Wax-Seal Pill (ONLY on shared /gift/:slug, NEVER on /preview) */}
-      {mode === 'standalone' && <TopRightCreatePill />}
+      {/* Style 2: Top-Right Corner Wax-Seal Pill (ONLY after unwrapping completes on /gift/:slug) */}
+      {showPostUnwrapReferral && <TopRightCreatePill />}
 
       {/* Non-overlapping Live Demo Action Bar */}
       {isStandaloneDemo && (
@@ -913,15 +965,17 @@ export function GiftExperience({
                   ))}
 
                   {endingConfig.enabled && (
-                    <InteractiveKeepsakeEnding
-                      config={endingConfig}
-                      createdAt={project.createdAt}
-                      fallbackAvatarUrl={fallbackCoverPhoto}
-                      fallbackSenderName={firstLetter?.signature}
-                      fallbackRecipientName={firstLetter?.recipientName}
-                      surfaceMode={darkSurface ? 'dark' : 'light'}
-                      onReplay={handleReplay}
-                    />
+                    <Suspense fallback={null}>
+                      <InteractiveKeepsakeEnding
+                        config={endingConfig}
+                        createdAt={project.createdAt}
+                        fallbackAvatarUrl={fallbackCoverPhoto}
+                        fallbackSenderName={firstLetter?.signature}
+                        fallbackRecipientName={firstLetter?.recipientName}
+                        surfaceMode={darkSurface ? 'dark' : 'light'}
+                        onReplay={handleReplay}
+                      />
+                    </Suspense>
                   )}
 
                   {/* Style 4: Closing Deckled-Edge Keepsake Card (ONLY on /gift/:slug, strictly on Finale) */}
@@ -1122,17 +1176,25 @@ export function GiftExperience({
         </AnimatePresence>
       </div>
 
-      {/* Small "Made with Dearly Made" footer + Replay + subtle Report control */}
+      {/* Post-unwrap referral CTA (strictly after unwrapping completes) + Replay + Report */}
       <div
         className={`relative z-10 mt-10 flex w-full max-w-2xl flex-wrap items-center justify-between gap-3 border-t pt-5 text-xs ${bgPreset.dividerBorderClass} ${bgPreset.secondaryTextClass}`}
       >
-        <Link
-          to="/"
-          className={`inline-flex min-h-[44px] items-center gap-2 font-medium transition-colors hover:opacity-80 ${bgPreset.primaryTextClass}`}
-        >
-          <BrandMark className="h-5 w-6" />
-          <span>Made with Dearly Made</span>
-        </Link>
+        {showPostUnwrapReferral ? (
+          <Link
+            to="/"
+            data-testid="post-unwrap-referral-cta"
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 py-1.5 font-medium transition-all hover:opacity-90 ${bgPreset.controlSurfaceClass} ${bgPreset.primaryTextClass}`}
+          >
+            <BrandMark className="h-4 w-5 shrink-0" />
+            <span>Loved this? Make a gift for someone special &rarr;</span>
+          </Link>
+        ) : (
+          <div className="inline-flex min-h-[44px] items-center gap-2 font-medium opacity-75">
+            <BrandMark className="h-5 w-6" />
+            <span>Dearly Made</span>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-3">
           {mode === 'standalone' && (
@@ -1189,12 +1251,14 @@ export function GiftExperience({
         </button>
       )}
 
-      {mode === 'standalone' && (
-        <ReportGiftModal
-          open={reportModalOpen}
-          giftSlug={project.id}
-          onClose={() => setReportModalOpen(false)}
-        />
+      {mode === 'standalone' && reportModalOpen && (
+        <Suspense fallback={null}>
+          <ReportGiftModal
+            open={reportModalOpen}
+            giftSlug={project.id}
+            onClose={() => setReportModalOpen(false)}
+          />
+        </Suspense>
       )}
       </div>
     </>

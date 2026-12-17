@@ -336,6 +336,10 @@ export function OpenWhenStudioCanvas({
                 <img
                   src={activeEnvelope.photoUrl}
                   alt={activeEnvelope.photoCaption || activeEnvelope.label}
+                  width={80}
+                  height={80}
+                  loading="lazy"
+                  decoding="async"
                   className="h-20 w-20 shrink-0 rounded-xl border border-[#D8C39E] object-cover"
                 />
                 <input
@@ -377,6 +381,8 @@ export function OpenWhenStudioCanvas({
                 <img
                   src={activeEnvelope.photoUrl}
                   alt={activeEnvelope.photoCaption || 'Envelope keepsake'}
+                  loading="lazy"
+                  decoding="async"
                   className="aspect-square w-full object-cover"
                 />
                 {activeEnvelope.photoCaption && (

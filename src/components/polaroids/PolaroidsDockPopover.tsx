@@ -238,7 +238,7 @@ export function PolaroidsDockPopover({
           <div
             data-testid="polaroids-upload-trigger"
             onPointerDown={(e) => e.stopPropagation()}
-            className={`relative flex min-h-[44px] w-full items-center justify-center gap-2 overflow-hidden rounded-2xl border-2 border-dashed border-teal/50 bg-teal-soft/30 px-4 py-3 text-xs font-semibold text-teal-dark pointer-events-auto transition-colors sm:text-sm ${
+            className={`relative flex min-h-[48px] w-full items-center justify-center gap-2 overflow-hidden rounded-2xl border-2 border-dashed border-teal/50 bg-teal-soft/30 px-4 py-3 text-xs font-semibold text-teal-dark pointer-events-auto transition-colors sm:text-sm ${
               uploadDisabled
                 ? 'cursor-not-allowed opacity-55'
                 : 'cursor-pointer hover:border-teal hover:bg-teal-soft/50'
@@ -251,7 +251,7 @@ export function PolaroidsDockPopover({
             )}
             <span>
               {uploading
-                ? 'Uploading...'
+                ? 'Optimizing & saving photo…'
                 : remainingSlots === 0
                   ? `Maximum ${MAX_POLAROIDS} photos reached`
                   : `Add Photos (up to ${remainingSlots} more)`}
@@ -267,6 +267,15 @@ export function PolaroidsDockPopover({
               className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
             />
           </div>
+
+          <p
+            aria-live="polite"
+            className="text-center text-[11px] text-ink-muted"
+          >
+            {uploading
+              ? 'Compressing photo for crisp mobile loading…'
+              : 'JPG, PNG, or WebP · Auto-compressed for crisp mobile unwrapping'}
+          </p>
 
           {failedPhotos.length > 0 && (
             <div
@@ -315,8 +324,11 @@ export function PolaroidsDockPopover({
                   <div className="relative h-12 w-12 shrink-0">
                     <img
                       src={photo.imageUrl}
-                      alt=""
-                      aria-hidden="true"
+                      alt={photo.caption.trim() || `Polaroid memory ${idx + 1}`}
+                      width={48}
+                      height={48}
+                      loading="lazy"
+                      decoding="async"
                       className="h-12 w-12 rounded-lg object-cover"
                     />
                     {isFailed && (
@@ -539,6 +551,10 @@ export function PolaroidsDockPopover({
                           <img
                             src={photo.imageUrl}
                             alt=""
+                            width={56}
+                            height={56}
+                            loading="lazy"
+                            decoding="async"
                             className="h-full w-full object-cover"
                           />
                         </button>

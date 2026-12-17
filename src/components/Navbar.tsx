@@ -121,6 +121,10 @@ export function Navbar() {
                   <img
                     src={userAvatarUrl}
                     alt={userDisplayName}
+                    width={28}
+                    height={28}
+                    loading="lazy"
+                    decoding="async"
                     className="h-7 w-7 rounded-full object-cover border border-[#D8C39E]/70"
                     referrerPolicy="no-referrer"
                   />
@@ -240,6 +244,10 @@ export function Navbar() {
                       <img
                         src={userAvatarUrl}
                         alt={userDisplayName}
+                        width={32}
+                        height={32}
+                        loading="lazy"
+                        decoding="async"
                         className="h-8 w-8 shrink-0 rounded-full object-cover border border-[#D8C39E]/70"
                         referrerPolicy="no-referrer"
                       />

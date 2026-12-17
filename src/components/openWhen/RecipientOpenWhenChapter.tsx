@@ -235,6 +235,8 @@ export function RecipientOpenWhenChapter({
                   <img
                     src={activeEnvelope.photoUrl}
                     alt={activeEnvelope.photoCaption || activeEnvelope.label}
+                    loading="lazy"
+                    decoding="async"
                     className="aspect-square w-full object-cover"
                   />
                   {activeEnvelope.photoCaption && (

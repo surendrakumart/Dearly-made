@@ -73,6 +73,7 @@ import {
   type UserPaymentRecord,
 } from '../lib/payments';
 import { formatInrFromPaise } from '../utils/giftPricing';
+import { ContextualHintBanner } from '../components/onboarding/ContextualHint';
 
 const CHAPTER_ICON_META: Record<
   ChapterType,
@@ -207,6 +208,11 @@ export function DashboardPage() {
     () => filterDashboardRecords(records, activeFilter),
     [records, activeFilter]
   );
+  const firstPublishedSlug = useMemo(
+    () =>
+      visibleRecords.find((item) => item.lifecycleStatus !== 'draft')?.slug ?? null,
+    [visibleRecords]
+  );
 
   const handleEditGift = (record: UnifiedGiftRecord) => {
     saveDraftToStorage(record.project);
@@ -290,7 +296,10 @@ export function DashboardPage() {
       className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8"
     >
       {/* Header Row */}
-      <header className="flex flex-col justify-between gap-5 border-b border-[#233329]/15 pb-7 sm:flex-row sm:items-end">
+      <header
+        data-tour="dashboard-overview"
+        className="flex flex-col justify-between gap-5 border-b border-[#233329]/15 pb-7 sm:flex-row sm:items-end"
+      >
         <div>
           <p className="font-hand text-2xl font-medium text-ink">
             Your stationery drawer
@@ -306,7 +315,11 @@ export function DashboardPage() {
               {records.length} {records.length === 1 ? 'keepsake' : 'keepsakes'}
             </span>
             {syncingCloud ? (
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink">
+              <span
+                role="status"
+                aria-live="polite"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-ink"
+              >
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                 <span>Syncing cloud gifts&hellip;</span>
               </span>
@@ -352,7 +365,7 @@ export function DashboardPage() {
 
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
-            to="/support"
+            to="/contact"
             data-testid="dashboard-support-link"
             className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#D8C39E] bg-[#FAF7F0] px-4 py-2 text-xs font-semibold text-ink transition-colors hover:border-[#233529]/55 hover:bg-white whitespace-nowrap sm:text-sm"
           >
@@ -388,6 +401,13 @@ export function DashboardPage() {
                   role="tab"
                   aria-selected={active}
                   data-testid={`dashboard-filter-${tab.id}`}
+                  data-tour={
+                    tab.id === 'drafts'
+                      ? 'dashboard-drafts'
+                      : tab.id === 'published'
+                        ? 'dashboard-published'
+                        : undefined
+                  }
                   onClick={() => setActiveFilter(tab.id)}
                   className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-4 py-1 text-xs font-semibold transition-all sm:text-sm ${
                     active
@@ -420,8 +440,40 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* Empty State vs Saved Gifts Grid */}
-      {records.length === 0 ? (
+      <ContextualHintBanner hintId="dashboard-readonly-expiry" className="mt-5" />
+
+      {/* Loading Skeleton vs Empty State vs Saved Gifts Grid */}
+      {syncingCloud && records.length === 0 ? (
+        <section
+          aria-busy="true"
+          aria-label="Loading keepsakes"
+          data-testid="dashboard-loading-skeleton"
+          className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3"
+        >
+          {[0, 1, 2].map((idx) => (
+            <div
+              key={idx}
+              className="card-paper rounded-2xl border border-[#D8C39E]/80 p-5 shadow-[var(--shadow-card)]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="skeleton-linen h-5 w-24 rounded-full" />
+                <div className="skeleton-linen h-5 w-20 rounded-full" />
+              </div>
+              <div className="skeleton-linen mt-4 h-7 w-3/4 rounded-lg" />
+              <div className="skeleton-linen mt-2 h-5 w-1/2 rounded-lg" />
+              <div className="mt-6 flex items-center gap-2 border-t border-hairline/75 pt-4">
+                <div className="skeleton-linen h-7 w-7 rounded-lg" />
+                <div className="skeleton-linen h-7 w-7 rounded-lg" />
+                <div className="skeleton-linen ml-auto h-4 w-16 rounded-full" />
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <div className="skeleton-linen h-10 rounded-full" />
+                <div className="skeleton-linen h-10 rounded-full" />
+              </div>
+            </div>
+          ))}
+        </section>
+      ) : records.length === 0 ? (
         <section
           data-testid="dashboard-empty-state"
           aria-label="Empty keepsake drawer"
@@ -642,6 +694,11 @@ export function DashboardPage() {
 
                         <span
                           data-testid={`dashboard-opened-status-${slug}`}
+                          data-tour={
+                            slug === firstPublishedSlug
+                              ? 'dashboard-analytics'
+                              : undefined
+                          }
                           title={
                             openedStatus.firstOpenedLabel
                               ? `First opened ${openedStatus.firstOpenedLabel}`
@@ -744,13 +801,20 @@ export function DashboardPage() {
                     </div>
                   ) : isReadOnly ? (
                     /* PUBLISHED / FINALISED CARD: Strictly read-only with View, Copy Link, QR Code, Duplicate as New Draft, Delete */
-                    <div className="mt-4 space-y-2 border-t border-hairline/75 pt-3.5">
+                    <div
+                      data-tour={
+                        slug === firstPublishedSlug
+                          ? 'dashboard-sharing'
+                          : undefined
+                      }
+                      className="mt-4 space-y-2 border-t border-hairline/75 pt-3.5"
+                    >
                       <div className="grid grid-cols-2 gap-2">
                         <Link
                           to={`/gift/${slug}`}
                           data-testid={`dashboard-view-${slug}`}
                           aria-label={`View published keepsake ${gift.title || 'Untitled Gift'}`}
-                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-teal px-3 py-1.5 text-xs font-semibold text-ivory transition-colors hover:bg-teal-dark whitespace-nowrap"
+                          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-teal px-3 py-1.5 text-xs font-semibold text-ivory transition-colors hover:bg-teal-dark whitespace-nowrap"
                         >
                           <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           <span>View</span>
@@ -766,7 +830,7 @@ export function DashboardPage() {
                               ? `Link expired for ${gift.title || 'Untitled Gift'}`
                               : `Copy share link for ${gift.title || 'Untitled Gift'}`
                           }
-                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:bg-teal-soft/35 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
+                          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:bg-teal-soft/35 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
                         >
                           {isExpired ? (
                             <>
@@ -794,7 +858,7 @@ export function DashboardPage() {
                           disabled={isExpired}
                           onClick={() => setQrRecord(record)}
                           aria-label={`Show QR code for ${gift.title || 'Untitled Gift'}`}
-                          className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:bg-parchment disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
+                          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:bg-parchment disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
                         >
                           <QrCode className="h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
                           <span>QR Code</span>
@@ -805,7 +869,7 @@ export function DashboardPage() {
                           data-testid={`dashboard-delete-${slug}`}
                           onClick={() => setConfirmDeleteId(slug)}
                           aria-label={`Delete ${gift.title || 'Untitled Gift'}`}
-                          className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink-muted transition-colors hover:border-rose/70 hover:bg-rose-soft/35 hover:text-crimson whitespace-nowrap"
+                          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink-muted transition-colors hover:border-rose/70 hover:bg-rose-soft/35 hover:text-crimson whitespace-nowrap"
                         >
                           <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           <span>Delete</span>
@@ -817,7 +881,7 @@ export function DashboardPage() {
                         data-testid={`dashboard-duplicate-${slug}`}
                         onClick={() => handleDuplicateGift(record)}
                         aria-label={`Duplicate ${gift.title || 'Untitled Gift'} as a new draft`}
-                        className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full border border-[#D8C39E] bg-[#F5F0E6] px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/55 hover:bg-ivory whitespace-nowrap"
+                        className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full border border-[#D8C39E] bg-[#F5F0E6] px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/55 hover:bg-ivory whitespace-nowrap"
                       >
                         <CopyPlus className="h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
                         <span>Duplicate as New Draft</span>
@@ -831,7 +895,7 @@ export function DashboardPage() {
                         data-testid={`dashboard-edit-${slug}`}
                         onClick={() => handleEditGift(record)}
                         aria-label={`Edit ${gift.title || 'Untitled Gift'}`}
-                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-teal px-3 py-1.5 text-xs font-semibold text-ivory transition-colors hover:bg-teal-dark whitespace-nowrap"
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-teal px-3 py-1.5 text-xs font-semibold text-ivory transition-colors hover:bg-teal-dark whitespace-nowrap"
                       >
                         <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>Edit</span>
@@ -842,7 +906,7 @@ export function DashboardPage() {
                         data-testid={`dashboard-preview-${slug}`}
                         onClick={() => setPreviewGift(gift)}
                         aria-label={`Preview ${gift.title || 'Untitled Gift'}`}
-                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-gold/80 hover:bg-parchment whitespace-nowrap"
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-gold/80 hover:bg-parchment whitespace-nowrap"
                       >
                         <Eye className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
                         <span>Preview</span>
@@ -854,7 +918,7 @@ export function DashboardPage() {
                         data-testid={`dashboard-copy-${slug}`}
                         title="Open this draft and complete the Wrap & Send flow to publish a share link"
                         aria-label={`Finalise ${gift.title || 'Untitled Gift'} to share`}
-                        className="inline-flex min-h-[40px] cursor-not-allowed items-center justify-center gap-1.5 rounded-full border border-dashed border-[#D8C39E] bg-[#F5F0E6]/70 px-2.5 py-1.5 text-[11px] font-semibold text-ink-subtle opacity-85 whitespace-nowrap"
+                        className="inline-flex min-h-[44px] cursor-not-allowed items-center justify-center gap-1.5 rounded-full border border-dashed border-[#D8C39E] bg-[#F5F0E6]/70 px-2.5 py-1.5 text-[11px] font-semibold text-ink-subtle opacity-85 whitespace-nowrap"
                       >
                         <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
                         <span>Finalise to share</span>
@@ -865,7 +929,7 @@ export function DashboardPage() {
                         data-testid={`dashboard-delete-${slug}`}
                         onClick={() => setConfirmDeleteId(slug)}
                         aria-label={`Delete ${gift.title || 'Untitled Gift'}`}
-                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink-muted transition-colors hover:border-rose/70 hover:bg-rose-soft/35 hover:text-crimson whitespace-nowrap"
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-1.5 text-xs font-semibold text-ink-muted transition-colors hover:border-rose/70 hover:bg-rose-soft/35 hover:text-crimson whitespace-nowrap"
                       >
                         <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>Delete</span>
@@ -883,6 +947,7 @@ export function DashboardPage() {
       <section
         aria-labelledby="payment-history-heading"
         data-testid="dashboard-payment-history"
+        data-tour="dashboard-payment-history"
         className="mt-12 border-t border-[#233329]/15 pt-8"
       >
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -900,7 +965,7 @@ export function DashboardPage() {
 
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#233329]/80">
             <span className="rounded-full border border-[#D8C39E]/85 bg-[#FAF7F0] px-3 py-1 font-medium">
-              1st Gift Free &middot; ₹10 (1) &middot; ₹15 (2–3) &middot; ₹20 (4) &middot; ₹25 (5+ features)
+              1st Gift Free &middot; ₹10 (1) &middot; ₹15 (2–3) &middot; ₹20 (4–5 features)
             </span>
           </div>
         </div>
@@ -918,12 +983,12 @@ export function DashboardPage() {
                 <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
                   {freeGiftUsed
                     ? 'Your verified PayU receipts (UPI, cards, netbanking, and wallets) will appear here whenever you publish a paid keepsake.'
-                    : 'Your first published keepsake is free with any number of features. Future paid keepsakes (₹10–₹25 via PayU Hosted Checkout) will show printable receipts here.'}
+                    : 'Your first published keepsake is free (up to 5 features). Future paid keepsakes (₹10–₹20 via PayU Hosted Checkout) will show printable receipts here.'}
                 </p>
               </div>
             </div>
             <Link
-              to="/terms"
+              to="/refunds"
               className="inline-flex min-h-[38px] shrink-0 items-center rounded-full border border-[#D8C39E] bg-ivory px-4 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:bg-parchment whitespace-nowrap"
             >
               Pricing &amp; Refund Terms
@@ -965,7 +1030,10 @@ export function DashboardPage() {
                         {formatInrFromPaise(payment.amount_paise)}
                       </td>
                       <td className="px-4 py-3.5 text-ink-muted whitespace-nowrap">
-                        {payment.payment_mode || 'PayU'}
+                        {payment.payment_mode ||
+                          (payment.payment_provider === 'free_first_gift'
+                            ? 'Free 1st Gift'
+                            : 'PayU')}
                       </td>
                       <td className="px-4 py-3.5 font-mono text-[11px] text-ink-muted whitespace-nowrap">
                         {payment.payu_mihpayid || payment.txnid || 'Pending'}

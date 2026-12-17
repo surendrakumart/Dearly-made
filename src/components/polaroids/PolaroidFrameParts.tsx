@@ -495,6 +495,8 @@ export function CroppedPhotoViewport({
         ref={imgRef}
         src={src}
         alt={alt}
+        loading="lazy"
+        decoding="async"
         draggable={false}
         referrerPolicy="no-referrer"
         style={getPhotoCropImageStyle(safeCrop)}

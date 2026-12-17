@@ -3,6 +3,7 @@ import {
   classifyVerifiedPayuStatus,
   computeExpiryIso,
   createPayuServerDeps,
+  doesDraftMatchPurchasedFeatures,
   extractBearerToken,
   formatAmountInr2Decimals,
   normalizeAmountString,
@@ -149,6 +150,46 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
   const metadata = buildSafePaymentMetadata(verifiedRes, 'verify_endpoint');
 
   if (nextStatus === 'paid') {
+    const giftForVerification = await deps.findGiftByIdOrSlug(paymentRow.gift_id);
+    const snapshotFeatures =
+      paymentRow.purchased_features ||
+      paymentRow.payment_metadata?.purchased_features;
+
+    if (
+      !giftForVerification ||
+      !doesDraftMatchPurchasedFeatures(giftForVerification.payload, snapshotFeatures)
+    ) {
+      await deps.markPaymentStatusNonPaid({
+        paymentRowId: paymentRow.id,
+        txnid: paymentRow.txnid,
+        paymentStatus: 'failed',
+        mode: verifiedRes.mode,
+        metadata: buildSafePaymentMetadata(
+          { ...verifiedRes, error: 'feature_mismatch' },
+          'verify_endpoint'
+        ),
+      });
+      if (deps.reportSentry) {
+        await deps.reportSentry({
+          message: 'PayU verify refused due to post-payment draft feature mismatch',
+          level: 'error',
+          tags: { txnid: paymentRow.txnid, eventType: 'payu_verify_feature_mismatch' },
+          extra: { orderId: paymentRow.gift_id },
+        });
+      }
+      return {
+        status: 200,
+        body: {
+          ok: false,
+          status: 'failed',
+          orderId: paymentRow.gift_id,
+          giftTitle: paymentRow.gift_title || 'Dearly Made Keepsake',
+          txnid: paymentRow.txnid,
+          reason: 'Draft features were modified after payment initiation.',
+        },
+      };
+    }
+
     const now = deps.now ? deps.now() : new Date();
     const { finalisedAt, expiresAt } = computeExpiryIso(now);
     const transition = await deps.transitionPaymentToPaid({
@@ -165,6 +206,7 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
       userId: paymentRow.user_id,
       finalisedAt,
       expiresAt,
+      purchasedFeatures: snapshotFeatures,
     });
 
     if (transition.transitioned) {

@@ -43,6 +43,8 @@ export function LoginDeskCollage({
               <img
                 src={wildflowersPhoto}
                 alt=""
+                loading="lazy"
+                decoding="async"
                 className="h-full w-full object-cover sepia-[0.1] contrast-[0.98]"
                 draggable={false}
               />
@@ -59,6 +61,8 @@ export function LoginDeskCollage({
               <img
                 src={coffeePhoto}
                 alt=""
+                loading="lazy"
+                decoding="async"
                 className="h-full w-full object-cover sepia-[0.08]"
                 draggable={false}
               />
@@ -94,36 +98,48 @@ export function LoginDeskCollage({
           <img
             src="/flowers/greenery/eucalyptus.png"
             alt=""
+            loading="lazy"
+            decoding="async"
             className="absolute left-[11%] top-[8%] h-[48%] w-[44%] -rotate-[22deg] object-contain"
             draggable={false}
           />
           <img
             src="/flowers/greenery/eucalyptus.png"
             alt=""
+            loading="lazy"
+            decoding="async"
             className="absolute right-[10%] top-[10%] h-[46%] w-[42%] rotate-[24deg] scale-x-[-1] object-contain"
             draggable={false}
           />
           <img
             src="/flowers/fillers/babys-breath-white.png"
             alt=""
+            loading="lazy"
+            decoding="async"
             className="absolute left-[22%] top-[4%] h-[42%] w-[52%] -rotate-[4deg] object-contain opacity-95"
             draggable={false}
           />
           <img
             src="/flowers/flowers/tulip-cream.png"
             alt=""
+            loading="lazy"
+            decoding="async"
             className="absolute left-[16%] top-[18%] h-[40%] w-[36%] -rotate-[16deg] object-contain"
             draggable={false}
           />
           <img
             src="/flowers/flowers/rose-cream.png"
             alt=""
+            loading="lazy"
+            decoding="async"
             className="absolute right-[15%] top-[17%] h-[39%] w-[37%] rotate-[14deg] object-contain"
             draggable={false}
           />
           <img
             src="/flowers/flowers/peony-dusty-rose.png"
             alt=""
+            loading="lazy"
+            decoding="async"
             className="absolute left-[29%] top-[14%] h-[42%] w-[42%] rotate-[3deg] object-contain"
             draggable={false}
           />
@@ -257,6 +273,8 @@ export function LoginDeskCollage({
           <img
             src="/flowers/greenery/eucalyptus.png"
             alt=""
+            loading="lazy"
+            decoding="async"
             className="absolute -left-3 bottom-3 h-24 w-22 -rotate-[38deg] object-contain opacity-90 drop-shadow-[0_6px_10px_rgba(25,39,30,0.16)] sm:-left-4 sm:h-32 sm:w-28 lg:-left-6 lg:bottom-6 lg:h-48 lg:w-44 lg:drop-shadow-[0_10px_14px_rgba(25,39,30,0.16)]"
             draggable={false}
           />
@@ -267,6 +285,8 @@ export function LoginDeskCollage({
               <img
                 src={locketPhoto}
                 alt=""
+                loading="lazy"
+                decoding="async"
                 className="h-full w-full object-cover sepia-[0.12]"
                 draggable={false}
               />
@@ -279,6 +299,8 @@ export function LoginDeskCollage({
               <img
                 src={twilightPhoto}
                 alt=""
+                loading="lazy"
+                decoding="async"
                 className="h-full w-full object-cover sepia-[0.08]"
                 draggable={false}
               />

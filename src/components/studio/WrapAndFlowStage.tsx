@@ -118,10 +118,12 @@ import { EmbossedSealReveal } from '../gift/EmbossedSealReveal';
 import { VisualQrCodeCard } from './VisualQrCodeCard';
 import { ScrapbookAndEndingStudioCard } from './ScrapbookAndEndingStudioCard';
 import { calculateGiftPricing } from '../../utils/giftPricing';
+import { ContextualHintPopoverButton } from '../onboarding/ContextualHint';
 
 interface WrapAndFlowStageProps {
   project: GiftProject;
   freeGiftUsed?: boolean;
+  requestedWrapStep?: { step: 1 | 2 | 3; seq: number } | null;
   onUpdateProject: (updater: (prev: GiftProject) => GiftProject) => void;
   onBackToStudio: () => void;
   onTestFullUnwrap: () => void;
@@ -199,6 +201,7 @@ function BgmTrackIcon({
 export function WrapAndFlowStage({
   project,
   freeGiftUsed = false,
+  requestedWrapStep = null,
   onUpdateProject,
   onBackToStudio,
   onTestFullUnwrap,
@@ -208,7 +211,15 @@ export function WrapAndFlowStage({
     () => calculateGiftPricing(project, { freeGiftUsed }),
     [project, freeGiftUsed]
   );
-  const [wrapStep, setWrapStep] = useState<WrapSubStep>(1);
+  const [wrapStep, setWrapStep] = useState<WrapSubStep>(
+    requestedWrapStep?.step ?? 1
+  );
+
+  useEffect(() => {
+    if (requestedWrapStep?.step) {
+      setWrapStep(requestedWrapStep.step);
+    }
+  }, [requestedWrapStep?.seq, requestedWrapStep?.step]);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [previewSeed, setPreviewSeed] = useState(0);
@@ -943,12 +954,15 @@ export function WrapAndFlowStage({
                   data-testid="wrap-gates-card"
                   className="card-paper rounded-3xl border border-hairline p-5 shadow-[var(--shadow-card)] sm:p-6"
                 >
-                  <h2
-                    id="wrap-gates-heading"
-                    className="font-serif text-2xl font-semibold text-ink"
-                  >
-                    Opening Popup &amp; Secret Lock
-                  </h2>
+                  <div className="flex items-center gap-2">
+                    <h2
+                      id="wrap-gates-heading"
+                      className="font-serif text-2xl font-semibold text-ink"
+                    >
+                      Opening Popup &amp; Secret Lock
+                    </h2>
+                    <ContextualHintPopoverButton hintId="wrap-locks" />
+                  </div>
                   <p className="mt-0.5 text-xs text-ink-muted sm:text-sm">
                     Pick a cute character companion for the opening question and optionally add a secret passcode.
                   </p>
@@ -1061,6 +1075,10 @@ export function WrapAndFlowStage({
                                 <img
                                   src={yesNoGate.customGifUrl}
                                   alt="Custom popup GIF preview"
+                                  width={32}
+                                  height={32}
+                                  loading="lazy"
+                                  decoding="async"
                                   className="h-8 w-8 rounded-lg object-cover"
                                 />
                                 <span className="text-[11px] font-semibold text-teal-dark">
@@ -1375,6 +1393,10 @@ export function WrapAndFlowStage({
                                     <img
                                       src={project.lock.photoUrl}
                                       alt="Selected heart frame portrait"
+                                      width={28}
+                                      height={28}
+                                      loading="lazy"
+                                      decoding="async"
                                       className="h-7 w-7 rounded-full object-cover"
                                     />
                                     <span className="text-[11px] font-semibold text-teal-dark">
@@ -1405,6 +1427,10 @@ export function WrapAndFlowStage({
                                       <img
                                         src={cand.url}
                                         alt={cand.label}
+                                        width={36}
+                                        height={36}
+                                        loading="lazy"
+                                        decoding="async"
                                         className="h-full w-full object-cover"
                                       />
                                     </button>
@@ -2181,6 +2207,7 @@ export function WrapAndFlowStage({
                 <section
                   aria-labelledby="wrap-publish-heading"
                   data-testid="wrap-publish-summary-card"
+                  data-tour="studio-publish"
                   className="card-paper rounded-3xl border border-hairline p-5 shadow-[var(--shadow-card)] sm:p-6"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">

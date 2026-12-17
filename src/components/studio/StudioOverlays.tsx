@@ -52,6 +52,7 @@ import { applyRouteSeoToDocument } from '../../utils/seo';
 import { calculateGiftPricing } from '../../utils/giftPricing';
 import {
   readLocalBillingState,
+  requestClaimFreeFirstGift,
   requestInitiatePayuPayment,
   submitPayuHostedCheckoutForm,
   writeLocalBillingState,
@@ -73,6 +74,7 @@ export function StudioPreviewOverlay({
   onClose,
 }: StudioPreviewOverlayProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
+  const isPublished = isGiftFinalised(project);
 
   useEffect(() => {
     if (!open) return;
@@ -97,36 +99,61 @@ export function StudioPreviewOverlay({
           aria-modal="true"
           aria-label={mode === 'unwrap' ? 'Play Unwrap Preview' : 'Full-Screen Gift Preview'}
           data-testid="studio-preview-overlay"
+          data-preview-published={isPublished ? 'true' : 'false'}
           initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0 }}
           transition={{ duration: prefersReducedMotion ? 0 : 0.18 }}
           className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-transparent"
         >
-          {/* Clean "<- Back to Edit" Bar */}
-          <div className="sticky top-0 z-40 border-b border-hairline/75 bg-ivory/90 px-4 py-3 backdrop-blur-md sm:px-6">
-            <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
+          {/* Clear Draft Preview vs Live Published Link Bar */}
+          <div className="sticky top-0 z-40 border-b border-hairline/75 bg-ivory/95 px-3 pt-[calc(0.625rem+env(safe-area-inset-top))] pb-2.5 backdrop-blur-md sm:px-6 sm:py-3">
+            <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 sm:gap-3">
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-hairline bg-ivory px-4 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:text-teal whitespace-nowrap sm:text-sm"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-hairline bg-ivory px-3.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:text-teal whitespace-nowrap sm:px-4 sm:text-sm"
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 <span>{backLabel}</span>
               </button>
 
-              <p className="hidden font-hand text-xl text-rose-deep sm:block">
-                {mode === 'unwrap' ? 'Testing unwrap experience' : 'Recipient Preview'}
-              </p>
+              <div className="flex min-w-0 flex-col items-center text-center">
+                <span
+                  data-testid="studio-preview-mode-badge"
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
+                    isPublished
+                      ? 'border-teal/35 bg-teal-soft/80 text-teal-dark'
+                      : 'border-[#D8C39E] bg-[#F5ECDC] text-[#7A5F2E]'
+                  }`}
+                >
+                  {isPublished
+                    ? 'Published Preview'
+                    : mode === 'unwrap'
+                      ? 'Draft Unwrap Preview · Not published'
+                      : 'Draft Preview · Not published'}
+                </span>
+                {!isPublished && (
+                  <p className="mt-0.5 hidden text-[11px] text-ink-muted sm:block">
+                    Previewing does not publish or charge
+                  </p>
+                )}
+              </div>
 
-              <Link
-                to={`/gift/${project.id}`}
-                onClick={onClose}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-hairline bg-ivory px-4 py-1.5 text-xs font-semibold text-teal transition-colors hover:border-teal/60 hover:bg-teal-soft/35 whitespace-nowrap"
-              >
-                <span>Open Gift Link</span>
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
+              {isPublished ? (
+                <Link
+                  to={`/gift/${project.id}`}
+                  onClick={onClose}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-hairline bg-ivory px-3.5 py-1.5 text-xs font-semibold text-teal transition-colors hover:border-teal/60 hover:bg-teal-soft/35 whitespace-nowrap sm:px-4"
+                >
+                  <span>Open Live Link</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              ) : (
+                <span className="hidden min-w-[96px] text-right text-[11px] font-medium text-ink-subtle sm:inline-block">
+                  Seal in Wrap &rarr;
+                </span>
+              )}
             </div>
           </div>
 
@@ -168,6 +195,7 @@ export function StudioShareModal({
   const [saving, setSaving] = useState(false);
   const [checkoutPhase, setCheckoutPhase] = useState<string>('');
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [needsEmailVerifyRecovery, setNeedsEmailVerifyRecovery] = useState(false);
   const [buyerFirstname, setBuyerFirstname] = useState<string>('');
   const [buyerEmail, setBuyerEmail] = useState<string>('');
   const [buyerPhone, setBuyerPhone] = useState<string>('');
@@ -243,8 +271,17 @@ export function StudioShareModal({
       return project.id;
     }
 
+    if (!pricing.isValid) {
+      const validationMsg =
+        pricing.validationError ||
+        'Please keep between 1 and 5 keepsake features before publishing.';
+      setPaymentError(validationMsg);
+      return project.id;
+    }
+
     setSaving(true);
     setPaymentError(null);
+    setNeedsEmailVerifyRecovery(false);
     setSaveErrorCode(undefined);
     setCheckoutPhase('Uploading keepsake media…');
     try {
@@ -266,7 +303,7 @@ export function StudioShareModal({
       const syncedMediaProject = mediaSync.project;
       const nowIso = new Date().toISOString();
 
-      // === CLOUD + PAYU HOSTED CHECKOUT FLOW ===
+      // === CLOUD + SERVER-ENFORCED FREE CLAIM / PAYU HOSTED CHECKOUT FLOW ===
       if (supabaseReady && user && session?.access_token) {
         setCheckoutPhase('Saving draft before checkout…');
         const draftToSave: GiftProject = {
@@ -302,34 +339,60 @@ export function StudioShareModal({
           (effectiveEmail ? effectiveEmail.split('@')[0] : '') ||
           'Creator';
 
-        setCheckoutPhase(
-          pricing.isFreeTrial
-            ? 'Applying your free 1st gift…'
-            : 'Preparing PayU secure checkout…'
-        );
+        let serverGiftResult: {
+          finalised_at: string | null;
+          expires_at: string | null;
+        } | null = null;
 
-        const initiateRes = await requestInitiatePayuPayment({
-          orderId: draftSaveResult.slug,
-          firstname: effectiveFirstname,
-          email: effectiveEmail,
-          phone: buyerPhone.trim(),
-          accessToken: session.access_token,
-        });
+        if (pricing.isFreeTrial) {
+          setCheckoutPhase('Claiming your free 1st gift…');
+          try {
+            const freeClaim = await requestClaimFreeFirstGift({
+              orderId: draftSaveResult.slug,
+              firstname: effectiveFirstname,
+              email: effectiveEmail,
+              accessToken: session.access_token,
+            });
+            serverGiftResult = freeClaim.gift;
+            onFreeGiftUsedChange?.();
+          } catch (claimErr) {
+            const code = (claimErr as { code?: string })?.code;
+            if (code === 'FREE_GIFT_ALREADY_CLAIMED') {
+              onFreeGiftUsedChange?.();
+              setPaymentError(
+                'Your free 1st gift has already been used on this account. Click Pay & Publish to continue with PayU checkout.'
+              );
+              setSaving(false);
+              setCheckoutPhase('');
+              return draftSaveResult.slug;
+            }
+            throw claimErr;
+          }
+        } else {
+          setCheckoutPhase('Preparing PayU secure checkout…');
+          const initiateRes = await requestInitiatePayuPayment({
+            orderId: draftSaveResult.slug,
+            firstname: effectiveFirstname,
+            email: effectiveEmail,
+            phone: buyerPhone.trim(),
+            accessToken: session.access_token,
+          });
 
-        if (!initiateRes.free) {
-          setCheckoutPhase('Redirecting to PayU checkout…');
-          // Keep saving=true (button disabled) while browser submits hidden POST form to PayU
-          submitPayuHostedCheckoutForm(
-            initiateRes.actionUrl,
-            initiateRes.params
-          );
-          return draftSaveResult.slug;
+          if (!initiateRes.free) {
+            setCheckoutPhase('Redirecting to PayU checkout…');
+            submitPayuHostedCheckoutForm(
+              initiateRes.actionUrl,
+              initiateRes.params
+            );
+            return draftSaveResult.slug;
+          }
+          serverGiftResult = initiateRes.gift;
+          onFreeGiftUsedChange?.();
         }
 
-        const serverFinalisedAt = initiateRes.gift.finalised_at ?? nowIso;
+        const serverFinalisedAt = serverGiftResult?.finalised_at ?? nowIso;
         const serverExpiresAt =
-          initiateRes.gift.expires_at ?? computeGiftExpiryIso(serverFinalisedAt);
-        onFreeGiftUsedChange?.();
+          serverGiftResult?.expires_at ?? computeGiftExpiryIso(serverFinalisedAt);
 
         const finalisedProject: GiftProject = {
           ...syncedMediaProject,
@@ -427,13 +490,27 @@ export function StudioShareModal({
       }
       return result.slug;
     } catch (err) {
-      const message =
+      const errCode = (err as { code?: string })?.code;
+      const rawMessage =
         err instanceof Error
           ? err.message
           : 'Could not complete checkout right now. Please try again.';
-      setPaymentError(message);
+      const isEmailVerify =
+        errCode === 'EMAIL_NOT_VERIFIED' ||
+        rawMessage.toLowerCase().includes('verify your email');
+      const isSessionErr =
+        rawMessage.toLowerCase().includes('expired') ||
+        rawMessage.toLowerCase().includes('token') ||
+        rawMessage.toLowerCase().includes('unauthorized');
+      const friendlyMessage = isEmailVerify
+        ? 'Verify your email with the 6-digit OTP on Sign In before claiming your free first gift.'
+        : isSessionErr
+          ? 'Your sign-in session expired. Please sign in again to continue publishing.'
+          : rawMessage;
+      setNeedsEmailVerifyRecovery(isEmailVerify || isSessionErr);
+      setPaymentError(friendlyMessage);
       logPaymentError(err, { slug: project.id, stage: 'finalise_checkout_modal' });
-      onSaveStatusChange?.('local', message, 'network_error');
+      onSaveStatusChange?.('local', friendlyMessage, 'network_error');
       setSaving(false);
       setCheckoutPhase('');
       return project.id;
@@ -447,6 +524,8 @@ export function StudioShareModal({
     session?.access_token,
     supabaseReady,
     requiresSignInForCloud,
+    pricing.isValid,
+    pricing.validationError,
     pricing.isFreeTrial,
     buyerFirstname,
     buyerEmail,
@@ -461,6 +540,7 @@ export function StudioShareModal({
       setCopied(false);
       setFailedMedia([]);
       setPaymentError(null);
+      setNeedsEmailVerifyRecovery(false);
       setCheckoutPhase('');
       return;
     }
@@ -556,7 +636,7 @@ export function StudioShareModal({
                 : { opacity: 0, scale: 0.96, y: 6 }
             }
             transition={{ duration: prefersReducedMotion ? 0 : 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="card-paper relative z-10 w-full max-w-md rounded-3xl border border-hairline p-6 shadow-2xl sm:p-7"
+            className="card-paper relative z-10 max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-3xl border border-hairline p-5 shadow-2xl sm:p-7"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -609,21 +689,45 @@ export function StudioShareModal({
                       </p>
                       <p className="mt-0.5 text-[11px] text-ink-muted">
                         {pricing.isFreeTrial
-                          ? '1st gift trial — any number of features'
+                          ? 'First gift free — all 5 features included (₹0)'
                           : 'One-time INR fee via PayU Hosted Checkout'}
                       </p>
                     </div>
                     <span
                       data-testid="share-modal-price-label"
                       className={`inline-flex shrink-0 items-center rounded-full px-3 py-1 text-xs font-bold tabular-nums ${
-                        pricing.isFreeTrial
-                          ? 'bg-teal-soft/80 text-teal-dark'
-                          : 'bg-[#233529] text-[#FAF7F0]'
+                        !pricing.isValid
+                          ? 'bg-rose-soft text-crimson-deep'
+                          : pricing.isFreeTrial
+                            ? 'bg-teal-soft/80 text-teal-dark'
+                            : 'bg-[#233529] text-[#FAF7F0]'
                       }`}
                     >
-                      {pricing.isFreeTrial ? 'Free · 1st Gift' : pricing.priceLabel}
+                      {!pricing.isValid
+                        ? pricing.priceLabel
+                        : pricing.isFreeTrial
+                          ? '₹0 · 1st Gift Free'
+                          : pricing.priceLabel}
                     </span>
                   </div>
+
+                  {pricing.isValid && pricing.isFreeTrial && (
+                    <div className="mt-2.5 flex items-center justify-between rounded-xl border border-teal/25 bg-teal-soft/35 px-3 py-2 text-[11px] font-semibold text-teal-dark">
+                      <span>Total due today ({pricing.featureCount}/5 features)</span>
+                      <span className="tabular-nums">₹0</span>
+                    </div>
+                  )}
+
+                  {!pricing.isValid && pricing.validationError && (
+                    <div
+                      role="alert"
+                      data-testid="share-pricing-validation-error"
+                      className="mt-2.5 flex items-start gap-2 rounded-xl border border-crimson/35 bg-rose-soft/60 px-3 py-2 text-[11px] font-medium text-crimson-deep"
+                    >
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{pricing.validationError}</span>
+                    </div>
+                  )}
 
                   {pricing.features.length > 0 && (
                     <ul className="mt-2.5 flex flex-wrap gap-1.5">
@@ -655,7 +759,7 @@ export function StudioShareModal({
                           disabled={saving}
                           onChange={(e) => setBuyerFirstname(e.target.value)}
                           placeholder="Creator"
-                          className="mt-1 min-h-[36px] w-full rounded-xl border border-hairline bg-ivory px-3 py-1 text-xs text-ink focus:border-teal focus:outline-none"
+                          className="mt-1 min-h-[44px] w-full rounded-xl border border-hairline bg-ivory px-3 py-1.5 text-xs text-ink focus:border-teal focus:outline-none sm:min-h-[38px]"
                         />
                       </div>
                       <div>
@@ -674,7 +778,7 @@ export function StudioShareModal({
                           disabled={saving}
                           onChange={(e) => setBuyerPhone(e.target.value)}
                           placeholder="10-digit mobile"
-                          className="mt-1 min-h-[36px] w-full rounded-xl border border-hairline bg-ivory px-3 py-1 text-xs text-ink focus:border-teal focus:outline-none"
+                          className="mt-1 min-h-[44px] w-full rounded-xl border border-hairline bg-ivory px-3 py-1.5 text-xs text-ink focus:border-teal focus:outline-none sm:min-h-[38px]"
                         />
                       </div>
                     </div>
@@ -706,11 +810,31 @@ export function StudioShareModal({
                   <div
                     role="alert"
                     data-testid="share-payment-error"
-                    className="mt-3.5 flex items-start gap-2 rounded-2xl border border-crimson/40 bg-rose-soft/65 px-3.5 py-2.5 text-xs text-crimson-deep"
+                    className="mt-3.5 space-y-2 rounded-2xl border border-crimson/40 bg-rose-soft/65 px-3.5 py-2.5 text-xs text-crimson-deep"
                   >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{paymentError}</span>
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{paymentError}</span>
+                    </div>
+                    {needsEmailVerifyRecovery && (
+                      <div>
+                        <Link
+                          to={loginReturnHref}
+                          onClick={onClose}
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-crimson px-3.5 py-1 text-[11px] font-semibold text-ivory transition-colors hover:bg-crimson-deep"
+                        >
+                          <LogIn className="h-3 w-3" aria-hidden="true" />
+                          <span>Verify Email / Sign In</span>
+                        </Link>
+                      </div>
+                    )}
                   </div>
+                )}
+
+                {saving && checkoutPhase && (
+                  <p role="status" aria-live="polite" className="sr-only">
+                    {checkoutPhase}
+                  </p>
                 )}
 
                 {requiresSignInForCloud && (
@@ -773,6 +897,10 @@ export function StudioShareModal({
                               <img
                                 src={item.previewUrl}
                                 alt={item.label}
+                                width={44}
+                                height={44}
+                                loading="lazy"
+                                decoding="async"
                                 className="h-11 w-11 shrink-0 rounded-lg object-cover"
                               />
                             )}
@@ -832,7 +960,14 @@ export function StudioShareModal({
                     <button
                       type="button"
                       data-testid="confirm-finalise-share-btn"
-                      disabled={saving || hasFailedUploads || retryingAllMedia || Boolean(retryingMediaId)}
+                      aria-busy={saving}
+                      disabled={
+                        saving ||
+                        !pricing.isValid ||
+                        hasFailedUploads ||
+                        retryingAllMedia ||
+                        Boolean(retryingMediaId)
+                      }
                       onClick={() => void finaliseAndPublishGift()}
                       className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-teal px-5 py-2 text-xs font-semibold text-ivory shadow-xs transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap"
                     >
@@ -849,7 +984,7 @@ export function StudioShareModal({
                       ) : pricing.isFreeTrial ? (
                         <>
                           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Finalise &amp; Publish (Free)</span>
+                          <span>Claim &amp; Publish Free Gift</span>
                         </>
                       ) : (
                         <>

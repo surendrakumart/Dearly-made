@@ -69,7 +69,7 @@ export function getHeartQrFilename(slug: string): string {
       .toLowerCase()
       .replace(/[^a-z0-9-_]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'keepsake';
-  return `dearly-made-heart-qr-${safeSlug}.png`;
+  return `adorelet-heart-qr-${safeSlug}.png`;
 }
 
 /**

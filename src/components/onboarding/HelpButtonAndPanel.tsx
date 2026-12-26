@@ -194,7 +194,7 @@ export function HelpButtonAndPanel() {
                       <span>2. Payments &amp; Free 1st Gift</span>
                     </p>
                     <p className="mt-1">
-                      Your first published gift includes all 5 features for ₹0 (once per verified account). Additional keepsakes use feature-based PayU checkout: ₹10 (1), ₹15 (2–3), or ₹20 (4–5 features).
+                      Email-verified accounts receive 1 free keepsake (all 5 features, ₹0). Paid gifts (₹10 / ₹15 / ₹20) can also be published without logging in—or unlock Adorelet Premium (₹150 for 30 gifts over 30 days) once signed in.
                     </p>
                   </div>
 

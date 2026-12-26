@@ -3,6 +3,10 @@ import { createClient } from '@supabase/supabase-js';
 import {
   CURRENCY_INR,
   MAX_FEATURES_PER_GIFT,
+  PREMIUM_PASS_DAYS,
+  PREMIUM_PASS_GIFTS,
+  PREMIUM_PASS_PRICE_INR_2DEC,
+  PREMIUM_PASS_PRICE_PAISE,
   PRICING_TIER_PAISE,
   computePaidAmountPaiseFromCount,
   computeServerGiftQuote,
@@ -14,6 +18,10 @@ import {
 export {
   CURRENCY_INR,
   MAX_FEATURES_PER_GIFT,
+  PREMIUM_PASS_DAYS,
+  PREMIUM_PASS_GIFTS,
+  PREMIUM_PASS_PRICE_INR_2DEC,
+  PREMIUM_PASS_PRICE_PAISE,
   PRICING_TIER_PAISE,
   computeServerGiftQuote,
   doesDraftMatchPurchasedFeatures,
@@ -136,7 +144,7 @@ export function sanitizeAsciiProductInfo(value, maxLen = 96) {
   const clean = sanitizeHashField(value, maxLen)
     .replace(/[^\x20-\x7E]/g, '')
     .trim();
-  return clean || 'Dearly Made Keepsake';
+  return clean || 'Adorelet Keepsake';
 }
 
 export function sanitizePhone(value) {
@@ -524,7 +532,7 @@ export async function reportServerSentryEvent({
   };
 
   if (!dsn) {
-    console.warn(`[Dearly Made][${level}] ${message}`, safeTags);
+    console.warn(`[Adorelet][${level}] ${message}`, safeTags);
     return false;
   }
 
@@ -539,7 +547,7 @@ export async function reportServerSentryEvent({
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Sentry-Auth': `Sentry sentry_version=7, sentry_key=${publicKey}, sentry_client=dearly-made-vercel/1.0`,
+        'X-Sentry-Auth': `Sentry sentry_version=7, sentry_key=${publicKey}, sentry_client=adorelet-vercel/1.0`,
       },
       body: JSON.stringify({
         event_id: crypto.randomBytes(16).toString('hex'),
@@ -568,6 +576,9 @@ export async function sendBrevoReceiptEmail({
   amountFormatted,
   txnid,
   mihpayid,
+  paymentType = 'gift',
+  premiumGiftsTotal = PREMIUM_PASS_GIFTS,
+  premiumDays = PREMIUM_PASS_DAYS,
   fetchImpl = fetch,
 }) {
   const apiKey = process.env.BREVO_API_KEY?.trim() || '';
@@ -577,18 +588,36 @@ export async function sendBrevoReceiptEmail({
 
   const senderEmail =
     process.env.BREVO_SENDER_EMAIL?.trim() || 'no-reply@dearlymade.app';
-  const senderName = process.env.BREVO_SENDER_NAME?.trim() || 'Dearly Made';
+  const senderName = process.env.BREVO_SENDER_NAME?.trim() || 'Adorelet';
 
   const safeName = escapeHtml(toName || 'Creator');
-  const safeTitle = escapeHtml(giftTitle || 'Your Handmade Keepsake');
+  const isPremiumPass = paymentType === 'premium_pass';
+  const safeTitle = escapeHtml(
+    giftTitle || (isPremiumPass ? 'Adorelet Premium (30-Day Pass)' : 'Your Handmade Keepsake')
+  );
   const safeUrl = escapeHtml(giftUrl);
   const safeAmount = escapeHtml(amountFormatted);
   const safeTxn = escapeHtml(txnid || 'Free 1st Gift');
   const safeMih = escapeHtml(mihpayid || '—');
 
-  const htmlContent = `
+  const htmlContent = isPremiumPass
+    ? `
     <div style="font-family: Georgia, serif; background-color: #FAF7F0; color: #233329; padding: 28px; border-radius: 16px; border: 1px solid #D8C39E; max-width: 560px; margin: 0 auto;">
-      <p style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #4F6354; margin: 0 0 8px;">Dearly Made Keepsake</p>
+      <p style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #4F6354; margin: 0 0 8px;">Adorelet Premium</p>
+      <h1 style="font-size: 24px; margin: 0 0 12px; color: #233329;">Your 30-day Adorelet Premium pass is active</h1>
+      <p style="font-size: 14px; line-height: 1.6; margin: 0 0 16px;">Hi ${safeName}, thank you for upgrading to <strong>${safeTitle}</strong>. You now have <strong>${premiumGiftsTotal} keepsake gifts</strong> to publish over the next <strong>${premiumDays} days</strong>.</p>
+      <p style="margin: 0 0 20px;"><a href="${safeUrl}" style="display: inline-block; background-color: #233529; color: #FAF7F0; text-decoration: none; padding: 12px 22px; border-radius: 999px; font-family: sans-serif; font-size: 13px; font-weight: 600;">Open Craft Studio</a></p>
+      <div style="background-color: #FFFFFF; border: 1px solid #D8C39E; border-radius: 12px; padding: 14px 16px; font-family: sans-serif; font-size: 12px; color: #4A554E;">
+        <div><strong>Amount:</strong> ${safeAmount}</div>
+        <div style="margin-top: 4px;"><strong>Allowance:</strong> ${premiumGiftsTotal} gifts &middot; ${premiumDays} days</div>
+        <div style="margin-top: 4px;"><strong>Transaction ID:</strong> ${safeTxn}</div>
+        <div style="margin-top: 4px;"><strong>PayU Reference:</strong> ${safeMih}</div>
+      </div>
+    </div>
+  `.trim()
+    : `
+    <div style="font-family: Georgia, serif; background-color: #FAF7F0; color: #233329; padding: 28px; border-radius: 16px; border: 1px solid #D8C39E; max-width: 560px; margin: 0 auto;">
+      <p style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #4F6354; margin: 0 0 8px;">Adorelet Keepsake</p>
       <h1 style="font-size: 24px; margin: 0 0 12px; color: #233329;">Your gift is sealed &amp; ready to share</h1>
       <p style="font-size: 14px; line-height: 1.6; margin: 0 0 16px;">Hi ${safeName}, thank you for crafting <strong>${safeTitle}</strong>. Your keepsake link stays active for 90 days:</p>
       <p style="margin: 0 0 20px;"><a href="${safeUrl}" style="display: inline-block; background-color: #233529; color: #FAF7F0; text-decoration: none; padding: 12px 22px; border-radius: 999px; font-family: sans-serif; font-size: 13px; font-weight: 600;">Open Shareable Gift Link</a></p>
@@ -599,6 +628,10 @@ export async function sendBrevoReceiptEmail({
       </div>
     </div>
   `.trim();
+
+  const subject = isPremiumPass
+    ? 'Adorelet Premium Activated · Receipt & Pass Details'
+    : `Receipt & Share Link: ${String(giftTitle || 'Adorelet Keepsake').slice(0, 70)}`;
 
   try {
     const res = await fetchImpl('https://api.brevo.com/v3/smtp/email', {
@@ -611,7 +644,7 @@ export async function sendBrevoReceiptEmail({
       body: JSON.stringify({
         sender: { email: senderEmail, name: senderName },
         to: [{ email: toEmail, name: toName || undefined }],
-        subject: `Receipt & Share Link: ${String(giftTitle || 'Dearly Made Keepsake').slice(0, 70)}`,
+        subject,
         htmlContent,
       }),
     });
@@ -631,7 +664,7 @@ export function resolveGiftDisplayTitle(gift) {
     gift?.payload?.title?.trim() ||
     (gift?.recipient_name ? `Gift for ${gift.recipient_name}` : '') ||
     (letterRecipient ? `Gift for ${letterRecipient}` : '');
-  return title || 'Dearly Made Keepsake';
+  return title || 'Adorelet Keepsake';
 }
 
 export function createPayuServerDeps() {
@@ -675,6 +708,7 @@ export function createPayuServerDeps() {
         id: data.user.id,
         email: data.user.email || null,
         email_confirmed_at: data.user.email_confirmed_at ?? null,
+        is_anonymous: Boolean(data.user.is_anonymous),
       };
     },
 
@@ -960,6 +994,92 @@ export function createPayuServerDeps() {
       return data;
     },
 
+    async upsertPendingPremiumPayuPayment({
+      userId,
+      orderId,
+      giftTitle,
+      amountPaise = PREMIUM_PASS_PRICE_PAISE,
+      amountInr2Dec = PREMIUM_PASS_PRICE_INR_2DEC,
+      txnid,
+      buyerEmail,
+      buyerName,
+    }) {
+      const insertPayload = {
+        user_id: userId,
+        gift_id: orderId,
+        gift_title: giftTitle || 'Adorelet Premium (30-Day Pass · 30 Gifts)',
+        feature_count: PREMIUM_PASS_GIFTS,
+        purchased_features: [],
+        purchased_features_hash: null,
+        amount_paise: amountPaise,
+        payment_amount: Number(amountInr2Dec),
+        currency: CURRENCY_INR,
+        txnid,
+        payment_provider: 'payu',
+        payment_type: 'premium_pass',
+        payment_status: 'pending',
+        status: 'pending',
+        receipt_email_sent: false,
+        payment_metadata: {
+          source: 'initiate',
+          payment_type: 'premium_pass',
+          buyer_email: buyerEmail || null,
+          buyer_name: buyerName || null,
+          gifts_total: PREMIUM_PASS_GIFTS,
+          duration_days: PREMIUM_PASS_DAYS,
+        },
+      };
+
+      const { data, error } = await supabaseAdmin
+        .from('payments')
+        .insert(insertPayload)
+        .select('*')
+        .single();
+
+      if (error || !data) {
+        throw new Error(
+          error?.message || 'Failed to store pending Adorelet Premium transaction.'
+        );
+      }
+      return data;
+    },
+
+    async grantPremiumPassAtomic({
+      userId,
+      paymentId,
+      txnid,
+      giftsTotal = PREMIUM_PASS_GIFTS,
+      durationDays = PREMIUM_PASS_DAYS,
+    }) {
+      const { data, error } = await supabaseAdmin.rpc('grant_adorelet_premium_pass', {
+        p_user_id: userId,
+        p_payment_id: paymentId || null,
+        p_txnid: txnid,
+        p_gifts_total: giftsTotal,
+        p_duration_days: durationDays,
+      });
+
+      if (error) {
+        throw new Error(error.message || 'Unable to grant Adorelet Premium pass.');
+      }
+
+      const payload = Array.isArray(data) ? data[0] : data;
+      if (!payload || payload.ok === false || !payload.pass) {
+        throw new Error(payload?.reason || 'Unable to grant Adorelet Premium pass.');
+      }
+      return payload.pass;
+    },
+
+    async findPremiumPassByTxnId(txnid) {
+      if (!txnid) return null;
+      const { data } = await supabaseAdmin
+        .from('premium_passes')
+        .select('*')
+        .eq('txnid', txnid)
+        .maybeSingle();
+      return data || null;
+    },
+
     async findPaymentByTxnId(txnid) {
       const { data } = await supabaseAdmin
         .from('payments')
@@ -1116,10 +1236,41 @@ export async function reconcilePayuTransaction({
     normalizeAmountString(paymentRow.payment_amount) ||
     formatAmountInr2Decimals(paymentRow.amount_paise);
 
+  const isPremiumPass =
+    paymentRow.payment_type === 'premium_pass' ||
+    paymentRow.payment_metadata?.payment_type === 'premium_pass' ||
+    payload?.udf2 === 'premium_pass';
+
   if (
     paymentRow.payment_status === 'paid' ||
     paymentRow.status === 'paid'
   ) {
+    if (isPremiumPass) {
+      const existingPass =
+        (deps.findPremiumPassByTxnId
+          ? await deps.findPremiumPassByTxnId(txnid)
+          : null) ||
+        (deps.grantPremiumPassAtomic
+          ? await deps.grantPremiumPassAtomic({
+              userId: paymentRow.user_id,
+              paymentId: paymentRow.id,
+              txnid,
+              giftsTotal: PREMIUM_PASS_GIFTS,
+              durationDays: PREMIUM_PASS_DAYS,
+            })
+          : null);
+      return {
+        statusCode: 200,
+        outcome: 'already_paid',
+        paymentStatus: 'paid',
+        paymentType: 'premium_pass',
+        orderId: paymentRow.gift_id,
+        txnid,
+        payment: paymentRow,
+        premiumPass: existingPass,
+      };
+    }
+
     const nowIso = (deps.now ? deps.now() : new Date()).toISOString();
     const { expiresAt } = computeExpiryIso(new Date(paymentRow.paid_at || nowIso));
     await deps.finaliseGift({
@@ -1132,6 +1283,7 @@ export async function reconcilePayuTransaction({
       statusCode: 200,
       outcome: 'already_paid',
       paymentStatus: 'paid',
+      paymentType: 'gift',
       orderId: paymentRow.gift_id,
       txnid,
       payment: paymentRow,
@@ -1236,6 +1388,67 @@ export async function reconcilePayuTransaction({
   const metadata = buildSafePaymentMetadata(effectiveMetaPayload, trustSource);
 
   if (finalClass === 'paid') {
+    if (isPremiumPass) {
+      const now = deps.now ? deps.now() : new Date();
+      const paidAt = now.toISOString();
+      const transition = await deps.transitionPaymentToPaid({
+        paymentRowId: paymentRow.id,
+        txnid,
+        mihpayid: effectiveMihpayid,
+        mode: effectiveMode,
+        paidAt,
+        metadata,
+      });
+
+      const premiumPass = deps.grantPremiumPassAtomic
+        ? await deps.grantPremiumPassAtomic({
+            userId: paymentRow.user_id,
+            paymentId: paymentRow.id,
+            txnid,
+            giftsTotal: PREMIUM_PASS_GIFTS,
+            durationDays: PREMIUM_PASS_DAYS,
+          })
+        : null;
+
+      if (transition.transitioned) {
+        const emailClaimed = await deps.claimReceiptEmailSend(paymentRow.id);
+        if (emailClaimed && deps.sendReceiptEmail) {
+          const storedBuyerEmail =
+            paymentRow.payment_metadata?.buyer_email ||
+            (typeof payload?.email === 'string' ? payload.email.trim() : '') ||
+            (deps.getUserEmailById ? await deps.getUserEmailById(paymentRow.user_id) : null);
+          const storedBuyerName =
+            paymentRow.payment_metadata?.buyer_name ||
+            (typeof payload?.firstname === 'string' ? payload.firstname.trim() : '') ||
+            'Creator';
+
+          await deps.sendReceiptEmail({
+            toEmail: storedBuyerEmail,
+            toName: storedBuyerName,
+            giftTitle: paymentRow.gift_title || 'Adorelet Premium (30-Day Pass · 30 Gifts)',
+            giftUrl: `${deps.appBaseUrl}/create`,
+            amountFormatted: `₹${expectedAmount.replace(/\.00$/, '')}`,
+            txnid,
+            mihpayid: effectiveMihpayid,
+            paymentType: 'premium_pass',
+            premiumGiftsTotal: PREMIUM_PASS_GIFTS,
+            premiumDays: PREMIUM_PASS_DAYS,
+          });
+        }
+      }
+
+      return {
+        statusCode: 200,
+        outcome: transition.transitioned ? 'paid' : 'already_paid',
+        paymentStatus: 'paid',
+        paymentType: 'premium_pass',
+        orderId: paymentRow.gift_id,
+        txnid,
+        payment: transition.payment || paymentRow,
+        premiumPass,
+      };
+    }
+
     const giftForVerification = await deps.findGiftByIdOrSlug(paymentRow.gift_id);
     const snapshotFeatures =
       paymentRow.purchased_features ||
@@ -1314,6 +1527,7 @@ export async function reconcilePayuTransaction({
           amountFormatted: `₹${expectedAmount.replace(/\.00$/, '')}`,
           txnid,
           mihpayid: effectiveMihpayid,
+          paymentType: 'gift',
         });
       }
     }
@@ -1322,6 +1536,7 @@ export async function reconcilePayuTransaction({
       statusCode: 200,
       outcome: transition.transitioned ? 'paid' : 'already_paid',
       paymentStatus: 'paid',
+      paymentType: 'gift',
       orderId: paymentRow.gift_id,
       txnid,
       payment: transition.payment || paymentRow,

@@ -163,8 +163,12 @@ function StudioChunkFallback() {
 }
 import type { GiftSaveErrorCode, GiftSaveSource } from '../lib/giftStorage';
 import { useAuth } from '../lib/auth';
+import { isSupabaseConfigured } from '../lib/supabase';
 import { fetchUserBillingSummary } from '../lib/payments';
-import { calculateGiftPricing } from '../utils/giftPricing';
+import {
+  calculateGiftPricing,
+  type PremiumPassSummary,
+} from '../utils/giftPricing';
 import { useOnboarding } from '../components/onboarding/OnboardingContext';
 import {
   ContextualHintBanner,
@@ -238,9 +242,10 @@ export function CreatePage() {
         initialSavedDraft?.backgroundPreset ?? DEFAULT_GIFT_BACKGROUND,
       openingEffect: initialSavedDraft?.openingEffect ?? DEFAULT_OPENING_EFFECT,
     }));
-  const { user } = useAuth();
+  const { user, isAnonymous } = useAuth();
   const { registerCreateTourBridge } = useOnboarding();
   const [freeGiftUsed, setFreeGiftUsed] = useState(false);
+  const [premiumPass, setPremiumPass] = useState<PremiumPassSummary | null>(null);
   const [requestedWrapStep, setRequestedWrapStep] = useState<{
     step: 1 | 2 | 3;
     seq: number;
@@ -311,18 +316,19 @@ export function CreatePage() {
   // Scope wrap asset preloading strictly to /create mount
   useEffect(() => scheduleWrapAssetPreload(), []);
 
-  // Load account free-gift eligibility for live Studio & Wrap pricing badges
+  // Load account free-gift eligibility & Adorelet Premium balance for live Studio & Wrap pricing badges
   useEffect(() => {
     let cancelled = false;
-    void fetchUserBillingSummary(user?.id ?? null).then((summary) => {
+    void fetchUserBillingSummary(user?.id ?? null, { isAnonymous }).then((summary) => {
       if (!cancelled) {
         setFreeGiftUsed(summary.freeGiftUsed);
+        setPremiumPass(summary.premiumPass);
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [user?.id]);
+  }, [user?.id, isAnonymous]);
 
   // Load /flowers/manifest.json only when the Bouquet editor or Bouquet dock popover is opened
   const shouldLoadBouquetManifest =
@@ -769,7 +775,25 @@ export function CreatePage() {
     </div>
   ) : null;
 
-  const pricing = calculateGiftPricing(project, { freeGiftUsed });
+  const supabaseConfigured = isSupabaseConfigured();
+  const isSignedInAccount = Boolean(user && !isAnonymous);
+  const emailVerified = isSignedInAccount
+    ? Boolean(user?.email_confirmed_at)
+    : !supabaseConfigured;
+  const effectiveFreeGiftUsed = supabaseConfigured
+    ? !isSignedInAccount || !emailVerified || freeGiftUsed
+    : freeGiftUsed;
+  const activePremiumPass =
+    supabaseConfigured && isSignedInAccount ? premiumPass : null;
+  const hasActivePremiumPass = Boolean(
+    activePremiumPass?.active && activePremiumPass.giftsRemaining > 0
+  );
+
+  const pricing = calculateGiftPricing(project, {
+    freeGiftUsed: effectiveFreeGiftUsed,
+    hasActivePremiumPass,
+    premiumGiftsRemaining: activePremiumPass?.giftsRemaining,
+  });
 
   // === STAGE 3: WRAP, FLOW & GATES ===
   if (stage === 'wrap_flow') {
@@ -779,7 +803,8 @@ export function CreatePage() {
         <Suspense fallback={<StudioChunkFallback />}>
           <WrapAndFlowStage
             project={project}
-            freeGiftUsed={freeGiftUsed}
+            freeGiftUsed={effectiveFreeGiftUsed}
+            premiumPass={activePremiumPass}
             requestedWrapStep={requestedWrapStep}
             onUpdateProject={setProject}
             onBackToStudio={handleBackToStudioFromWrap}
@@ -804,8 +829,11 @@ export function CreatePage() {
             <StudioShareModal
               open={true}
               project={project}
-              freeGiftUsed={freeGiftUsed}
+              freeGiftUsed={effectiveFreeGiftUsed}
+              emailVerified={emailVerified}
+              premiumPass={activePremiumPass}
               onFreeGiftUsedChange={() => setFreeGiftUsed(true)}
+              onPremiumPassChange={setPremiumPass}
               onUpdateProject={setProject}
               onSaveStatusChange={handlePublishStatusChange}
               onClose={() => setShareOpen(false)}
@@ -845,7 +873,7 @@ export function CreatePage() {
 
             <Link
               to="/"
-              aria-label="Dearly Made Home"
+              aria-label="Adorelet Home"
               className="hidden shrink-0 items-center sm:inline-flex"
             >
               <BrandMark className="h-6 w-8" />
@@ -1122,8 +1150,11 @@ export function CreatePage() {
           <StudioShareModal
             open={true}
             project={project}
-            freeGiftUsed={freeGiftUsed}
+            freeGiftUsed={effectiveFreeGiftUsed}
+            emailVerified={emailVerified}
+            premiumPass={activePremiumPass}
             onFreeGiftUsedChange={() => setFreeGiftUsed(true)}
+            onPremiumPassChange={setPremiumPass}
             onUpdateProject={setProject}
             onSaveStatusChange={handlePublishStatusChange}
             onClose={() => setShareOpen(false)}

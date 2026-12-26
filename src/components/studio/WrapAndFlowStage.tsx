@@ -117,12 +117,16 @@ import { VintageMailerReveal } from '../gift/VintageMailerReveal';
 import { EmbossedSealReveal } from '../gift/EmbossedSealReveal';
 import { VisualQrCodeCard } from './VisualQrCodeCard';
 import { ScrapbookAndEndingStudioCard } from './ScrapbookAndEndingStudioCard';
-import { calculateGiftPricing } from '../../utils/giftPricing';
+import {
+  calculateGiftPricing,
+  type PremiumPassSummary,
+} from '../../utils/giftPricing';
 import { ContextualHintPopoverButton } from '../onboarding/ContextualHint';
 
 interface WrapAndFlowStageProps {
   project: GiftProject;
   freeGiftUsed?: boolean;
+  premiumPass?: PremiumPassSummary | null;
   requestedWrapStep?: { step: 1 | 2 | 3; seq: number } | null;
   onUpdateProject: (updater: (prev: GiftProject) => GiftProject) => void;
   onBackToStudio: () => void;
@@ -201,15 +205,24 @@ function BgmTrackIcon({
 export function WrapAndFlowStage({
   project,
   freeGiftUsed = false,
+  premiumPass = null,
   requestedWrapStep = null,
   onUpdateProject,
   onBackToStudio,
   onTestFullUnwrap,
   onOpenShare,
 }: WrapAndFlowStageProps) {
+  const hasActivePremiumPass = Boolean(
+    premiumPass?.active && premiumPass.giftsRemaining > 0
+  );
   const pricing = useMemo(
-    () => calculateGiftPricing(project, { freeGiftUsed }),
-    [project, freeGiftUsed]
+    () =>
+      calculateGiftPricing(project, {
+        freeGiftUsed,
+        hasActivePremiumPass,
+        premiumGiftsRemaining: premiumPass?.giftsRemaining,
+      }),
+    [project, freeGiftUsed, hasActivePremiumPass, premiumPass?.giftsRemaining]
   );
   const [wrapStep, setWrapStep] = useState<WrapSubStep>(
     requestedWrapStep?.step ?? 1

@@ -267,7 +267,7 @@ export function KeepsakeBookReveal({
                   className="text-[10px] font-semibold uppercase tracking-[0.22em]"
                   style={{ color: palette.accent }}
                 >
-                  Dearly Made
+                  Adorelet
                 </p>
               </div>
 

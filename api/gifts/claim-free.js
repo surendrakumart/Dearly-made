@@ -43,6 +43,7 @@ export function createClaimFreeDeps(req) {
         id: data.user.id,
         email: data.user.email || null,
         email_confirmed_at: data.user.email_confirmed_at ?? null,
+        is_anonymous: Boolean(data.user.is_anonymous),
       };
     },
 
@@ -182,6 +183,16 @@ export async function handleClaimFreeGift({ authHeader, body }, deps) {
   const user = await deps.getUserFromToken(token);
   if (!user?.id) {
     return { status: 401, body: { error: 'Invalid or expired session token.' } };
+  }
+
+  if (user.is_anonymous) {
+    return {
+      status: 403,
+      body: {
+        error: 'The free 1st gift trial requires signing in with a verified email account.',
+        code: 'ANONYMOUS_NOT_ELIGIBLE',
+      },
+    };
   }
 
   if (!user.email_confirmed_at) {

@@ -70,7 +70,7 @@ export function WelcomeModal() {
             id="welcome-modal-heading"
             className="mt-4 font-serif text-3xl font-semibold tracking-tight text-ink sm:text-[2rem]"
           >
-            Welcome to Dearly Made.
+            Welcome to Adorelet.
           </h2>
           <p className="mt-1 font-hand text-2xl font-medium text-[#2B6F71]">
             Turn your feelings into something they can unwrap.

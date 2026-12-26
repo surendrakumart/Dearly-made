@@ -22,6 +22,7 @@ export function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const paymentState = parsePaymentReturnState(searchParams.get('payment'));
   const orderId = searchParams.get('order');
+  const paymentType = searchParams.get('type');
 
   if (paymentState) {
     return (
@@ -29,6 +30,7 @@ export function HomePage() {
         <PayuReturnScreen
           initialState={paymentState}
           orderId={orderId}
+          initialType={paymentType}
           onDismiss={() => setSearchParams({}, { replace: true })}
         />
       </Suspense>

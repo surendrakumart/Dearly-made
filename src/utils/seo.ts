@@ -2,7 +2,7 @@ import { getRecipientSummary, type GiftProject } from './giftProject';
 
 export const DEFAULT_SITE_URL = 'https://dearly-made.vercel.app';
 export const DEFAULT_PAGE_TITLE =
-  'Dearly Made — Handcrafted Digital Keepsakes, Bouquets & Letters';
+  'Adorelet — Handcrafted Digital Keepsakes, Bouquets & Letters';
 export const DEFAULT_PAGE_DESCRIPTION =
   'Craft a tactile digital keepsake—seal a letter, wrap a watercolor bouquet, arrange framed Polaroids, and send a private link they unwrap by hand.';
 
@@ -67,9 +67,9 @@ export function buildGiftSeoMeta(
 
   if (options?.isExpired) {
     return {
-      title: 'Expired Keepsake — Dearly Made',
+      title: 'Expired Keepsake — Adorelet',
       description:
-        'This keepsake has expired after 90 days. Craft your own digital letter, watercolor bouquet, and Polaroid keepsake on Dearly Made.',
+        'This keepsake has expired after 90 days. Craft your own digital letter, watercolor bouquet, and Polaroid keepsake on Adorelet.',
       robots: 'noindex, nofollow',
       canonicalUrl,
     };
@@ -81,16 +81,16 @@ export function buildGiftSeoMeta(
   const titleText = stripContactInfoForMeta(project.title?.trim() ?? '');
   const title =
     recipient && recipient !== 'Someone Special'
-      ? `A Keepsake For ${recipient} — Dearly Made`
+      ? `A Keepsake For ${recipient} — Adorelet`
       : titleText
-        ? `${titleText} — Dearly Made`
-        : 'A Keepsake For You — Dearly Made';
+        ? `${titleText} — Adorelet`
+        : 'A Keepsake For You — Adorelet';
 
   const occasion = stripContactInfoForMeta(project.occasion?.trim() ?? '');
   const description =
     recipient && recipient !== 'Someone Special'
-      ? `Unseal a handcrafted ${occasion ? `${occasion.toLowerCase()} ` : ''}keepsake made for ${recipient} on Dearly Made.`
-      : 'Unseal a handcrafted digital keepsake with letters, watercolor flowers, and treasured memories on Dearly Made.';
+      ? `Unseal a handcrafted ${occasion ? `${occasion.toLowerCase()} ` : ''}keepsake made for ${recipient} on Adorelet.`
+      : 'Unseal a handcrafted digital keepsake with letters, watercolor flowers, and treasured memories on Adorelet.';
 
   return {
     title,
@@ -111,16 +111,16 @@ export function getRouteSeoMeta(
 
   if (cleanPath.startsWith('/gift/')) {
     return {
-      title: 'A Keepsake For You — Dearly Made',
+      title: 'A Keepsake For You — Adorelet',
       description:
-        'Unseal a handcrafted digital keepsake made on Dearly Made.',
+        'Unseal a handcrafted digital keepsake made on Adorelet.',
       robots: 'noindex, nofollow',
       canonicalUrl: `${cleanOrigin}${cleanPath}`,
     };
   }
   if (cleanPath === '/preview' || cleanPath.startsWith('/preview/')) {
     return {
-      title: 'Preview Keepsake — Dearly Made',
+      title: 'Preview Keepsake — Adorelet',
       description: DEFAULT_PAGE_DESCRIPTION,
       robots: 'noindex, nofollow',
       canonicalUrl: `${cleanOrigin}${cleanPath}`,
@@ -128,7 +128,7 @@ export function getRouteSeoMeta(
   }
   if (cleanPath === '/create') {
     return {
-      title: 'Craft Studio — Dearly Made',
+      title: 'Craft Studio — Adorelet',
       description:
         'Compose a handwritten letter, arrange a 3-layer watercolor bouquet, frame Polaroids, and seal your private digital keepsake.',
       robots: 'noindex, nofollow',
@@ -137,54 +137,54 @@ export function getRouteSeoMeta(
   }
   if (cleanPath === '/dashboard') {
     return {
-      title: 'My Gifts — Dearly Made',
+      title: 'My Gifts — Adorelet',
       description:
-        'Manage your saved drafts, sealed keepsakes, and active 90-day share links in Dearly Made.',
+        'Manage your saved drafts, sealed keepsakes, and active 90-day share links in Adorelet.',
       robots: 'noindex, nofollow',
       canonicalUrl: `${cleanOrigin}/dashboard`,
     };
   }
   if (cleanPath === '/login') {
     return {
-      title: 'Sign In — Dearly Made',
+      title: 'Sign In — Adorelet',
       description:
-        'Sign in with email or Google to publish and sync your handcrafted Dearly Made keepsakes across devices.',
+        'Sign in with email or Google to publish and sync your handcrafted Adorelet keepsakes across devices.',
       robots: 'noindex, nofollow',
       canonicalUrl: `${cleanOrigin}/login`,
     };
   }
   if (cleanPath === '/privacy') {
     return {
-      title: 'Privacy Policy — Dearly Made',
+      title: 'Privacy Policy — Adorelet',
       description:
-        'Learn how Dearly Made handles your letters, photos, Supabase storage, Cloudinary media, PayU payments, and private 90-day keepsake links.',
+        'Learn how Adorelet handles your letters, photos, Supabase storage, Cloudinary media, PayU payments, and private 90-day keepsake links.',
       robots: isPrivate ? 'noindex, nofollow' : null,
       canonicalUrl: `${cleanOrigin}/privacy`,
     };
   }
   if (cleanPath === '/terms') {
     return {
-      title: 'Terms of Service — Dearly Made',
+      title: 'Terms of Service — Adorelet',
       description:
-        'Terms of Service for crafting, publishing, and sharing digital keepsakes on Dearly Made, including 90-day links and INR pricing.',
+        'Terms of Service for crafting, publishing, and sharing digital keepsakes on Adorelet, including 90-day links, guest checkout, and Adorelet Premium.',
       robots: isPrivate ? 'noindex, nofollow' : null,
       canonicalUrl: `${cleanOrigin}/terms`,
     };
   }
   if (cleanPath === '/refunds') {
     return {
-      title: 'Refund & Cancellation Policy — Dearly Made',
+      title: 'Refund & Cancellation Policy — Adorelet',
       description:
-        'Review Dearly Made cancellation and refund rules for immediate digital keepsake delivery, failed payments, and duplicate debits via PayU.',
+        'Review Adorelet cancellation and refund rules for immediate digital keepsake delivery, Adorelet Premium passes, failed payments, and duplicate debits via PayU.',
       robots: isPrivate ? 'noindex, nofollow' : null,
       canonicalUrl: `${cleanOrigin}/refunds`,
     };
   }
   if (cleanPath === '/contact' || cleanPath === '/support') {
     return {
-      title: 'Contact & Support — Dearly Made',
+      title: 'Contact & Support — Adorelet',
       description:
-        'Contact Dearly Made support for help with keepsakes, 90-day share links, Gift IDs, or PayU payment and refund inquiries.',
+        'Contact Adorelet support for help with keepsakes, 90-day share links, Gift IDs, Adorelet Premium, or PayU payment and refund inquiries.',
       robots: isPrivate ? 'noindex, nofollow' : null,
       canonicalUrl: `${cleanOrigin}/contact`,
     };

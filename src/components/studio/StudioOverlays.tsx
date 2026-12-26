@@ -8,11 +8,13 @@ import {
   Clock,
   Cloud,
   Copy,
+  Crown,
   ExternalLink,
   HardDrive,
   Loader2,
   Lock,
   LogIn,
+  Mail,
   Music2,
   QrCode,
   RefreshCw,
@@ -49,11 +51,19 @@ import { WaxSealOrnament } from '../BrandMark';
 import { useAuth } from '../../lib/auth';
 import { logGiftPublishError, logPaymentError } from '../../lib/monitoring';
 import { applyRouteSeoToDocument } from '../../utils/seo';
-import { calculateGiftPricing } from '../../utils/giftPricing';
+import {
+  PREMIUM_PASS_DAYS,
+  PREMIUM_PASS_GIFTS,
+  PREMIUM_PASS_PRICE_INR,
+  calculateGiftPricing,
+  type PremiumPassSummary,
+} from '../../utils/giftPricing';
 import {
   readLocalBillingState,
   requestClaimFreeFirstGift,
   requestInitiatePayuPayment,
+  requestInitiatePremiumPassPayment,
+  requestUsePremiumGift,
   submitPayuHostedCheckoutForm,
   writeLocalBillingState,
 } from '../../lib/payments';
@@ -170,7 +180,10 @@ interface StudioShareModalProps {
   open: boolean;
   project: GiftProject;
   freeGiftUsed?: boolean;
+  emailVerified?: boolean;
+  premiumPass?: PremiumPassSummary | null;
   onFreeGiftUsedChange?: () => void;
+  onPremiumPassChange?: (nextPass: PremiumPassSummary | null) => void;
   onUpdateProject?: (updater: (prev: GiftProject) => GiftProject) => void;
   onSaveStatusChange?: (
     source: GiftSaveSource,
@@ -184,15 +197,19 @@ export function StudioShareModal({
   open,
   project,
   freeGiftUsed = false,
+  emailVerified = false,
+  premiumPass = null,
   onFreeGiftUsedChange,
+  onPremiumPassChange,
   onUpdateProject,
   onSaveStatusChange,
   onClose,
 }: StudioShareModalProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
-  const { user, session } = useAuth();
+  const { user, isAnonymous, session, signInAnonymously } = useAuth();
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [buyingPremium, setBuyingPremium] = useState(false);
   const [checkoutPhase, setCheckoutPhase] = useState<string>('');
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [needsEmailVerifyRecovery, setNeedsEmailVerifyRecovery] = useState(false);
@@ -216,9 +233,22 @@ export function StudioShareModal({
   const expiryLabel = formatGiftExpiryDate(project.expiresAt);
   const daysRemaining = getDaysUntilGiftExpiry(project);
   const supabaseReady = isSupabaseConfigured();
-  const requiresSignInForCloud = supabaseReady && !user;
+  const isSignedInAccount = Boolean(user && !isAnonymous);
+  const canUseFreeTrial = Boolean(
+    !supabaseReady ? !freeGiftUsed : isSignedInAccount && emailVerified && !freeGiftUsed
+  );
+  const hasActivePremium = Boolean(
+    supabaseReady &&
+      isSignedInAccount &&
+      premiumPass?.active &&
+      premiumPass.giftsRemaining > 0
+  );
   const hasFailedUploads = failedMedia.length > 0;
-  const pricing = calculateGiftPricing(project, { freeGiftUsed });
+  const pricing = calculateGiftPricing(project, {
+    freeGiftUsed: !canUseFreeTrial,
+    hasActivePremiumPass: hasActivePremium,
+    premiumGiftsRemaining: premiumPass?.giftsRemaining,
+  });
 
   const activeSlug = sharedSlug || project.id;
   const giftPath = `/gift/${activeSlug}`;
@@ -279,6 +309,24 @@ export function StudioShareModal({
       return project.id;
     }
 
+    const effectiveEmail = (
+      buyerEmail ||
+      (isSignedInAccount ? user?.email : '') ||
+      ''
+    ).trim();
+
+    if (
+      supabaseReady &&
+      !pricing.isFreeTrial &&
+      !pricing.isPremiumPass &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(effectiveEmail)
+    ) {
+      setPaymentError(
+        'Please enter a valid email address so we can email your published gift link and PayU receipt.'
+      );
+      return project.id;
+    }
+
     setSaving(true);
     setPaymentError(null);
     setNeedsEmailVerifyRecovery(false);
@@ -303,8 +351,29 @@ export function StudioShareModal({
       const syncedMediaProject = mediaSync.project;
       const nowIso = new Date().toISOString();
 
-      // === CLOUD + SERVER-ENFORCED FREE CLAIM / PAYU HOSTED CHECKOUT FLOW ===
-      if (supabaseReady && user && session?.access_token) {
+      // === CLOUD + SERVER-ENFORCED FREE CLAIM / PREMIUM PASS / PAYU HOSTED CHECKOUT FLOW ===
+      if (supabaseReady) {
+        let activeUserId = user?.id ?? null;
+        let activeToken = session?.access_token ?? null;
+
+        if (!activeUserId || !activeToken) {
+          setCheckoutPhase('Starting guest checkout…');
+          const anonRes = await signInAnonymously();
+          if (!anonRes.ok || !anonRes.accessToken || !anonRes.userId) {
+            const errMsg =
+              anonRes.message ||
+              'Could not start a guest checkout session right now. Please try again or sign in.';
+            setPaymentError(errMsg);
+            setStatusText(errMsg);
+            onSaveStatusChange?.('local', errMsg, 'rls_auth_required');
+            setSaving(false);
+            setCheckoutPhase('');
+            return project.id;
+          }
+          activeUserId = anonRes.userId;
+          activeToken = anonRes.accessToken;
+        }
+
         setCheckoutPhase('Saving draft before checkout…');
         const draftToSave: GiftProject = {
           ...syncedMediaProject,
@@ -313,7 +382,7 @@ export function StudioShareModal({
         };
 
         const draftSaveResult = await saveGiftToCloudOrLocal(draftToSave, {
-          userId: user.id,
+          userId: activeUserId,
         });
 
         if (draftSaveResult.source !== 'cloud') {
@@ -333,7 +402,6 @@ export function StudioShareModal({
           return project.id;
         }
 
-        const effectiveEmail = (buyerEmail || user.email || '').trim();
         const effectiveFirstname =
           buyerFirstname.trim() ||
           (effectiveEmail ? effectiveEmail.split('@')[0] : '') ||
@@ -344,14 +412,14 @@ export function StudioShareModal({
           expires_at: string | null;
         } | null = null;
 
-        if (pricing.isFreeTrial) {
+        if (pricing.isFreeTrial && isSignedInAccount) {
           setCheckoutPhase('Claiming your free 1st gift…');
           try {
             const freeClaim = await requestClaimFreeFirstGift({
               orderId: draftSaveResult.slug,
               firstname: effectiveFirstname,
               email: effectiveEmail,
-              accessToken: session.access_token,
+              accessToken: activeToken,
             });
             serverGiftResult = freeClaim.gift;
             onFreeGiftUsedChange?.();
@@ -368,6 +436,33 @@ export function StudioShareModal({
             }
             throw claimErr;
           }
+        } else if (hasActivePremium && isSignedInAccount) {
+          setCheckoutPhase('Publishing with Adorelet Premium…');
+          try {
+            const premiumRes = await requestUsePremiumGift({
+              orderId: draftSaveResult.slug,
+              firstname: effectiveFirstname,
+              email: effectiveEmail,
+              accessToken: activeToken,
+            });
+            serverGiftResult = premiumRes.gift;
+            onPremiumPassChange?.(premiumRes.premiumPass ?? null);
+          } catch (premErr) {
+            const code = (premErr as { code?: string })?.code;
+            if (
+              code === 'NO_ACTIVE_PREMIUM_PASS' ||
+              code === 'PREMIUM_PASS_EXHAUSTED'
+            ) {
+              onPremiumPassChange?.(null);
+              setPaymentError(
+                'Your Adorelet Premium pass has no remaining gifts or has expired. Click Pay & Publish to continue with PayU checkout.'
+              );
+              setSaving(false);
+              setCheckoutPhase('');
+              return draftSaveResult.slug;
+            }
+            throw premErr;
+          }
         } else {
           setCheckoutPhase('Preparing PayU secure checkout…');
           const initiateRes = await requestInitiatePayuPayment({
@@ -375,7 +470,7 @@ export function StudioShareModal({
             firstname: effectiveFirstname,
             email: effectiveEmail,
             phone: buyerPhone.trim(),
-            accessToken: session.access_token,
+            accessToken: activeToken,
           });
 
           if (!initiateRes.free) {
@@ -407,7 +502,7 @@ export function StudioShareModal({
 
         // Keep local cache in sync without attempting another Supabase write
         await saveGiftToCloudOrLocal(finalisedProject, {
-          userId: user.id,
+          userId: activeUserId,
           client: null,
         });
 
@@ -426,7 +521,7 @@ export function StudioShareModal({
         return draftSaveResult.slug;
       }
 
-      // === LOCAL / OFFLINE PREVIEW FINALISE FALLBACK ===
+      // === LOCAL / OFFLINE PREVIEW FINALISE FALLBACK (when Supabase is not configured) ===
       const finalisedAt = syncedMediaProject.finalisedAt || nowIso;
       const expiresAt =
         syncedMediaProject.expiresAt || computeGiftExpiryIso(finalisedAt);
@@ -441,15 +536,7 @@ export function StudioShareModal({
 
       const result = await saveGiftToCloudOrLocal(finalisedProject, {
         userId: user?.id ?? null,
-        ...(requiresSignInForCloud ? { client: null } : {}),
       });
-
-      const resolvedStatusText = requiresSignInForCloud
-        ? STATUS_SIGN_IN_TO_SHARE
-        : result.statusText;
-      const resolvedErrorCode = requiresSignInForCloud
-        ? 'rls_auth_required'
-        : result.errorCode;
 
       const resolvedProject: GiftProject = {
         ...finalisedProject,
@@ -460,28 +547,26 @@ export function StudioShareModal({
           : {}),
       };
 
-      if (!supabaseReady) {
-        const localBilling = readLocalBillingState();
-        if (!localBilling.freeGiftUsed) {
-          writeLocalBillingState({
-            ...localBilling,
-            freeGiftUsed: true,
-          });
-          onFreeGiftUsedChange?.();
-        }
+      const localBilling = readLocalBillingState();
+      if (!localBilling.freeGiftUsed) {
+        writeLocalBillingState({
+          ...localBilling,
+          freeGiftUsed: true,
+        });
+        onFreeGiftUsedChange?.();
       }
 
       clearDraftRecoverySnapshot();
       setSharedSlug(result.slug);
       setSaveSource(result.source);
-      setSaveErrorCode(resolvedErrorCode);
-      setStatusText(resolvedStatusText);
-      onSaveStatusChange?.(result.source, resolvedStatusText, resolvedErrorCode);
+      setSaveErrorCode(result.errorCode);
+      setStatusText(result.statusText);
+      onSaveStatusChange?.(result.source, result.statusText, result.errorCode);
 
-      if (resolvedErrorCode && resolvedErrorCode !== 'rls_auth_required') {
-        logGiftPublishError(result.errorMessage ?? resolvedErrorCode, {
+      if (result.errorCode && result.errorCode !== 'rls_auth_required') {
+        logGiftPublishError(result.errorMessage ?? result.errorCode, {
           slug: result.slug,
-          errorCode: resolvedErrorCode,
+          errorCode: result.errorCode,
         });
       }
 
@@ -521,19 +606,50 @@ export function StudioShareModal({
   }, [
     project,
     user,
+    isSignedInAccount,
     session?.access_token,
+    signInAnonymously,
     supabaseReady,
-    requiresSignInForCloud,
     pricing.isValid,
     pricing.validationError,
     pricing.isFreeTrial,
+    pricing.isPremiumPass,
+    hasActivePremium,
     buyerFirstname,
     buyerEmail,
     buyerPhone,
     onFreeGiftUsedChange,
+    onPremiumPassChange,
     onUpdateProject,
     onSaveStatusChange,
   ]);
+
+  const handleBuyPremiumPass = async () => {
+    if (!isSignedInAccount || !session?.access_token) return;
+    setBuyingPremium(true);
+    setPaymentError(null);
+    try {
+      const effectiveEmail = (buyerEmail || user?.email || '').trim();
+      const effectiveFirstname =
+        buyerFirstname.trim() ||
+        (effectiveEmail ? effectiveEmail.split('@')[0] : '') ||
+        'Creator';
+      const initiateRes = await requestInitiatePremiumPassPayment({
+        firstname: effectiveFirstname,
+        email: effectiveEmail,
+        phone: buyerPhone.trim(),
+        accessToken: session.access_token,
+      });
+      submitPayuHostedCheckoutForm(initiateRes.actionUrl, initiateRes.params);
+    } catch (err) {
+      setPaymentError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to start Adorelet Premium checkout right now.'
+      );
+      setBuyingPremium(false);
+    }
+  };
 
   useEffect(() => {
     if (!open) {
@@ -542,10 +658,11 @@ export function StudioShareModal({
       setPaymentError(null);
       setNeedsEmailVerifyRecovery(false);
       setCheckoutPhase('');
+      setBuyingPremium(false);
       return;
     }
     setSharedSlug(project.id);
-    if (!buyerEmail && user?.email) {
+    if (!buyerEmail && isSignedInAccount && user?.email) {
       setBuyerEmail(user.email);
     }
     if (!buyerFirstname) {
@@ -554,7 +671,8 @@ export function StudioShareModal({
         letterChapter?.type === 'letter'
           ? letterChapter.data.signature?.trim()
           : '';
-      const emailPrefix = user?.email ? user.email.split('@')[0] : '';
+      const emailPrefix =
+        isSignedInAccount && user?.email ? user.email.split('@')[0] : '';
       const senderPrefill = letterSig || emailPrefix || '';
       if (senderPrefill) {
         setBuyerFirstname(senderPrefill.slice(0, 60));
@@ -690,7 +808,11 @@ export function StudioShareModal({
                       <p className="mt-0.5 text-[11px] text-ink-muted">
                         {pricing.isFreeTrial
                           ? 'First gift free — all 5 features included (₹0)'
-                          : 'One-time INR fee via PayU Hosted Checkout'}
+                          : pricing.isPremiumPass
+                            ? `Adorelet Premium active · ${
+                                premiumPass?.giftsRemaining ?? PREMIUM_PASS_GIFTS
+                              } of ${premiumPass?.giftsTotal ?? PREMIUM_PASS_GIFTS} gifts left`
+                            : 'One-time INR fee via PayU Hosted Checkout'}
                       </p>
                     </div>
                     <span
@@ -698,7 +820,7 @@ export function StudioShareModal({
                       className={`inline-flex shrink-0 items-center rounded-full px-3 py-1 text-xs font-bold tabular-nums ${
                         !pricing.isValid
                           ? 'bg-rose-soft text-crimson-deep'
-                          : pricing.isFreeTrial
+                          : pricing.isFreeTrial || pricing.isPremiumPass
                             ? 'bg-teal-soft/80 text-teal-dark'
                             : 'bg-[#233529] text-[#FAF7F0]'
                       }`}
@@ -707,13 +829,19 @@ export function StudioShareModal({
                         ? pricing.priceLabel
                         : pricing.isFreeTrial
                           ? '₹0 · 1st Gift Free'
-                          : pricing.priceLabel}
+                          : pricing.isPremiumPass
+                            ? '₹0 · Premium'
+                            : pricing.priceLabel}
                     </span>
                   </div>
 
-                  {pricing.isValid && pricing.isFreeTrial && (
+                  {pricing.isValid && (pricing.isFreeTrial || pricing.isPremiumPass) && (
                     <div className="mt-2.5 flex items-center justify-between rounded-xl border border-teal/25 bg-teal-soft/35 px-3 py-2 text-[11px] font-semibold text-teal-dark">
-                      <span>Total due today ({pricing.featureCount}/5 features)</span>
+                      <span>
+                        {pricing.isPremiumPass
+                          ? `Covered by Adorelet Premium (${pricing.featureCount}/5 features)`
+                          : `Total due today (${pricing.featureCount}/5 features)`}
+                      </span>
                       <span className="tabular-nums">₹0</span>
                     </div>
                   )}
@@ -742,44 +870,70 @@ export function StudioShareModal({
                     </ul>
                   )}
 
-                  {!pricing.isFreeTrial && !requiresSignInForCloud && (
-                    <div className="mt-3 grid grid-cols-1 gap-2 border-t border-hairline/80 pt-3 sm:grid-cols-2">
+                  {!pricing.isFreeTrial && !pricing.isPremiumPass && (
+                    <div className="mt-3 space-y-2.5 border-t border-hairline/80 pt-3">
                       <div>
                         <label
-                          htmlFor="payu-buyer-firstname"
-                          className="block text-[10px] font-semibold uppercase tracking-wider text-ink-subtle"
+                          htmlFor="payu-buyer-email"
+                          className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-ink-subtle"
                         >
-                          Your Name
+                          <Mail className="h-3 w-3 text-teal" aria-hidden="true" />
+                          <span>Email for Gift Link &amp; Receipt *</span>
                         </label>
                         <input
-                          id="payu-buyer-firstname"
-                          data-testid="payu-buyer-firstname"
-                          type="text"
-                          value={buyerFirstname}
-                          disabled={saving}
-                          onChange={(e) => setBuyerFirstname(e.target.value)}
-                          placeholder="Creator"
+                          id="payu-buyer-email"
+                          data-testid="payu-buyer-email"
+                          type="email"
+                          required
+                          value={buyerEmail}
+                          disabled={saving || buyingPremium}
+                          onChange={(e) => setBuyerEmail(e.target.value)}
+                          placeholder="you@example.com"
                           className="mt-1 min-h-[44px] w-full rounded-xl border border-hairline bg-ivory px-3 py-1.5 text-xs text-ink focus:border-teal focus:outline-none sm:min-h-[38px]"
                         />
+                        <p className="mt-1 text-[10px] text-ink-muted">
+                          We&rsquo;ll email your live gift link and PayU receipt right after payment.
+                        </p>
                       </div>
-                      <div>
-                        <label
-                          htmlFor="payu-buyer-phone"
-                          className="block text-[10px] font-semibold uppercase tracking-wider text-ink-subtle"
-                        >
-                          Phone (Optional)
-                        </label>
-                        <input
-                          id="payu-buyer-phone"
-                          data-testid="payu-buyer-phone"
-                          type="tel"
-                          inputMode="tel"
-                          value={buyerPhone}
-                          disabled={saving}
-                          onChange={(e) => setBuyerPhone(e.target.value)}
-                          placeholder="10-digit mobile"
-                          className="mt-1 min-h-[44px] w-full rounded-xl border border-hairline bg-ivory px-3 py-1.5 text-xs text-ink focus:border-teal focus:outline-none sm:min-h-[38px]"
-                        />
+
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <div>
+                          <label
+                            htmlFor="payu-buyer-firstname"
+                            className="block text-[10px] font-semibold uppercase tracking-wider text-ink-subtle"
+                          >
+                            Your Name
+                          </label>
+                          <input
+                            id="payu-buyer-firstname"
+                            data-testid="payu-buyer-firstname"
+                            type="text"
+                            value={buyerFirstname}
+                            disabled={saving || buyingPremium}
+                            onChange={(e) => setBuyerFirstname(e.target.value)}
+                            placeholder="Creator"
+                            className="mt-1 min-h-[44px] w-full rounded-xl border border-hairline bg-ivory px-3 py-1.5 text-xs text-ink focus:border-teal focus:outline-none sm:min-h-[38px]"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="payu-buyer-phone"
+                            className="block text-[10px] font-semibold uppercase tracking-wider text-ink-subtle"
+                          >
+                            Phone (Optional)
+                          </label>
+                          <input
+                            id="payu-buyer-phone"
+                            data-testid="payu-buyer-phone"
+                            type="tel"
+                            inputMode="tel"
+                            value={buyerPhone}
+                            disabled={saving || buyingPremium}
+                            onChange={(e) => setBuyerPhone(e.target.value)}
+                            placeholder="10-digit mobile"
+                            className="mt-1 min-h-[44px] w-full rounded-xl border border-hairline bg-ivory px-3 py-1.5 text-xs text-ink focus:border-teal focus:outline-none sm:min-h-[38px]"
+                          />
+                        </div>
                       </div>
                     </div>
                   )}
@@ -837,19 +991,62 @@ export function StudioShareModal({
                   </p>
                 )}
 
-                {requiresSignInForCloud && (
+                {supabaseReady && !isSignedInAccount && (
                   <div
-                    data-testid="share-signin-prompt"
+                    data-testid="share-guest-checkout-note"
                     className="mt-3.5 rounded-2xl border border-gold/65 bg-gold-soft/45 p-3.5 text-xs text-gold-deep"
                   >
                     <p className="font-semibold text-ink">
-                      Sign in required before publishing your link
+                      Guest checkout ready &middot; No account needed
                     </p>
                     <p className="mt-1 leading-relaxed text-ink-muted">
-                      Your draft stays safely in this browser. Sign in with your email to claim your free 1st gift or complete PayU checkout and publish a 90-day link.
+                      Enter your email above to pay via PayU and get your 90-day link &amp; QR right away. Want your 1st gift free or Adorelet Premium ({PREMIUM_PASS_GIFTS} gifts for ₹{PREMIUM_PASS_PRICE_INR})?{' '}
+                      <Link
+                        to={loginReturnHref}
+                        onClick={onClose}
+                        className="font-semibold text-teal underline underline-offset-2 hover:text-teal-dark"
+                      >
+                        Sign in
+                      </Link>
+                      .
                     </p>
                   </div>
                 )}
+
+                {supabaseReady &&
+                  isSignedInAccount &&
+                  !pricing.isFreeTrial &&
+                  !hasActivePremium && (
+                    <div
+                      data-testid="share-premium-upsell"
+                      className="mt-3.5 flex flex-col gap-2 rounded-2xl border border-[#C4A468]/65 bg-[#F5ECDC]/65 p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex items-start gap-2">
+                        <Crown
+                          className="mt-0.5 h-4 w-4 shrink-0 text-[#8E6F3A]"
+                          aria-hidden="true"
+                        />
+                        <div>
+                          <p className="font-semibold text-ink">
+                            Adorelet Premium &middot; ₹{PREMIUM_PASS_PRICE_INR} for{' '}
+                            {PREMIUM_PASS_GIFTS} gifts
+                          </p>
+                          <p className="mt-0.5 text-[11px] leading-snug text-ink-muted">
+                            Publish up to {PREMIUM_PASS_GIFTS} keepsakes over {PREMIUM_PASS_DAYS} days with one PayU pass.
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid="share-buy-premium-btn"
+                        disabled={saving || buyingPremium}
+                        onClick={() => void handleBuyPremiumPass()}
+                        className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-full border border-[#8E6F3A]/60 bg-[#233529] px-3.5 py-1 text-[11px] font-semibold text-[#FAF7F0] transition-colors hover:bg-[#19271E] disabled:opacity-60 whitespace-nowrap"
+                      >
+                        {buyingPremium ? 'Opening PayU…' : `Get Pass · ₹${PREMIUM_PASS_PRICE_INR}`}
+                      </button>
+                    </div>
+                  )}
 
                 {hasFailedUploads && (
                   <div
@@ -941,59 +1138,53 @@ export function StudioShareModal({
                   <button
                     type="button"
                     onClick={onClose}
-                    disabled={saving}
+                    disabled={saving || buyingPremium}
                     className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-hairline bg-ivory px-4 py-2 text-xs font-semibold text-ink transition-colors hover:bg-parchment whitespace-nowrap"
                   >
                     Keep Editing
                   </button>
-                  {requiresSignInForCloud ? (
-                    <Link
-                      to={loginReturnHref}
-                      data-testid="share-signin-to-publish-btn"
-                      onClick={onClose}
-                      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#233529] px-5 py-2 text-xs font-semibold text-[#FAF7F0] shadow-xs transition-colors hover:bg-[#19271E] whitespace-nowrap"
-                    >
-                      <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Sign in to Publish</span>
-                    </Link>
-                  ) : (
-                    <button
-                      type="button"
-                      data-testid="confirm-finalise-share-btn"
-                      aria-busy={saving}
-                      disabled={
-                        saving ||
-                        !pricing.isValid ||
-                        hasFailedUploads ||
-                        retryingAllMedia ||
-                        Boolean(retryingMediaId)
-                      }
-                      onClick={() => void finaliseAndPublishGift()}
-                      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-teal px-5 py-2 text-xs font-semibold text-ivory shadow-xs transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap"
-                    >
-                      {saving ? (
-                        <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                          <span>{checkoutPhase || 'Sealing & uploading…'}</span>
-                        </>
-                      ) : hasFailedUploads ? (
-                        <>
-                          <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Retry failed uploads first</span>
-                        </>
-                      ) : pricing.isFreeTrial ? (
-                        <>
-                          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Claim &amp; Publish Free Gift</span>
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Pay {pricing.priceLabel} &amp; Publish</span>
-                        </>
-                      )}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    data-testid="confirm-finalise-share-btn"
+                    aria-busy={saving}
+                    disabled={
+                      saving ||
+                      buyingPremium ||
+                      !pricing.isValid ||
+                      hasFailedUploads ||
+                      retryingAllMedia ||
+                      Boolean(retryingMediaId)
+                    }
+                    onClick={() => void finaliseAndPublishGift()}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-teal px-5 py-2 text-xs font-semibold text-ivory shadow-xs transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap"
+                  >
+                    {saving ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        <span>{checkoutPhase || 'Sealing & uploading…'}</span>
+                      </>
+                    ) : hasFailedUploads ? (
+                      <>
+                        <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Retry failed uploads first</span>
+                      </>
+                    ) : pricing.isFreeTrial ? (
+                      <>
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Claim &amp; Publish Free Gift</span>
+                      </>
+                    ) : pricing.isPremiumPass ? (
+                      <>
+                        <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Publish with Adorelet Premium</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Pay {pricing.priceLabel} &amp; Publish</span>
+                      </>
+                    )}
+                  </button>
                 </div>
               </>
             ) : (

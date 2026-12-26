@@ -228,7 +228,7 @@ export function LetterPaperPreview({
             ? `Chapter 0${chapterIndex + 1} · Letter`
             : isRuledTypewriter
               ? 'Notebook Letter'
-              : 'Dearly Made Stationery'}
+              : 'Adorelet Stationery'}
         </span>
 
         <div className="flex items-center gap-2">

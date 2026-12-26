@@ -54,7 +54,7 @@ export function getSupabaseClient(): SupabaseClient | null {
       },
     });
   } catch (err) {
-    console.error('[Dearly Made] Failed to initialize Supabase client:', err);
+    console.error('[Adorelet] Failed to initialize Supabase client:', err);
     cachedClient = null;
   }
   return cachedClient;

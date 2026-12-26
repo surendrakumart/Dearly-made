@@ -241,7 +241,7 @@ export function InteractiveKeepsakeEnding({
 
   const handleShareKeepsake = async () => {
     const shareUrl = window.location.href;
-    const shareTitle = `${sender} + ${recipient} · Dearly Made Keepsake`;
+    const shareTitle = `${sender} + ${recipient} · Adorelet Keepsake`;
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         await navigator.share({ title: shareTitle, url: shareUrl });

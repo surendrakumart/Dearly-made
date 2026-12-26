@@ -408,7 +408,7 @@ export function DirectLetterCanvas({
               >
                 {isRuledTypewriter
                   ? 'Ruled Notebook · Progressive Typewriter'
-                  : 'Dearly Made Stationery'}
+                  : 'Adorelet Stationery'}
               </span>
               <WaxSealOrnament tone={sealTone} size="sm" />
             </div>

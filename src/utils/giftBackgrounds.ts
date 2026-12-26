@@ -1,5 +1,5 @@
 /**
- * Full-screen gift background presets (independent of the Dearly Made app theme).
+ * Full-screen gift background presets (independent of the Adorelet app theme).
  * Provides curated heirloom palettes and adaptive contrast tokens so every letter,
  * Polaroid, scratch card, bouquet, and Spotify card stays cohesive and legible.
  */

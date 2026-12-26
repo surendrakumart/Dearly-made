@@ -319,7 +319,7 @@ export function getVisualQrFilename(slug: string): string {
       .toLowerCase()
       .replace(/[^a-z0-9-_]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'keepsake';
-  return `dearly-made-visual-qr-${safeSlug}.png`;
+  return `adorelet-visual-qr-${safeSlug}.png`;
 }
 
 export function getVisualQrProjectPhotos(project: GiftProject): ProjectPhotoChoice[] {

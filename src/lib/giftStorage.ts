@@ -862,7 +862,7 @@ export async function saveGiftToCloudOrLocal(
 
     if (error) {
       const reason = error.message || 'Supabase upsert failed';
-      console.error('[Dearly Made] Supabase gift save failed:', reason);
+      console.error('[Adorelet] Supabase gift save failed:', reason);
 
       if (isRlsPolicyViolationError(error)) {
         const hasSignedInUser = Boolean(options.userId && options.userId.trim());
@@ -909,7 +909,7 @@ export async function saveGiftToCloudOrLocal(
   } catch (err) {
     const reason =
       err instanceof Error && err.message ? err.message : 'Network error';
-    console.error('[Dearly Made] Supabase gift save error:', reason, err);
+    console.error('[Adorelet] Supabase gift save error:', reason, err);
     return {
       ok: true,
       source: 'local',
@@ -1004,7 +1004,7 @@ export async function loadGiftBySlug(
 
       if (error && !isNotFoundRowError(error)) {
         cloudError = error.message || 'Could not query Supabase gifts table';
-        console.error('[Dearly Made] Supabase gift load failed:', cloudError);
+        console.error('[Adorelet] Supabase gift load failed:', cloudError);
       } else if (data && isValidGiftProject(data.payload)) {
         const hydrated = hydrateProjectFromSupabaseRow(data, cleanSlug);
         return {
@@ -1016,7 +1016,7 @@ export async function loadGiftBySlug(
     } catch (err) {
       cloudError =
         err instanceof Error && err.message ? err.message : 'Network error';
-      console.error('[Dearly Made] Supabase gift load error:', cloudError, err);
+      console.error('[Adorelet] Supabase gift load error:', cloudError, err);
     }
   }
 
@@ -1262,7 +1262,7 @@ export async function listAllGiftsUnified(
 
     if (error) {
       const reason = error.message || 'Could not load cloud gifts';
-      console.error('[Dearly Made] Supabase gifts list failed:', reason);
+      console.error('[Adorelet] Supabase gifts list failed:', reason);
       return {
         items: mergeLocalAndCloudGifts(localGifts, []),
         cloudSynced: false,
@@ -1282,7 +1282,7 @@ export async function listAllGiftsUnified(
   } catch (err) {
     const reason =
       err instanceof Error && err.message ? err.message : 'Network error';
-    console.error('[Dearly Made] Supabase gifts list error:', reason, err);
+    console.error('[Adorelet] Supabase gifts list error:', reason, err);
     return {
       items: mergeLocalAndCloudGifts(localGifts, []),
       cloudSynced: false,
@@ -1376,7 +1376,7 @@ export async function deleteGiftUnified(
 
     if (error) {
       const reason = error.message || 'Could not delete keepsake from cloud.';
-      console.error('[Dearly Made] Supabase gift delete failed:', reason);
+      console.error('[Adorelet] Supabase gift delete failed:', reason);
       return {
         ok: false,
         deletedLocal: false,
@@ -1391,7 +1391,7 @@ export async function deleteGiftUnified(
   } catch (err) {
     const reason =
       err instanceof Error && err.message ? err.message : 'Network error';
-    console.error('[Dearly Made] Supabase gift delete error:', reason, err);
+    console.error('[Adorelet] Supabase gift delete error:', reason, err);
     return {
       ok: false,
       deletedLocal: false,

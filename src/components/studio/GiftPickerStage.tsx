@@ -234,7 +234,7 @@ export function GiftPickerStage({
             >
               <BrandMark className="h-6 w-8" />
               <span className="font-serif text-xl font-semibold tracking-tight text-ink">
-                Dearly Made
+                Adorelet
               </span>
             </Link>
           </div>

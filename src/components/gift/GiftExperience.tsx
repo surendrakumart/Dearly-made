@@ -383,7 +383,7 @@ export function GiftExperience({
     if (mode !== 'standalone') return;
     const previousTitle = document.title;
     const nextTitle =
-      project.teaserTitle.trim() || project.title.trim() || 'Dearly Made';
+      project.teaserTitle.trim() || project.title.trim() || 'Adorelet';
     document.title = nextTitle;
     return () => {
       document.title = previousTitle;
@@ -1192,7 +1192,7 @@ export function GiftExperience({
         ) : (
           <div className="inline-flex min-h-[44px] items-center gap-2 font-medium opacity-75">
             <BrandMark className="h-5 w-6" />
-            <span>Dearly Made</span>
+            <span>Adorelet</span>
           </div>
         )}
 

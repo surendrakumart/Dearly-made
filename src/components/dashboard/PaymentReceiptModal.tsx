@@ -51,11 +51,14 @@ export function PaymentReceiptModal({
   if (!payment) return null;
 
   const effectiveStatus = payment.payment_status || payment.status;
+  const isPremiumPurchase = payment.payment_type === 'premium_pass';
   const amountDisplay = resolveReceiptAmountDisplay(payment);
   const receiptDate = formatReceiptDateTime(payment.paid_at || payment.created_at);
-  const featureLabel = `${payment.feature_count} ${
-    payment.feature_count === 1 ? 'feature' : 'features'
-  }`;
+  const featureLabel = isPremiumPurchase
+    ? '30 gifts · 30-day pass'
+    : `${payment.feature_count} ${
+        payment.feature_count === 1 ? 'feature' : 'features'
+      }`;
 
   const statusText =
     effectiveStatus === 'paid'
@@ -97,7 +100,7 @@ export function PaymentReceiptModal({
               <WaxSealOrnament tone="gold" size="sm" />
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-subtle">
-                  Dearly Made Receipt
+                  Adorelet Receipt
                 </p>
                 <h2
                   id="payment-receipt-heading"
@@ -138,9 +141,12 @@ export function PaymentReceiptModal({
 
           <dl className="mt-5 divide-y divide-hairline/75 rounded-2xl border border-[#D8C39E]/80 bg-ivory px-4 text-xs">
             <div className="flex items-center justify-between gap-3 py-3">
-              <dt className="text-ink-muted">Gift Keepsake</dt>
+              <dt className="text-ink-muted">
+                {isPremiumPurchase ? 'Pass Plan' : 'Gift Keepsake'}
+              </dt>
               <dd className="max-w-[60%] truncate text-right font-semibold text-ink">
-                {payment.gift_title || payment.gift_id}
+                {payment.gift_title ||
+                  (isPremiumPurchase ? 'Adorelet Premium (30-Day Pass)' : payment.gift_id)}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3 py-3">
@@ -164,7 +170,12 @@ export function PaymentReceiptModal({
             <div className="flex items-center justify-between gap-3 py-3">
               <dt className="text-ink-muted">Payment Mode</dt>
               <dd className="font-semibold text-ink">
-                {payment.payment_mode || 'PayU Hosted Checkout'}
+                {payment.payment_mode ||
+                  (payment.payment_provider === 'adorelet_premium'
+                    ? 'Adorelet Premium'
+                    : payment.payment_provider === 'free_first_gift'
+                      ? 'Free 1st Gift'
+                      : 'PayU Hosted Checkout')}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3 py-3">

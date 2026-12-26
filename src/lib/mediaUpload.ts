@@ -714,7 +714,7 @@ export async function uploadImageMedia(
           ? err.message
           : 'Network or upload error';
       console.error(
-        `[Dearly Made] Cloudinary image upload failed: ${errorMessage}`,
+        `[Adorelet] Cloudinary image upload failed: ${errorMessage}`,
         err
       );
     }
@@ -808,7 +808,7 @@ export async function uploadDataUrlImage(
           ? err.message
           : 'Network or upload error';
       console.error(
-        `[Dearly Made] Cloudinary drawing upload failed: ${errorMessage}`,
+        `[Adorelet] Cloudinary drawing upload failed: ${errorMessage}`,
         err
       );
     }
@@ -881,7 +881,7 @@ export async function uploadAudioMedia(
           ? err.message
           : 'Network or upload error';
       console.error(
-        `[Dearly Made] Cloudinary audio upload failed: ${errorMessage}`,
+        `[Adorelet] Cloudinary audio upload failed: ${errorMessage}`,
         err
       );
     }

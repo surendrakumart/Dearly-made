@@ -18,7 +18,8 @@ export function Navbar() {
   const navigate = useNavigate();
   const prefersReducedMotion = useReducedMotion();
   const savedGiftsCount = useSavedGiftsCount();
-  const { user, signOut } = useAuth();
+  const { user, isAnonymous, signOut } = useAuth();
+  const isSignedInAccount = Boolean(user && !isAnonymous);
 
   const userDisplayName = getUserDisplayName(user);
   const userInitials = getUserInitials(user);
@@ -62,7 +63,7 @@ export function Navbar() {
         >
           <BrandMark className="h-8 w-9 transition-transform duration-200 group-hover:-rotate-3 sm:h-9 sm:w-10" />
           <span className="font-serif text-2xl font-semibold tracking-tight text-ink sm:text-[1.65rem]">
-            Dearly Made
+            Adorelet
           </span>
         </Link>
 
@@ -109,7 +110,7 @@ export function Navbar() {
 
         {/* Zone 3: Auth controls + Primary CTA on desktop + Menu toggle on mobile */}
         <div className="flex shrink-0 items-center gap-2.5">
-          {user ? (
+          {isSignedInAccount && user ? (
             <div className="hidden items-center gap-2 md:flex">
               <Link
                 to="/dashboard"
@@ -237,7 +238,7 @@ export function Navbar() {
                 </span>
               </NavLink>
 
-              {user ? (
+              {isSignedInAccount && user ? (
                 <div className="mt-1 flex items-center justify-between gap-2 rounded-xl border border-hairline bg-[#FCF9F2] px-3.5 py-2.5">
                   <div className="flex min-w-0 items-center gap-2.5">
                     {userAvatarUrl ? (

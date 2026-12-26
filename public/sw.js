@@ -1,4 +1,4 @@
-/* Dearly Made — Static-asset-only Service Worker.
+/* Adorelet — Static-asset-only Service Worker.
  * Strictly bypasses /api/*, PayU callbacks, Supabase auth/DB, Cloudinary,
  * navigation/HTML documents, and mutable draft/checkout queries.
  */

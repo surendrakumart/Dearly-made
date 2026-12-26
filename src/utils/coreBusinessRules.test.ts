@@ -369,7 +369,7 @@ test('Rule 6: Gifts with expires_at in the past route to the Expired Gift screen
   assert.equal(canExposeShareLink(loaded.project, nowMs), false);
 
   const seo = buildGiftSeoMeta(loaded.project, { isExpired: true });
-  assert.equal(seo.title, 'Expired Keepsake — Dearly Made');
+  assert.equal(seo.title, 'Expired Keepsake — Adorelet');
   assert.equal(seo.robots, 'noindex, nofollow');
 });
 

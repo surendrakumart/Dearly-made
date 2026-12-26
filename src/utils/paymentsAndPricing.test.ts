@@ -4,6 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   MAX_FEATURES_PER_GIFT,
+  PREMIUM_PASS_DAYS,
+  PREMIUM_PASS_GIFTS,
+  PREMIUM_PASS_PRICE_INR,
+  PREMIUM_PASS_PRICE_PAISE,
   PRICING_TIER_PAISE,
   calculateGiftPricing,
   computePaidAmountPaise,
@@ -16,6 +20,7 @@ import {
   type GiftProject,
 } from './giftProject';
 import {
+  PREMIUM_PASS_PRICE_PAISE as payuPremiumPricePaise,
   computePaidAmountPaise as payuComputePaidAmountPaise,
   computeServerGiftQuote,
   doesDraftMatchPurchasedFeatures,
@@ -31,6 +36,7 @@ import {
 } from '../../api/payu/_utils.js';
 import { handleClaimFreeGift } from '../../api/gifts/claim-free.js';
 import { handleCheckFreeGiftEligibility } from '../../api/gifts/eligibility.js';
+import { handleUsePremiumGift } from '../../api/gifts/use-premium.js';
 import { handlePayuInitiate } from '../../api/payu/initiate.js';
 import { handlePayuCallback } from '../../api/payu/callback.js';
 import { handlePayuWebhook } from '../../api/payu/webhook.js';
@@ -83,6 +89,8 @@ interface MockPaymentRow {
   txnid: string;
   payu_mihpayid: string | null;
   payment_provider: string;
+  payment_type?: 'gift' | 'premium_pass';
+  premium_pass_id?: string | null;
   payment_status: 'pending' | 'paid' | 'failed';
   payment_mode: string | null;
   status: 'created' | 'pending' | 'paid' | 'failed';
@@ -90,6 +98,18 @@ interface MockPaymentRow {
   payment_metadata: Record<string, unknown>;
   paid_at: string | null;
   created_at: string;
+}
+
+interface MockPremiumPassRow {
+  id: string;
+  user_id: string;
+  payment_id: string | null;
+  txnid: string;
+  gifts_total: number;
+  gifts_remaining: number;
+  starts_at: string;
+  expires_at: string;
+  status: 'active' | 'exhausted' | 'expired' | 'revoked';
 }
 
 function createInMemoryPayuBackend(options?: {
@@ -105,7 +125,7 @@ function createInMemoryPayuBackend(options?: {
 }) {
   const users = new Map<
     string,
-    { id: string; email: string; email_confirmed_at: string | null }
+    { id: string; email: string; email_confirmed_at: string | null; is_anonymous: boolean }
   >([
     [
       'token-alice',
@@ -113,6 +133,7 @@ function createInMemoryPayuBackend(options?: {
         id: 'user-alice',
         email: 'alice@example.com',
         email_confirmed_at: '2026-01-01T00:00:00.000Z',
+        is_anonymous: false,
       },
     ],
     [
@@ -121,6 +142,7 @@ function createInMemoryPayuBackend(options?: {
         id: 'user-bob',
         email: 'bob@example.com',
         email_confirmed_at: '2026-01-01T00:00:00.000Z',
+        is_anonymous: false,
       },
     ],
     [
@@ -129,6 +151,16 @@ function createInMemoryPayuBackend(options?: {
         id: 'user-unverified',
         email: 'unverified@example.com',
         email_confirmed_at: null,
+        is_anonymous: false,
+      },
+    ],
+    [
+      'token-anon-guest',
+      {
+        id: 'user-anon-guest',
+        email: '',
+        email_confirmed_at: null,
+        is_anonymous: true,
       },
     ],
   ]);
@@ -143,18 +175,20 @@ function createInMemoryPayuBackend(options?: {
     string,
     { id: string; gift_id: string; gift_slug: string; redeemed_at: string }
   >();
+  const premiumPasses = new Map<string, MockPremiumPassRow>();
   const gifts = new Map<string, MockGiftRow>();
   const paymentsByTxn = new Map<string, MockPaymentRow>();
   const sentEmails: Array<Record<string, unknown>> = [];
   const sentryEvents: Array<Record<string, unknown>> = [];
   let txnSeq = 1;
   let payRowSeq = 1;
+  let passSeq = 1;
 
   const payuMode = resolvePayuMode(options?.payuMode || 'test');
   const endpoints = getPayuEndpoints(payuMode);
   const payuKey = 'test_payu_key_123';
   const payuSalt = 'test_payu_salt_secret_xyz';
-  const appBaseUrl = 'https://dearlymade.example.com';
+  const appBaseUrl = 'https://adorelet.example.com';
 
   let verifyMockResult = options?.verifyResult ?? {
     ok: true,
@@ -261,7 +295,7 @@ function createInMemoryPayuBackend(options?: {
         id: `payrow_${payRowSeq}`,
         user_id: userId,
         gift_id: giftSlug,
-        gift_title: giftTitle || existing.title || 'Dearly Made Keepsake',
+        gift_title: giftTitle || existing.title || 'Adorelet Keepsake',
         feature_count: featureCount,
         purchased_features: [...features],
         amount_paise: 0,
@@ -381,12 +415,15 @@ function createInMemoryPayuBackend(options?: {
         txnid,
         payu_mihpayid: null,
         payment_provider: 'payu',
+        payment_type: 'gift',
+        premium_pass_id: null,
         payment_status: 'pending',
         payment_mode: null,
         status: 'pending',
         receipt_email_sent: false,
         payment_metadata: {
           source: 'initiate',
+          payment_type: 'gift',
           buyer_email: buyerEmail || null,
           buyer_name: buyerName || null,
           purchased_features: [...purchasedFeatures],
@@ -396,6 +433,263 @@ function createInMemoryPayuBackend(options?: {
       };
       paymentsByTxn.set(txnid, row);
       return row;
+    },
+
+    async upsertPendingPremiumPayuPayment({
+      userId,
+      orderId,
+      giftTitle,
+      amountPaise,
+      amountInr2Dec,
+      txnid,
+      buyerEmail,
+      buyerName,
+    }: {
+      userId: string;
+      orderId: string;
+      giftTitle: string;
+      amountPaise: number;
+      amountInr2Dec: string;
+      txnid: string;
+      buyerEmail: string;
+      buyerName: string;
+    }) {
+      const row: MockPaymentRow = {
+        id: `payrow_${payRowSeq++}`,
+        user_id: userId,
+        gift_id: orderId,
+        gift_title: giftTitle,
+        feature_count: 0,
+        purchased_features: [],
+        purchased_features_hash: null,
+        amount_paise: amountPaise,
+        payment_amount: Number(amountInr2Dec),
+        currency: 'INR',
+        txnid,
+        payu_mihpayid: null,
+        payment_provider: 'payu',
+        payment_type: 'premium_pass',
+        premium_pass_id: null,
+        payment_status: 'pending',
+        payment_mode: null,
+        status: 'pending',
+        receipt_email_sent: false,
+        payment_metadata: {
+          source: 'initiate_premium_pass',
+          payment_type: 'premium_pass',
+          buyer_email: buyerEmail || null,
+          buyer_name: buyerName || null,
+        },
+        paid_at: null,
+        created_at: fixedNow().toISOString(),
+      };
+      paymentsByTxn.set(txnid, row);
+      return row;
+    },
+
+    async findPremiumPassByTxnId(txnid: string) {
+      for (const pass of premiumPasses.values()) {
+        if (pass.txnid === txnid) {
+          return {
+            active: pass.status === 'active' && pass.gifts_remaining > 0,
+            passId: pass.id,
+            giftsTotal: pass.gifts_total,
+            giftsRemaining: pass.gifts_remaining,
+            startsAt: pass.starts_at,
+            expiresAt: pass.expires_at,
+            status: pass.status,
+          };
+        }
+      }
+      return null;
+    },
+
+    async grantPremiumPassAtomic({
+      userId,
+      paymentId,
+      txnid,
+      giftsTotal = 30,
+      durationDays = 30,
+    }: {
+      userId: string;
+      paymentId?: string | null;
+      txnid: string;
+      giftsTotal?: number;
+      durationDays?: number;
+    }) {
+      for (const pass of premiumPasses.values()) {
+        if (pass.txnid === txnid) {
+          return {
+            active: pass.status === 'active' && pass.gifts_remaining > 0,
+            passId: pass.id,
+            giftsTotal: pass.gifts_total,
+            giftsRemaining: pass.gifts_remaining,
+            startsAt: pass.starts_at,
+            expiresAt: pass.expires_at,
+            status: pass.status,
+          };
+        }
+      }
+      const now = fixedNow();
+      const expiresAt = new Date(
+        now.getTime() + durationDays * 24 * 60 * 60 * 1000
+      ).toISOString();
+      const pass: MockPremiumPassRow = {
+        id: `pass_${passSeq++}`,
+        user_id: userId,
+        payment_id: paymentId || null,
+        txnid,
+        gifts_total: giftsTotal,
+        gifts_remaining: giftsTotal,
+        starts_at: now.toISOString(),
+        expires_at: expiresAt,
+        status: 'active',
+      };
+      premiumPasses.set(pass.id, pass);
+      const payRow = paymentsByTxn.get(txnid);
+      if (payRow && !payRow.premium_pass_id) {
+        paymentsByTxn.set(txnid, { ...payRow, premium_pass_id: pass.id });
+      }
+      return {
+        active: true,
+        passId: pass.id,
+        giftsTotal: pass.gifts_total,
+        giftsRemaining: pass.gifts_remaining,
+        startsAt: pass.starts_at,
+        expiresAt: pass.expires_at,
+        status: pass.status,
+      };
+    },
+
+    async getPremiumPassSummary(userId: string) {
+      const nowMs = fixedNow().getTime();
+      const activePasses = [...premiumPasses.values()]
+        .filter(
+          (p) =>
+            p.user_id === userId &&
+            p.status === 'active' &&
+            p.gifts_remaining > 0 &&
+            new Date(p.expires_at).getTime() > nowMs
+        )
+        .sort(
+          (a, b) =>
+            new Date(a.expires_at).getTime() - new Date(b.expires_at).getTime()
+        );
+      const pass = activePasses[0];
+      if (!pass) return null;
+      return {
+        active: true,
+        passId: pass.id,
+        giftsTotal: pass.gifts_total,
+        giftsRemaining: pass.gifts_remaining,
+        startsAt: pass.starts_at,
+        expiresAt: pass.expires_at,
+        status: pass.status,
+      };
+    },
+
+    async consumePremiumGiftAtomic({
+      userId,
+      giftSlug,
+      giftTitle,
+      features,
+      featureCount,
+      finalisedAt,
+      expiresAt,
+      buyerEmail,
+      buyerName,
+    }: {
+      userId: string;
+      giftId?: string;
+      giftSlug: string;
+      giftTitle?: string;
+      features: string[];
+      featureCount: number;
+      finalisedAt: string;
+      expiresAt: string;
+      buyerEmail?: string;
+      buyerName?: string;
+    }) {
+      const existing = gifts.get(giftSlug);
+      if (!existing || existing.user_id !== userId) {
+        return { ok: false, outcome: 'error', reason: 'Gift draft not found.' };
+      }
+      if (existing.status === 'finalised') {
+        return { ok: false, outcome: 'already_finalised', reason: 'Already finalised.' };
+      }
+      const nowMs = fixedNow().getTime();
+      const activePass = [...premiumPasses.values()]
+        .filter(
+          (p) =>
+            p.user_id === userId &&
+            p.status === 'active' &&
+            p.gifts_remaining > 0 &&
+            new Date(p.expires_at).getTime() > nowMs
+        )
+        .sort(
+          (a, b) =>
+            new Date(a.expires_at).getTime() - new Date(b.expires_at).getTime()
+        )[0];
+
+      if (!activePass) {
+        return {
+          ok: false,
+          outcome: 'no_active_pass',
+          reason: 'No active Adorelet Premium pass with remaining gifts was found.',
+        };
+      }
+
+      const nextRemaining = activePass.gifts_remaining - 1;
+      const updatedPass: MockPremiumPassRow = {
+        ...activePass,
+        gifts_remaining: nextRemaining,
+        status: nextRemaining <= 0 ? 'exhausted' : 'active',
+      };
+      premiumPasses.set(activePass.id, updatedPass);
+
+      const premTxn = `PREM_${payRowSeq++}`;
+      paymentsByTxn.set(premTxn, {
+        id: `payrow_${payRowSeq}`,
+        user_id: userId,
+        gift_id: giftSlug,
+        gift_title: giftTitle || existing.title || 'Adorelet Keepsake',
+        feature_count: featureCount,
+        purchased_features: [...features],
+        amount_paise: 0,
+        payment_amount: 0,
+        currency: 'INR',
+        txnid: premTxn,
+        payu_mihpayid: null,
+        payment_provider: 'adorelet_premium',
+        payment_type: 'gift',
+        premium_pass_id: activePass.id,
+        payment_status: 'paid',
+        payment_mode: 'Adorelet Premium Pass',
+        status: 'paid',
+        receipt_email_sent: true,
+        payment_metadata: {
+          source: 'adorelet_premium_rpc',
+          premium_pass_id: activePass.id,
+          gifts_remaining_after: nextRemaining,
+          buyer_email: buyerEmail || null,
+          buyer_name: buyerName || null,
+        },
+        paid_at: finalisedAt,
+        created_at: finalisedAt,
+      });
+
+      const updatedGift: MockGiftRow = {
+        ...existing,
+        status: 'finalised',
+        finalised_at: finalisedAt,
+        published_at: finalisedAt,
+        expires_at: expiresAt,
+        purchased_features: [...features],
+        active_payment_status: 'paid',
+        locked_at: finalisedAt,
+      };
+      gifts.set(giftSlug, updatedGift);
+      return { ok: true, outcome: 'published', gift: updatedGift, pass: updatedPass };
     },
 
     async findPaymentByTxnId(txnid: string) {
@@ -503,6 +797,7 @@ function createInMemoryPayuBackend(options?: {
     gifts,
     profiles,
     freeRedemptions,
+    premiumPasses,
     paymentsByTxn,
     sentEmails,
     sentryEvents,
@@ -669,7 +964,7 @@ describe('PayU Crypto, Endpoints & Body Parsing', () => {
       key,
       txnid: 'DM_TXN_1',
       amount: '15.00',
-      productinfo: 'Dearly Made Keepsake (3 features)',
+      productinfo: 'Adorelet Keepsake (3 features)',
       firstname: 'Bob',
       email: 'bob@example.com',
       udf1: 'slug-1',
@@ -683,7 +978,7 @@ describe('PayU Crypto, Endpoints & Body Parsing', () => {
       udf1: 'slug-1',
       email: 'bob@example.com',
       firstname: 'Bob',
-      productinfo: 'Dearly Made Keepsake (3 features)',
+      productinfo: 'Adorelet Keepsake (3 features)',
       amount: '15.00',
       txnid: 'DM_TXN_1',
       key,
@@ -694,7 +989,7 @@ describe('PayU Crypto, Endpoints & Body Parsing', () => {
           key,
           txnid: 'DM_TXN_1',
           amount: '15.00',
-          productinfo: 'Dearly Made Keepsake (3 features)',
+          productinfo: 'Adorelet Keepsake (3 features)',
           firstname: 'Bob',
           email: 'bob@example.com',
           udf1: 'slug-1',
@@ -713,7 +1008,7 @@ describe('PayU Crypto, Endpoints & Body Parsing', () => {
       udf1: 'slug-1',
       email: 'bob@example.com',
       firstname: 'Bob',
-      productinfo: 'Dearly Made Keepsake (3 features)',
+      productinfo: 'Adorelet Keepsake (3 features)',
       amount: '15.00',
       txnid: 'DM_TXN_1',
       key,
@@ -726,7 +1021,7 @@ describe('PayU Crypto, Endpoints & Body Parsing', () => {
           key,
           txnid: 'DM_TXN_1',
           amount: '15.00',
-          productinfo: 'Dearly Made Keepsake (3 features)',
+          productinfo: 'Adorelet Keepsake (3 features)',
           firstname: 'Bob',
           email: 'bob@example.com',
           udf1: 'slug-1',
@@ -1337,5 +1632,276 @@ describe('PayU Database Migration 003 Contract', () => {
       assert.doesNotMatch(code, /status:\s*['"]finalised['"]/);
       assert.match(code, /Publish your gift to generate its shareable QR code/i);
     }
+  });
+});
+
+describe('Anonymous Guest Paid Checkout & Adorelet Premium (₹150 · 30 Gifts · 30 Days)', () => {
+  it('allows anonymous Supabase guests to pay via PayU without FREE_GIFT_AVAILABLE, emails gift link, and blocks free claims', async () => {
+    const env = createInMemoryPayuBackend();
+    env.seedGift('anon-paid-gift', 'user-anon-guest', ['letter', 'bouquet']);
+
+    // Anonymous guest is NOT eligible for free 1st gift
+    const anonElig = await handleCheckFreeGiftEligibility(
+      { authHeader: 'Bearer token-anon-guest' },
+      env.deps
+    );
+    assert.equal(anonElig.status, 200);
+    assert.equal(anonElig.body.eligible, false);
+    assert.equal(anonElig.body.isAnonymous, true);
+
+    const anonFreeBlocked = await handleClaimFreeGift(
+      { authHeader: 'Bearer token-anon-guest', body: { orderId: 'anon-paid-gift' } },
+      env.deps
+    );
+    assert.equal(anonFreeBlocked.status, 403);
+    assert.equal(anonFreeBlocked.body.code, 'ANONYMOUS_NOT_ELIGIBLE');
+
+    // Missing buyer email on anonymous PayU checkout fails with 400
+    const missingEmailRes = await handlePayuInitiate(
+      {
+        authHeader: 'Bearer token-anon-guest',
+        body: { orderId: 'anon-paid-gift' },
+      },
+      env.deps
+    );
+    assert.equal(missingEmailRes.status, 400);
+
+    // Valid buyer email succeeds (NEVER blocked with FREE_GIFT_AVAILABLE)
+    const initRes = await handlePayuInitiate(
+      {
+        authHeader: 'Bearer token-anon-guest',
+        body: {
+          orderId: 'anon-paid-gift',
+          email: 'guest.buyer@example.com',
+          firstname: 'Guest',
+        },
+      },
+      env.deps
+    );
+    assert.equal(initRes.status, 200);
+    assert.equal(initRes.body.amount, '15.00');
+    assert.equal(initRes.body.params?.email, 'guest.buyer@example.com');
+
+    const params = initRes.body.params as Record<string, string>;
+    const reverseHash = generatePayuReverseHash({
+      salt: env.payuSalt,
+      status: 'success',
+      udf1: params.udf1,
+      email: params.email,
+      firstname: params.firstname,
+      productinfo: params.productinfo,
+      amount: params.amount,
+      txnid: params.txnid,
+      key: env.payuKey,
+    });
+
+    const cbRes = await handlePayuCallback(
+      {
+        body: {
+          key: env.payuKey,
+          txnid: params.txnid,
+          amount: params.amount,
+          productinfo: params.productinfo,
+          firstname: params.firstname,
+          email: params.email,
+          udf1: params.udf1,
+          status: 'success',
+          unmappedstatus: 'captured',
+          mihpayid: 'MIH_ANON_PAID',
+          mode: 'UPI',
+          hash: reverseHash,
+        },
+      },
+      env.deps
+    );
+
+    assert.equal(cbRes.status, 303);
+    assert.equal(
+      cbRes.location,
+      `${env.appBaseUrl}/?payment=success&order=anon-paid-gift`
+    );
+    assert.equal(env.gifts.get('anon-paid-gift')?.status, 'finalised');
+    assert.equal(env.sentEmails.length, 1);
+    assert.equal(env.sentEmails[0].toEmail, 'guest.buyer@example.com');
+    assert.equal(
+      env.sentEmails[0].giftUrl,
+      `${env.appBaseUrl}/gift/anon-paid-gift`
+    );
+  });
+
+  it('requires login for Adorelet Premium (₹150), activates 30-day 30-gift pass on PayU settlement, and deducts gifts atomically', async () => {
+    assert.equal(PREMIUM_PASS_PRICE_PAISE, 15000);
+    assert.equal(payuPremiumPricePaise, 15000);
+    assert.equal(PREMIUM_PASS_PRICE_INR, 150);
+    assert.equal(PREMIUM_PASS_GIFTS, 30);
+    assert.equal(PREMIUM_PASS_DAYS, 30);
+
+    const env = createInMemoryPayuBackend();
+
+    // Anonymous guest cannot buy or use Adorelet Premium
+    const anonPremInit = await handlePayuInitiate(
+      {
+        authHeader: 'Bearer token-anon-guest',
+        body: { purchaseType: 'premium_pass', email: 'guest@example.com' },
+      },
+      env.deps
+    );
+    assert.equal(anonPremInit.status, 403);
+    assert.equal(anonPremInit.body.code, 'LOGIN_REQUIRED_FOR_PREMIUM');
+
+    const anonUsePrem = await handleUsePremiumGift(
+      {
+        authHeader: 'Bearer token-anon-guest',
+        body: { orderId: 'anything' },
+      },
+      env.deps
+    );
+    assert.equal(anonUsePrem.status, 403);
+    assert.equal(anonUsePrem.body.code, 'LOGIN_REQUIRED_FOR_PREMIUM');
+
+    // Signed-in user initiates ₹150.00 Adorelet Premium PayU checkout
+    const initPrem = await handlePayuInitiate(
+      {
+        authHeader: 'Bearer token-bob',
+        body: {
+          purchaseType: 'premium_pass',
+          amount: '1.00', // tampering ignored
+        },
+      },
+      env.deps
+    );
+    assert.equal(initPrem.status, 200);
+    assert.equal(initPrem.body.paymentType, 'premium_pass');
+    assert.equal(initPrem.body.amount, '150.00');
+    assert.equal(initPrem.body.giftsTotal, 30);
+    assert.equal(initPrem.body.durationDays, 30);
+    const params = initPrem.body.params as Record<string, string>;
+    assert.equal(params.udf2, 'premium_pass');
+
+    const reverseHash = generatePayuReverseHash({
+      salt: env.payuSalt,
+      status: 'success',
+      udf1: params.udf1,
+      udf2: params.udf2,
+      email: params.email,
+      firstname: params.firstname,
+      productinfo: params.productinfo,
+      amount: params.amount,
+      txnid: params.txnid,
+      key: env.payuKey,
+    });
+
+    const cbPrem = await handlePayuCallback(
+      {
+        body: {
+          key: env.payuKey,
+          txnid: params.txnid,
+          amount: params.amount,
+          productinfo: params.productinfo,
+          firstname: params.firstname,
+          email: params.email,
+          udf1: params.udf1,
+          udf2: params.udf2,
+          status: 'success',
+          unmappedstatus: 'captured',
+          mihpayid: 'MIH_PREM_150',
+          mode: 'UPI',
+          hash: reverseHash,
+        },
+      },
+      env.deps
+    );
+    assert.equal(cbPrem.status, 303);
+    assert.equal(
+      cbPrem.location,
+      `${env.appBaseUrl}/?payment=success&order=${encodeURIComponent(params.udf1)}&type=premium`
+    );
+    assert.equal(env.premiumPasses.size, 1);
+    assert.equal(env.sentEmails.length, 1);
+    assert.equal(env.sentEmails[0].paymentType, 'premium_pass');
+
+    // Verify endpoint returns active pass details idempotently without re-emailing
+    const verifyRes = await handlePayuVerify(
+      { authHeader: 'Bearer token-bob', body: { orderId: params.udf1 } },
+      env.deps
+    );
+    assert.equal(verifyRes.status, 200);
+    assert.equal(verifyRes.body.paymentType, 'premium_pass');
+    assert.equal(
+      (verifyRes.body as { premiumPass?: { giftsRemaining?: number } }).premiumPass
+        ?.giftsRemaining,
+      30
+    );
+    assert.equal(env.sentEmails.length, 1);
+
+    // Client pricing shows ₹0 when active Premium pass exists
+    const draftForQuote = makeProjectWithChapters([
+      'letter',
+      'bouquet',
+      'polaroids',
+      'balloons',
+      'scratch_card',
+    ]);
+    const premClientQuote = calculateGiftPricing(draftForQuote, {
+      freeGiftUsed: true,
+      hasActivePremiumPass: true,
+      premiumGiftsRemaining: 30,
+    });
+    assert.equal(premClientQuote.isPremiumPass, true);
+    assert.equal(premClientQuote.amountPaise, 0);
+    assert.match(premClientQuote.badgeLabel, /30/);
+
+    // Consume 1 credit via /api/gifts/use-premium -> 30 becomes 29 & gift finalised
+    env.seedGift('bob-premium-gift-1', 'user-bob', [
+      'letter',
+      'bouquet',
+      'polaroids',
+      'balloons',
+      'scratch_card',
+    ]);
+    const useRes = await handleUsePremiumGift(
+      { authHeader: 'Bearer token-bob', body: { orderId: 'bob-premium-gift-1' } },
+      env.deps
+    );
+    assert.equal(useRes.status, 200);
+    assert.equal(useRes.body.usedPremiumPass, true);
+    assert.equal(useRes.body.gift?.status, 'finalised');
+    assert.equal(useRes.body.premiumPass?.giftsRemaining, 29);
+    assert.equal(env.sentEmails.length, 2);
+
+    // Exhaust pass credits and verify next publish returns 409 NO_ACTIVE_PREMIUM_PASS
+    for (const pass of env.premiumPasses.values()) {
+      pass.gifts_remaining = 0;
+      pass.status = 'exhausted';
+    }
+    env.seedGift('bob-premium-exhausted', 'user-bob', ['letter']);
+    const exhaustedRes = await handleUsePremiumGift(
+      {
+        authHeader: 'Bearer token-bob',
+        body: { orderId: 'bob-premium-exhausted' },
+      },
+      env.deps
+    );
+    assert.equal(exhaustedRes.status, 409);
+    assert.equal(exhaustedRes.body.code, 'NO_ACTIVE_PREMIUM_PASS');
+  });
+
+  it('Migration 006 creates premium_passes, payment_type, and atomic grant/consume RPCs with search_path=""', () => {
+    const migrationPath = path.resolve(
+      process.cwd(),
+      'supabase/migrations/006_adorelet_premium_and_anon_checkout.sql'
+    );
+    const sql = fs.readFileSync(migrationPath, 'utf8');
+
+    assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.premium_passes/i);
+    assert.match(sql, /gifts_total INTEGER NOT NULL DEFAULT 30/i);
+    assert.match(sql, /gifts_remaining INTEGER NOT NULL DEFAULT 30/i);
+    assert.match(sql, /ADD COLUMN IF NOT EXISTS payment_type TEXT NOT NULL DEFAULT 'gift'/i);
+    assert.match(sql, /CREATE OR REPLACE FUNCTION public\.grant_adorelet_premium_pass/i);
+    assert.match(sql, /CREATE OR REPLACE FUNCTION public\.consume_adorelet_premium_gift/i);
+    assert.match(sql, /SET search_path = ''/i);
+    assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.consume_adorelet_premium_gift[\s\S]*TO service_role/i);
+    assert.doesNotMatch(sql, /DROP TABLE/i);
+    assert.doesNotMatch(sql, /DROP COLUMN/i);
   });
 });

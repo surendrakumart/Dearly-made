@@ -14,7 +14,7 @@ test('Heart QR Code defines exactly 3 preset palettes: Velvet Rose, Blush Pink, 
   );
   assert.equal(
     getHeartQrFilename('Our Anniversary Gift!'),
-    'dearly-made-heart-qr-our-anniversary-gift.png'
+    'adorelet-heart-qr-our-anniversary-gift.png'
   );
 });
 

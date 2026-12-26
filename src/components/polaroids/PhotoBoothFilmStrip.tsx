@@ -50,7 +50,7 @@ export function PhotoBoothFilmStrip({
   const displayDate =
     stripDate.trim() ||
     photos.find((p) => p.date.trim())?.date.trim() ||
-    '35MM · DEARLY MADE';
+    '35MM · ADORELET';
 
   const renderSidePolaroid = (
     photo: PolaroidPhotoItem,

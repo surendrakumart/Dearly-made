@@ -35,14 +35,18 @@ export interface AuthActionResult {
   isIframeBlocked?: boolean;
   shouldSwitchToSignUp?: boolean;
   autoSwitchedToSignUp?: boolean;
+  accessToken?: string;
+  userId?: string;
 }
 
 export interface AuthContextValue {
   user: User | null;
   session: Session | null;
+  isAnonymous: boolean;
   loading: boolean;
   isConfigured: boolean;
   signInWithGoogle: () => Promise<AuthActionResult>;
+  signInAnonymously: () => Promise<AuthActionResult>;
   signInWithEmail: (email: string, password: string) => Promise<AuthActionResult>;
   signUpWithEmail: (email: string, password: string) => Promise<AuthActionResult>;
   sendEmailOtp: (email: string) => Promise<AuthActionResult>;
@@ -87,7 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       })
       .catch((err) => {
-        console.error('[Dearly Made] Auth session check failed:', err);
+        console.error('[Adorelet] Auth session check failed:', err);
         if (!mounted) return;
         setSession(null);
         setUser(null);
@@ -143,10 +147,67 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return { ok: true };
     } catch (err) {
-      console.error('[Dearly Made] Google sign-in error:', err);
+      console.error('[Adorelet] Google sign-in error:', err);
       return {
         ok: false,
         message: GOOGLE_IFRAME_BLOCKED_MESSAGE,
+      };
+    }
+  }, []);
+
+  const signInAnonymously = useCallback(async (): Promise<AuthActionResult> => {
+    const client = getSupabaseClient();
+    if (!client) {
+      return {
+        ok: false,
+        message: SUPABASE_NOT_CONFIGURED_MESSAGE,
+      };
+    }
+
+    try {
+      const existing = await client.auth.getSession();
+      if (existing.data.session?.user && existing.data.session.access_token) {
+        setSession(existing.data.session);
+        setUser(existing.data.session.user);
+        return {
+          ok: true,
+          accessToken: existing.data.session.access_token,
+          userId: existing.data.session.user.id,
+        };
+      }
+
+      const { data, error } = await client.auth.signInAnonymously();
+      if (error) {
+        return {
+          ok: false,
+          message: mapSupabaseAuthError(error.message),
+        };
+      }
+
+      const nextSession = data.session ?? null;
+      const nextUser = data.user ?? nextSession?.user ?? null;
+      setSession(nextSession);
+      setUser(nextUser);
+
+      if (!nextSession?.access_token || !nextUser?.id) {
+        return {
+          ok: false,
+          message:
+            'Could not start a guest checkout session right now. Please sign in or try again.',
+        };
+      }
+
+      return {
+        ok: true,
+        accessToken: nextSession.access_token,
+        userId: nextUser.id,
+      };
+    } catch (err) {
+      console.error('[Adorelet] Anonymous checkout session error:', err);
+      return {
+        ok: false,
+        message:
+          'Unable to start guest checkout right now. Please check your connection and try again.',
       };
     }
   }, []);
@@ -248,7 +309,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         return { ok: false, message: mapSupabaseAuthError(error.message) };
       } catch (err) {
-        console.error('[Dearly Made] Email sign-in error:', err);
+        console.error('[Adorelet] Email sign-in error:', err);
         return {
           ok: false,
           message: 'Unable to sign in right now. Please check your connection.',
@@ -301,7 +362,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           message: EMAIL_CONFIRMATION_MESSAGE,
         };
       } catch (err) {
-        console.error('[Dearly Made] Email sign-up error:', err);
+        console.error('[Adorelet] Email sign-up error:', err);
         return {
           ok: false,
           message: 'Unable to create an account right now. Please try again.',
@@ -334,7 +395,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           message: OTP_SENT_MESSAGE,
         };
       } catch (err) {
-        console.error('[Dearly Made] Email OTP send error:', err);
+        console.error('[Adorelet] Email OTP send error:', err);
         return {
           ok: false,
           message: 'Could not send a verification code right now. Please try again.',
@@ -375,7 +436,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(data.user ?? data.session?.user ?? null);
         return { ok: true };
       } catch (err) {
-        console.error('[Dearly Made] Email OTP verify error:', err);
+        console.error('[Adorelet] Email OTP verify error:', err);
         return {
           ok: false,
           message: 'Could not verify that code right now. Please try again.',
@@ -416,7 +477,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           message: OTP_RESENT_MESSAGE,
         };
       } catch (err) {
-        console.error('[Dearly Made] Email OTP resend error:', err);
+        console.error('[Adorelet] Email OTP resend error:', err);
         return {
           ok: false,
           message: 'Could not resend the code right now. Please wait a moment.',
@@ -451,7 +512,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           message: PASSWORD_RESET_SENT_MESSAGE,
         };
       } catch (err) {
-        console.error('[Dearly Made] Password reset error:', err);
+        console.error('[Adorelet] Password reset error:', err);
         return {
           ok: false,
           message: 'Could not send reset email right now. Please try again.',
@@ -477,7 +538,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       return { ok: true };
     } catch (err) {
-      console.error('[Dearly Made] Sign-out error:', err);
+      console.error('[Adorelet] Sign-out error:', err);
       return {
         ok: false,
         message: 'Could not sign out cleanly. Please refresh and try again.',
@@ -485,13 +546,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const isAnonymous = Boolean(user?.is_anonymous);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       session,
+      isAnonymous,
       loading,
       isConfigured: configured,
       signInWithGoogle,
+      signInAnonymously,
       signInWithEmail,
       signUpWithEmail,
       sendEmailOtp,
@@ -503,9 +568,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [
       user,
       session,
+      isAnonymous,
       loading,
       configured,
       signInWithGoogle,
+      signInAnonymously,
       signInWithEmail,
       signUpWithEmail,
       sendEmailOtp,

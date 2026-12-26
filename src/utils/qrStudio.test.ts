@@ -99,11 +99,11 @@ describe('qrStudio utilities', () => {
   it('generates clean download filenames', () => {
     assert.equal(
       getQrExportFilename('my-sunday-letter'),
-      'dearly-made-qr-my-sunday-letter.png'
+      'adorelet-qr-my-sunday-letter.png'
     );
     assert.equal(
       getQrExportFilename('  My Gift! 2026  '),
-      'dearly-made-qr-my-gift-2026.png'
+      'adorelet-qr-my-gift-2026.png'
     );
   });
 });

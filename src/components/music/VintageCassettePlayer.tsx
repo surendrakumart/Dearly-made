@@ -157,7 +157,7 @@ export function VintageCassettePlayer({
       <div className="rounded-2xl border border-hairline/90 bg-ivory px-4 py-3 shadow-inner">
         <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-subtle">
           <span>Side A &middot; Personal Tape</span>
-          <span>Dearly Made</span>
+          <span>Adorelet</span>
         </div>
 
         <div className="mt-1.5 border-b border-dashed border-gold/55 pb-2">

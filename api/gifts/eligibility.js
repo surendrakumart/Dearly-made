@@ -26,6 +26,7 @@ export function createEligibilityDeps() {
         id: data.user.id,
         email: data.user.email || null,
         email_confirmed_at: data.user.email_confirmed_at ?? null,
+        is_anonymous: Boolean(data.user.is_anonymous),
       };
     },
 
@@ -53,6 +54,31 @@ export function createEligibilityDeps() {
       };
     },
 
+    async getPremiumPassSummary(userId) {
+      const nowIso = new Date().toISOString();
+      const { data, error } = await supabaseAdmin
+        .from('premium_passes')
+        .select('id, gifts_total, gifts_remaining, starts_at, expires_at, status')
+        .eq('user_id', userId)
+        .eq('status', 'active')
+        .gt('gifts_remaining', 0)
+        .gt('expires_at', nowIso)
+        .order('expires_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (error || !data) return null;
+      return {
+        active: true,
+        passId: data.id,
+        giftsTotal: data.gifts_total,
+        giftsRemaining: data.gifts_remaining,
+        startsAt: data.starts_at,
+        expiresAt: data.expires_at,
+        status: data.status,
+      };
+    },
+
     async reportSentry(eventParams) {
       return reportServerSentryEvent(eventParams);
     },
@@ -70,8 +96,26 @@ export async function handleCheckFreeGiftEligibility({ authHeader }, deps) {
     return { status: 401, body: { error: 'Invalid or expired session token.' } };
   }
 
+  if (user.is_anonymous) {
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        eligible: false,
+        freeGiftUsed: true,
+        emailVerified: false,
+        isAnonymous: true,
+        redeemedAt: null,
+        premiumPass: null,
+      },
+    };
+  }
+
   const emailVerified = Boolean(user.email_confirmed_at);
-  const { freeGiftUsed, redeemedAt } = await deps.getRedemptionState(user.id);
+  const [{ freeGiftUsed, redeemedAt }, premiumPass] = await Promise.all([
+    deps.getRedemptionState(user.id),
+    deps.getPremiumPassSummary ? deps.getPremiumPassSummary(user.id) : Promise.resolve(null),
+  ]);
 
   return {
     status: 200,
@@ -80,7 +124,9 @@ export async function handleCheckFreeGiftEligibility({ authHeader }, deps) {
       eligible: !freeGiftUsed && emailVerified,
       freeGiftUsed,
       emailVerified,
+      isAnonymous: false,
       redeemedAt,
+      premiumPass: premiumPass ?? null,
     },
   };
 }

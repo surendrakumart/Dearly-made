@@ -62,12 +62,12 @@ export function RefundsPage() {
               </p>
               <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-muted">
                 <li>
-                  <strong className="font-semibold text-[#233329]">No change-of-mind refunds after publication:</strong>{' '}
-                  Once payment succeeds and your keepsake link is published, the service has been delivered in full. Orders cannot be cancelled or refunded for change of mind, recipient non-opening, or creator typos after sealing.
+                  <strong className="font-semibold text-[#233329]">No change-of-mind refunds after publication or pass activation:</strong>{' '}
+                  Once payment succeeds and your keepsake link is published (or your Adorelet Premium 30-day pass is activated), the service has been delivered in full. Orders cannot be cancelled or refunded for change of mind, recipient non-opening, unused Premium gift credits after 30 days, or creator typos after sealing.
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">Preview thoroughly before paying:</strong>{' '}
-                  Every keepsake can be drafted locally and tested end-to-end with &ldquo;Play Unwrap&rdquo; and &ldquo;Preview&rdquo; at zero cost before signing in or starting PayU checkout. Your first keepsake (up to 5 features) is free (₹0) per verified account.
+                  Every keepsake can be drafted locally and tested end-to-end with &ldquo;Play Unwrap&rdquo; and &ldquo;Preview&rdquo; at zero cost before starting PayU checkout. Signed-in verified accounts also receive their first keepsake (up to 5 features) free (₹0).
                 </li>
               </ul>
             </section>
@@ -143,7 +143,7 @@ export function RefundsPage() {
                   Your <strong className="font-semibold text-[#233329]">Gift ID / slug</strong> (if shown) and your{' '}
                   <strong className="font-semibold text-[#233329]">PayU Transaction ID (<code className="rounded bg-[#EFEAE0] px-1 py-0.5 font-mono text-xs text-[#233329]">txnid</code>)</strong> or Payment ID (<code className="rounded bg-[#EFEAE0] px-1 py-0.5 font-mono text-xs text-[#233329]">mihpayid</code>)
                 </li>
-                <li>The approximate date, INR amount (₹10, ₹15, or ₹20), and screenshot or UPI reference if applicable</li>
+                <li>The approximate date, INR amount (₹10, ₹15, ₹20, or ₹150 for Adorelet Premium), and screenshot or UPI reference if applicable</li>
               </ul>
 
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D8C39E]/80 bg-[#FCF9F2] p-4 sm:p-5">

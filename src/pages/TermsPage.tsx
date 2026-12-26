@@ -52,20 +52,20 @@ export function TermsPage() {
                 1. Free 1st Gift Trial &amp; Per-Gift INR Pricing
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
-                Browsing templates and drafting keepsakes inside Studio is free and local-first. When you sign in and publish a live 90-day keepsake link, transparent per-gift pricing applies in Indian Rupees (INR):
+                Browsing templates and drafting keepsakes inside Studio is free and local-first. Paid keepsakes can be published without an account via guest checkout (your gift link and receipt are emailed to the address you provide at PayU checkout), or by signing in to claim your free 1st gift or use Adorelet Premium. Pricing applies in Indian Rupees (INR):
               </p>
               <div className="mt-3.5 overflow-hidden rounded-2xl border border-[#D8C39E]/85 bg-ivory text-xs">
                 <table className="w-full border-collapse text-left">
                   <thead>
                     <tr className="border-b border-hairline bg-[#F5F0E6] text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
-                      <th className="px-4 py-2.5">Keepsake Tier</th>
+                      <th className="px-4 py-2.5">Keepsake Tier / Pass</th>
                       <th className="px-4 py-2.5 text-right">One-Time Fee (INR)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-hairline/75 text-ink">
                     <tr>
                       <td className="px-4 py-2.5 font-medium">
-                        1st Published Gift (Trial &middot; up to 5 features)
+                        1st Published Gift (Verified Accounts &middot; up to 5 features)
                       </td>
                       <td className="px-4 py-2.5 text-right font-semibold text-teal-dark">
                         Free
@@ -89,21 +89,33 @@ export function TermsPage() {
                         ₹20
                       </td>
                     </tr>
+                    <tr className="bg-[#FAF5EB]">
+                      <td className="px-4 py-2.5 font-medium">
+                        Adorelet Premium Pass (Signed-In Accounts &middot; 30 gifts over 30 days)
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-[#233329]">
+                        ₹150
+                      </td>
+                    </tr>
                   </tbody>
                 </table>
               </div>
               <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-muted">
                 <li>
-                  <strong className="font-semibold text-[#233329]">Account &amp; Email OTP sign-in:</strong>{' '}
-                  Publishing keepsakes requires signing in with a valid email address (via 6-digit Email OTP or Google authentication). You are responsible for keeping your inbox and OTP codes private and for activity saved under your account.
+                  <strong className="font-semibold text-[#233329]">Guest checkout vs. verified accounts:</strong>{' '}
+                  You may pay for and publish individual keepsakes without logging in by providing a valid delivery email address before PayU checkout. Your free first gift and Adorelet Premium passes require signing in with a verified email address (6-digit Email OTP or Google authentication).
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">One free trial per verified account:</strong>{' '}
-                  Your first published keepsake is free (₹0, including up to all 5 features). Once claimed, the free trial remains used for your account even if you later delete that first keepsake.
+                  Your first published keepsake on a verified non-anonymous account is free (₹0, including up to all 5 features). Once claimed, the free trial remains used for your account even if you later delete that first keepsake.
+                </li>
+                <li>
+                  <strong className="font-semibold text-[#233329]">Adorelet Premium 30-day pass:</strong>{' '}
+                  A one-time ₹150 PayU payment grants signed-in accounts up to 30 published keepsakes (1&ndash;5 features each) valid for 30 days from activation. Unused gift credits expire when the 30-day window ends and do not roll over.
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">Server-side payment verification:</strong>{' '}
-                  All paid keepsakes are priced server-side from your saved draft and verified cryptographically via PayU SHA-512 hash checks and server-to-server PayU verification before your share link is published. Receipts are available anytime in{' '}
+                  All paid keepsakes and Premium passes are priced server-side and verified cryptographically via PayU SHA-512 hash checks and server-to-server PayU verification before publishing or activation. Receipts are available anytime in{' '}
                   <Link
                     to="/dashboard"
                     className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
@@ -163,9 +175,9 @@ export function TermsPage() {
               </h2>
               <ul className="mt-2.5 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-muted">
                 <li>
-                  <strong className="font-semibold text-[#233329]">Non-refundable once finalised:</strong>{' '}
-                  Because keepsakes are bespoke digital links provisioned immediately upon verification, payments are{' '}
-                  <strong className="font-semibold text-[#233329]">non-refundable and non-cancellable</strong> once a keepsake is finalised and published. Please test your gift using &ldquo;Play Unwrap&rdquo; and &ldquo;Preview&rdquo; before completing checkout.
+                  <strong className="font-semibold text-[#233329]">Non-refundable once finalised or activated:</strong>{' '}
+                  Because keepsakes and Adorelet Premium passes are digital products provisioned immediately upon verification, payments are{' '}
+                  <strong className="font-semibold text-[#233329]">non-refundable and non-cancellable</strong> once a keepsake is finalised or an Adorelet Premium pass is activated. Please test your gift using &ldquo;Play Unwrap&rdquo; and &ldquo;Preview&rdquo; before completing checkout.
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">Failed, unverified, or duplicate payments:</strong>{' '}

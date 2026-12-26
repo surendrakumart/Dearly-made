@@ -78,8 +78,8 @@ export function PrivacyPage() {
               </p>
               <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-muted">
                 <li>
-                  <strong className="font-semibold text-[#233329]">Account &amp; authentication data:</strong>{' '}
-                  Your email address when you sign in via 6-digit Email OTP through Supabase Authentication, plus your free-gift trial status (<code className="rounded bg-[#EFEAE0] px-1 py-0.5 font-mono text-xs text-[#233329]">free_gift_used</code>).
+                  <strong className="font-semibold text-[#233329]">Account &amp; guest checkout data:</strong>{' '}
+                  Your email address when you sign in via 6-digit Email OTP or Google, or the email address you enter during guest PayU checkout so we can send your published gift link and receipt, plus your free-gift trial status (<code className="rounded bg-[#EFEAE0] px-1 py-0.5 font-mono text-xs text-[#233329]">free_gift_used</code>) and Adorelet Premium pass balance.
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">Keepsake content &amp; media:</strong>{' '}
@@ -87,7 +87,7 @@ export function PrivacyPage() {
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">Payment records:</strong>{' '}
-                  For paid keepsakes, we store transaction metadata (amount in INR, feature count, Transaction ID, PayU Payment ID, payment mode, timestamp, and status) so we can verify purchases and provide receipts in{' '}
+                  For paid keepsakes and Adorelet Premium passes, we store transaction metadata (amount in INR, feature count, Transaction ID, PayU Payment ID, payment mode, timestamp, and status) so we can verify purchases and provide receipts in{' '}
                   <Link
                     to="/dashboard"
                     className="font-semibold text-[#233329] underline decoration-[#D8C39E] underline-offset-4 hover:text-teal-dark"
@@ -130,7 +130,7 @@ export function PrivacyPage() {
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">PayU:</strong>{' '}
-                  Processes one-time INR payments (UPI, cards, netbanking, and wallets) through PayU Hosted Checkout under PCI-DSS security standards. PayU receives your transaction reference, keepsake summary, amount, account email, and optional buyer name or phone number solely to process payment and handle bank or UPI refunds. Dearly Made never stores your UPI PIN, bank credentials, or full card details.
+                  Processes one-time INR payments (UPI, cards, netbanking, and wallets) through PayU Hosted Checkout under PCI-DSS security standards. PayU receives your transaction reference, keepsake or pass summary, amount, email address, and optional buyer name or phone number solely to process payment and handle bank or UPI refunds. {SITE_NAME} never stores your UPI PIN, bank credentials, or full card details.
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">Sentry &amp; Vercel Analytics (when enabled):</strong>{' '}

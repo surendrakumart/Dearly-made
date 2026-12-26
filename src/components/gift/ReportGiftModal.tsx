@@ -95,7 +95,7 @@ export function ReportGiftModal({
                 Report this keepsake
               </h2>
               <p className="text-xs text-ink-muted">
-                Help us keep Dearly Made respectful and safe.
+                Help us keep Adorelet respectful and safe.
               </p>
             </div>
           </div>

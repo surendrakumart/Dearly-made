@@ -73,7 +73,7 @@ export const STUDIO_TOUR_STEPS: TourStepConfig[] = [
     selector: '[data-tour="studio-publish"]',
     title: 'Seal, pay & get your link + QR',
     description:
-      'Claim your ₹0 first gift or checkout via PayU to lock a 90-day private link and unlock custom Photo & Heart QR codes.',
+      'Email-verified accounts get 1 free gift, or publish any paid keepsake as a guest (email receipt) or with Adorelet Premium via PayU.',
     placement: 'bottom',
     requiredView: 'wrap_step_3',
   },
@@ -194,9 +194,9 @@ export const HELP_FAQS: HelpFaqItem[] = [
   },
   {
     id: 'pricing-tiers',
-    question: 'How much do gifts cost after my free first gift?',
+    question: 'How much do gifts cost, and can guests pay without signing in?',
     answer:
-      'Pricing scales by feature count: ₹10 for 1 feature, ₹15 for 2–3 features, and ₹20 for 4–5 features via PayU Hosted Checkout (UPI, cards, netbanking, wallets).',
+      'Paid keepsakes scale by feature count: ₹10 (1 feature), ₹15 (2–3), or ₹20 (4–5) via PayU Hosted Checkout—no login required (we email your link & receipt). Signed-in creators can also unlock Adorelet Premium (₹150 one-time for 30 gifts over 30 days).',
   },
   {
     id: 'passcode-edit',

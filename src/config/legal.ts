@@ -1,4 +1,4 @@
-export const SITE_NAME = 'Dearly Made';
+export const SITE_NAME = 'Adorelet';
 export const LAST_UPDATED = 'December 2026';
 export const EFFECTIVE_DATE = 'December 2026';
 

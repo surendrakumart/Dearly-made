@@ -98,7 +98,7 @@ export function QrCodeStudioCard({ project }: QrCodeStudioCardProps) {
       outputWidth: 512,
     }).catch((err) => {
       if (!cancelled) {
-        console.error('[Dearly Made] QR preview render failed:', err);
+        console.error('[Adorelet] QR preview render failed:', err);
       }
     });
     return () => {
@@ -183,7 +183,7 @@ export function QrCodeStudioCard({ project }: QrCodeStudioCardProps) {
       document.body.removeChild(link);
       showTempNotice(`Saved ${getQrExportFilename(slug)}`);
     } catch (err) {
-      console.error('[Dearly Made] QR PNG download failed:', err);
+      console.error('[Adorelet] QR PNG download failed:', err);
       showTempNotice('Could not export QR image — try another photo.');
     } finally {
       setDownloading(false);
@@ -213,7 +213,7 @@ export function QrCodeStudioCard({ project }: QrCodeStudioCardProps) {
         await handleDownloadQrPng();
       }
     } catch (err) {
-      console.error('[Dearly Made] QR clipboard copy failed:', err);
+      console.error('[Adorelet] QR clipboard copy failed:', err);
       showTempNotice('Clipboard image copy unavailable here — use Download QR PNG.');
     } finally {
       setCopyingImage(false);
@@ -433,7 +433,7 @@ export function QrCodeStudioCard({ project }: QrCodeStudioCardProps) {
                     aria-hidden="true"
                     className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#C4A468] font-serif text-[10px] font-bold text-[#FCF9F2]"
                   >
-                    D
+                    A
                   </span>
                   <span>Gold Seal</span>
                 </button>

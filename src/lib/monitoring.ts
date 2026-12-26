@@ -235,7 +235,7 @@ function captureEvent(
       // Never let telemetry throw inside app error handlers
     }
   } else if (typeof console !== 'undefined' && typeof console.error === 'function') {
-    console.error(`[Dearly Made][${eventName}]`, errObj.message, safeTags);
+    console.error(`[Adorelet][${eventName}]`, errObj.message, safeTags);
   }
 }
 

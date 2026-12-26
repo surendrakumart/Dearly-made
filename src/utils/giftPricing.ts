@@ -3,6 +3,22 @@ import type { ChapterType, GiftProject } from './giftProject';
 export const CURRENCY_INR = 'INR' as const;
 export const MAX_FEATURES_PER_GIFT = 5;
 
+export const PREMIUM_PASS_PRICE_PAISE = 15000; // ₹150
+export const PREMIUM_PASS_PRICE_INR = 150;
+export const PREMIUM_PASS_GIFTS = 30;
+export const PREMIUM_PASS_DAYS = 30;
+
+export interface PremiumPassSummary {
+  id: string;
+  giftsTotal: number;
+  giftsUsed: number;
+  giftsRemaining: number;
+  startsAt: string | null;
+  expiresAt: string | null;
+  active: boolean;
+  status: string;
+}
+
 export const PRICING_TIER_PAISE = {
   ONE_FEATURE: 1000, // ₹10
   TWO_TO_THREE_FEATURES: 1500, // ₹15
@@ -18,6 +34,7 @@ export interface GiftPricingBreakdown {
   featureCount: number;
   features: ActiveGiftFeatureItem[];
   isFreeTrial: boolean;
+  isPremiumPass: boolean;
   isValid: boolean;
   validationError: string | null;
   amountPaise: number;
@@ -107,17 +124,23 @@ export function formatInrFromPaise(amountPaise: number): string {
  */
 export function calculateGiftPricing(
   project?: Pick<GiftProject, 'chapters'> | null,
-  options?: { freeGiftUsed?: boolean }
+  options?: {
+    freeGiftUsed?: boolean;
+    hasActivePremiumPass?: boolean;
+    premiumGiftsRemaining?: number;
+  }
 ): GiftPricingBreakdown {
   const features = extractActiveGiftFeatures(project);
   const featureCount = features.length;
   const isFreeTrial = options?.freeGiftUsed === false;
+  const hasActivePremiumPass = Boolean(options?.hasActivePremiumPass);
 
   if (featureCount === 0) {
     return {
       featureCount: 0,
       features,
       isFreeTrial,
+      isPremiumPass: hasActivePremiumPass && !isFreeTrial,
       isValid: false,
       validationError: 'Select at least 1 keepsake feature before publishing.',
       amountPaise: 0,
@@ -134,6 +157,7 @@ export function calculateGiftPricing(
       featureCount,
       features,
       isFreeTrial,
+      isPremiumPass: hasActivePremiumPass && !isFreeTrial,
       isValid: false,
       validationError: `Keepsakes support up to ${MAX_FEATURES_PER_GIFT} features per gift (currently ${featureCount}). Remove extra chapters to publish.`,
       amountPaise: 0,
@@ -152,6 +176,7 @@ export function calculateGiftPricing(
       featureCount,
       features,
       isFreeTrial: true,
+      isPremiumPass: false,
       isValid: true,
       validationError: null,
       amountPaise: 0,
@@ -163,6 +188,27 @@ export function calculateGiftPricing(
     };
   }
 
+  if (hasActivePremiumPass) {
+    const remainingText =
+      typeof options?.premiumGiftsRemaining === 'number'
+        ? `${options.premiumGiftsRemaining} left`
+        : 'Covered';
+    return {
+      featureCount,
+      features,
+      isFreeTrial: false,
+      isPremiumPass: true,
+      isValid: true,
+      validationError: null,
+      amountPaise: 0,
+      amountInr: 0,
+      currency: CURRENCY_INR,
+      badgeLabel: `Premium · ${remainingText}`,
+      priceLabel: '₹0 (Adorelet Premium)',
+      tierDescription: `Covered by your Adorelet Premium 30-day pass (${remainingText}). ${featureCount} of ${MAX_FEATURES_PER_GIFT} features selected.`,
+    };
+  }
+
   const amountPaise = computePaidAmountPaise(featureCount);
   const amountInr = amountPaise / 100;
   const priceText = formatInrFromPaise(amountPaise);
@@ -171,6 +217,7 @@ export function calculateGiftPricing(
     featureCount,
     features,
     isFreeTrial: false,
+    isPremiumPass: false,
     isValid: true,
     validationError: null,
     amountPaise,

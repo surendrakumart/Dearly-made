@@ -1,4 +1,8 @@
 import {
+  PREMIUM_PASS_DAYS,
+  PREMIUM_PASS_GIFTS,
+  PREMIUM_PASS_PRICE_INR_2DEC,
+  PREMIUM_PASS_PRICE_PAISE,
   computeServerGiftQuote,
   createPayuServerDeps,
   doesDraftMatchPurchasedFeatures,
@@ -26,6 +30,114 @@ export async function handlePayuInitiate(
     return { status: 401, body: { error: 'Invalid or expired session token.' } };
   }
 
+  const isPremiumPass =
+    body?.purchaseType === 'premium_pass' ||
+    body?.orderType === 'premium_pass';
+
+  const buyerEmail = sanitizeHashField(
+    (typeof body?.email === 'string' && body.email.trim()) || user.email || '',
+    120
+  );
+  const buyerFirstname = sanitizeHashField(
+    (typeof body?.firstname === 'string' && body.firstname.trim()) ||
+      (buyerEmail ? buyerEmail.split('@')[0] : '') ||
+      'Creator',
+    60
+  );
+  const buyerPhone = sanitizePhone(
+    typeof body?.phone === 'string' ? body.phone : ''
+  );
+
+  // === ADORELET PREMIUM (₹150 one-time 30-day pass, 30 gifts, login required) ===
+  if (isPremiumPass) {
+    if (user.is_anonymous) {
+      return {
+        status: 403,
+        body: {
+          error: 'Please sign in with an email or Google account before purchasing Adorelet Premium.',
+          code: 'LOGIN_REQUIRED_FOR_PREMIUM',
+        },
+      };
+    }
+
+    if (!buyerEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail)) {
+      return {
+        status: 400,
+        body: { error: 'A valid email address is required for Adorelet Premium checkout.' },
+      };
+    }
+
+    const txnid = (deps.generateTxnId || generatePayuTxnId)();
+    const orderId = `premium-${txnid}`;
+    const giftTitle = 'Adorelet Premium (30-Day Pass · 30 Gifts)';
+    const productinfo = sanitizeAsciiProductInfo(
+      'Adorelet Premium (30-Day Pass - 30 Gifts)'
+    );
+    const udf1 = sanitizeHashField(orderId, 100);
+    const udf2 = 'premium_pass';
+    const callbackUrl = `${deps.appBaseUrl}/api/payu/callback`;
+
+    await deps.upsertPendingPremiumPayuPayment({
+      userId: user.id,
+      orderId,
+      giftTitle,
+      amountPaise: PREMIUM_PASS_PRICE_PAISE,
+      amountInr2Dec: PREMIUM_PASS_PRICE_INR_2DEC,
+      txnid,
+      buyerEmail,
+      buyerName: buyerFirstname,
+    });
+
+    const hash = generatePayuRequestHash({
+      key: deps.payuKey,
+      txnid,
+      amount: PREMIUM_PASS_PRICE_INR_2DEC,
+      productinfo,
+      firstname: buyerFirstname,
+      email: buyerEmail,
+      udf1,
+      udf2,
+      udf3: '',
+      udf4: '',
+      udf5: '',
+      salt: deps.payuSalt,
+    });
+
+    const params = {
+      key: deps.payuKey,
+      txnid,
+      amount: PREMIUM_PASS_PRICE_INR_2DEC,
+      productinfo,
+      firstname: buyerFirstname,
+      email: buyerEmail,
+      phone: buyerPhone,
+      surl: callbackUrl,
+      furl: callbackUrl,
+      udf1,
+      udf2,
+      udf3: '',
+      udf4: '',
+      udf5: '',
+      hash,
+    };
+
+    return {
+      status: 200,
+      body: {
+        free: false,
+        paymentType: 'premium_pass',
+        actionUrl: deps.payuPaymentUrl,
+        params,
+        orderId,
+        txnid,
+        amount: PREMIUM_PASS_PRICE_INR_2DEC,
+        giftsTotal: PREMIUM_PASS_GIFTS,
+        durationDays: PREMIUM_PASS_DAYS,
+      },
+    };
+  }
+
+  // === INDIVIDUAL GIFT CHECKOUT (supports email-verified & anonymous guest buyers) ===
   const rawOrderId = body?.orderId ?? body?.giftId ?? body?.gift_id;
   const giftId = typeof rawOrderId === 'string' ? rawOrderId.trim() : '';
   if (!giftId || giftId.length > 128) {
@@ -67,39 +179,29 @@ export async function handlePayuInitiate(
     };
   }
 
-  // Enforce separation: eligible free-trial users redeem via POST /api/gifts/claim-free
-  const alreadyUsedFreeGift = await deps.getFreeGiftUsed(user.id);
-  if (!alreadyUsedFreeGift) {
-    return {
-      status: 409,
-      body: {
-        error: 'Your first keepsake is free — use the free claim endpoint to publish it.',
-        code: 'FREE_GIFT_AVAILABLE',
-      },
-    };
+  // Free 1st gift applies strictly to email-verified non-anonymous accounts.
+  // Never block anonymous guest users with FREE_GIFT_AVAILABLE.
+  if (!user.is_anonymous && Boolean(user.email_confirmed_at)) {
+    const alreadyUsedFreeGift = await deps.getFreeGiftUsed(user.id);
+    if (!alreadyUsedFreeGift) {
+      return {
+        status: 409,
+        body: {
+          error: 'Your first keepsake is free — use the free claim endpoint to publish it.',
+          code: 'FREE_GIFT_AVAILABLE',
+        },
+      };
+    }
   }
-
-  const giftTitle = resolveGiftDisplayTitle(gift);
-  const buyerEmail = sanitizeHashField(
-    (typeof body?.email === 'string' && body.email.trim()) || user.email || '',
-    120
-  );
-  const buyerFirstname = sanitizeHashField(
-    (typeof body?.firstname === 'string' && body.firstname.trim()) ||
-      (buyerEmail ? buyerEmail.split('@')[0] : '') ||
-      'Creator',
-    60
-  );
-  const buyerPhone = sanitizePhone(
-    typeof body?.phone === 'string' ? body.phone : ''
-  );
 
   if (!buyerEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail)) {
     return {
       status: 400,
-      body: { error: 'A valid email address is required for PayU checkout.' },
+      body: { error: 'A valid email address is required to send your keepsake link and receipt.' },
     };
   }
+
+  const giftTitle = resolveGiftDisplayTitle(gift);
 
   // Always compute price & validate 1..5 features server-side — NEVER trust client price
   const quote = computeServerGiftQuote(gift.payload, { isFreeTrial: false });
@@ -112,7 +214,7 @@ export async function handlePayuInitiate(
 
   const txnid = (deps.generateTxnId || generatePayuTxnId)();
   const productinfo = sanitizeAsciiProductInfo(
-    `Dearly Made Keepsake (${quote.featureCount} ${
+    `Adorelet Keepsake (${quote.featureCount} ${
       quote.featureCount === 1 ? 'feature' : 'features'
     })`
   );
@@ -176,6 +278,7 @@ export async function handlePayuInitiate(
     status: 200,
     body: {
       free: false,
+      paymentType: 'gift',
       actionUrl: deps.payuPaymentUrl,
       params,
       orderId: gift.slug,

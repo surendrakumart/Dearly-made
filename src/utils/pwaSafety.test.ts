@@ -19,7 +19,7 @@ test('manifest.webmanifest defines standalone metadata and required PNG icons', 
   };
 
   assert.equal(manifest.id, '/');
-  assert.equal(manifest.short_name, 'Dearly Made');
+  assert.equal(manifest.short_name, 'Adorelet');
   assert.equal(manifest.display, 'standalone');
   const icons = manifest.icons ?? [];
   assert.ok(icons.some((i) => i.src === '/pwa-192x192.png' && i.sizes === '192x192'));

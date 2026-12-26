@@ -107,7 +107,7 @@ describe('visualQr pipeline', () => {
   it('formats visual QR download filenames cleanly', () => {
     assert.equal(
       getVisualQrFilename('sunday-love-note'),
-      'dearly-made-visual-qr-sunday-love-note.png'
+      'adorelet-visual-qr-sunday-love-note.png'
     );
   });
 

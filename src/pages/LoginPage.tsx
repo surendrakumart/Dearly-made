@@ -72,9 +72,9 @@ function GoogleGIcon() {
 }
 
 /**
- * Embossed Antique Gold "D" Wax Seal with pressed eucalyptus sprig tucked behind.
+ * Embossed Antique Gold "A" Wax Seal with pressed eucalyptus sprig tucked behind.
  */
-function AntiqueGoldDSeal() {
+function AntiqueGoldASeal() {
   return (
     <div
       aria-hidden="true"
@@ -134,7 +134,7 @@ function AntiqueGoldDSeal() {
           />
         </svg>
         <span className="absolute -mt-0.5 font-serif text-[29px] font-semibold tracking-tight text-[#FCF9F2] drop-shadow-[0_1px_1px_rgba(92,68,28,0.55)]">
-          D
+          A
         </span>
       </div>
     </div>
@@ -161,6 +161,7 @@ export function LoginPage() {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const {
     user,
+    isAnonymous,
     loading: authLoading,
     signInWithGoogle,
     signInWithEmail,
@@ -171,6 +172,7 @@ export function LoginPage() {
     resetPassword,
     signOut,
   } = useAuth();
+  const isSignedInAccount = Boolean(user && !isAnonymous);
 
   const [mode, setMode] = useState<AuthMode>('signin');
   const [useEmailOtpSignIn, setUseEmailOtpSignIn] = useState(false);
@@ -444,8 +446,8 @@ export function LoginPage() {
           className="pointer-events-none absolute inset-3 rounded-[16px] border border-[#D8C39E]/80"
         />
 
-        {/* Overlapping Embossed Gold "D" Wax Seal + Pressed Eucalyptus Sprig */}
-        <AntiqueGoldDSeal />
+        {/* Overlapping Embossed Gold "A" Wax Seal + Pressed Eucalyptus Sprig */}
+        <AntiqueGoldASeal />
 
         <div className="relative z-10">
           {authLoading ? (
@@ -455,7 +457,7 @@ export function LoginPage() {
                   id="login-card-heading"
                   className="font-serif text-4xl font-semibold tracking-tight text-ink sm:text-[2.6rem]"
                 >
-                  Dearly Made
+                  Adorelet
                 </h1>
               </div>
               <div className="flex flex-col items-center justify-center py-10 text-ink-muted">
@@ -468,7 +470,7 @@ export function LoginPage() {
                 </p>
               </div>
             </>
-          ) : user ? (
+          ) : isSignedInAccount && user ? (
             /* Signed-in Account Confirmation View */
             <>
               <div className="text-center">
@@ -476,7 +478,7 @@ export function LoginPage() {
                   id="login-card-heading"
                   className="font-serif text-4xl font-semibold tracking-tight text-ink sm:text-[2.6rem]"
                 >
-                  Dearly Made
+                  Adorelet
                 </h1>
                 <p className="mt-1.5 font-serif text-lg italic leading-snug text-ink-muted">
                   Welcome back to your keepsake desk
@@ -695,7 +697,7 @@ export function LoginPage() {
                       id="login-card-heading"
                       className="font-serif text-4xl font-semibold tracking-tight text-ink sm:text-[2.6rem]"
                     >
-                      Dearly Made
+                      Adorelet
                     </h1>
                     <p className="mt-1.5 font-serif text-lg italic leading-snug text-ink-muted">
                       Welcome back to your keepsake desk

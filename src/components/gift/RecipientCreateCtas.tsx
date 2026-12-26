@@ -7,7 +7,7 @@ interface WaxSealMonogramDProps {
 }
 
 /**
- * Tiny embossed "D" wax-seal emblem for Dearly Made recipient CTAs.
+ * Tiny embossed "A" wax-seal emblem for Adorelet recipient CTAs.
  */
 export function WaxSealMonogramD({
   variant = 'gold',
@@ -59,7 +59,7 @@ export function WaxSealMonogramD({
         fontSize="12.5"
         fontWeight="700"
       >
-        D
+        A
       </text>
     </svg>
   );
@@ -175,7 +175,7 @@ export function ClosingKeepsakeCtaCard({
           </h2>
 
           <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-[#58655D]">
-            Create your own personalized gift on Dearly Made
+            Create your own personalized gift on Adorelet
           </p>
 
           <Link

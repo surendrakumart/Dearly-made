@@ -1,4 +1,6 @@
 import {
+  PREMIUM_PASS_DAYS,
+  PREMIUM_PASS_GIFTS,
   buildSafePaymentMetadata,
   classifyVerifiedPayuStatus,
   computeExpiryIso,
@@ -43,7 +45,7 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
   }
 
   if (!paymentRow) {
-    // Check if the gift was already finalised via the 1st free gift trial
+    // Check if the gift was already finalised via the 1st free gift trial or Premium Pass
     if (orderId) {
       const gift = await deps.findGiftByIdOrSlug(orderId);
       if (gift && gift.status === 'finalised') {
@@ -52,6 +54,7 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
           body: {
             ok: true,
             status: 'paid',
+            paymentType: 'gift',
             freeTrial: true,
             orderId: gift.slug,
             giftTitle: resolveGiftDisplayTitle(gift),
@@ -67,17 +70,42 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
     };
   }
 
+  const isPremiumPass =
+    paymentRow.payment_type === 'premium_pass' ||
+    paymentRow.payment_metadata?.payment_type === 'premium_pass';
+  const defaultTitle = isPremiumPass
+    ? 'Adorelet Premium (30-Day Pass · 30 Gifts)'
+    : 'Adorelet Keepsake';
+
   if (
     paymentRow.payment_status === 'paid' ||
     paymentRow.status === 'paid'
   ) {
+    let premiumPass = null;
+    if (isPremiumPass && paymentRow.txnid) {
+      premiumPass =
+        (deps.findPremiumPassByTxnId
+          ? await deps.findPremiumPassByTxnId(paymentRow.txnid)
+          : null) ||
+        (deps.grantPremiumPassAtomic
+          ? await deps.grantPremiumPassAtomic({
+              userId: paymentRow.user_id,
+              paymentId: paymentRow.id,
+              txnid: paymentRow.txnid,
+              giftsTotal: PREMIUM_PASS_GIFTS,
+              durationDays: PREMIUM_PASS_DAYS,
+            })
+          : null);
+    }
+
     return {
       status: 200,
       body: {
         ok: true,
         status: 'paid',
+        paymentType: isPremiumPass ? 'premium_pass' : 'gift',
         orderId: paymentRow.gift_id,
-        giftTitle: paymentRow.gift_title || 'Dearly Made Keepsake',
+        giftTitle: paymentRow.gift_title || defaultTitle,
         txnid: paymentRow.txnid,
         mihpayid: paymentRow.payu_mihpayid || null,
         mode: paymentRow.payment_mode || null,
@@ -85,6 +113,7 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
           normalizeAmountString(paymentRow.payment_amount) ||
           formatAmountInr2Decimals(paymentRow.amount_paise),
         paidAt: paymentRow.paid_at || null,
+        ...(premiumPass ? { premiumPass } : {}),
       },
     };
   }
@@ -95,8 +124,9 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
       body: {
         ok: true,
         status: paymentRow.payment_status || paymentRow.status || 'pending',
+        paymentType: isPremiumPass ? 'premium_pass' : 'gift',
         orderId: paymentRow.gift_id,
-        giftTitle: paymentRow.gift_title || 'Dearly Made Keepsake',
+        giftTitle: paymentRow.gift_title || defaultTitle,
       },
     };
   }
@@ -108,8 +138,9 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
       body: {
         ok: true,
         status: 'pending',
+        paymentType: isPremiumPass ? 'premium_pass' : 'gift',
         orderId: paymentRow.gift_id,
-        giftTitle: paymentRow.gift_title || 'Dearly Made Keepsake',
+        giftTitle: paymentRow.gift_title || defaultTitle,
         txnid: paymentRow.txnid,
       },
     };
@@ -135,8 +166,9 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
       body: {
         ok: false,
         status: 'failed',
+        paymentType: isPremiumPass ? 'premium_pass' : 'gift',
         orderId: paymentRow.gift_id,
-        giftTitle: paymentRow.gift_title || 'Dearly Made Keepsake',
+        giftTitle: paymentRow.gift_title || defaultTitle,
         txnid: paymentRow.txnid,
         reason: 'Payment amount did not match expected order total.',
       },
@@ -150,6 +182,69 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
   const metadata = buildSafePaymentMetadata(verifiedRes, 'verify_endpoint');
 
   if (nextStatus === 'paid') {
+    if (isPremiumPass) {
+      const now = deps.now ? deps.now() : new Date();
+      const paidAt = now.toISOString();
+      const transition = await deps.transitionPaymentToPaid({
+        paymentRowId: paymentRow.id,
+        txnid: paymentRow.txnid,
+        mihpayid: verifiedRes.mihpayid,
+        mode: verifiedRes.mode,
+        paidAt,
+        metadata,
+      });
+
+      const premiumPass = deps.grantPremiumPassAtomic
+        ? await deps.grantPremiumPassAtomic({
+            userId: paymentRow.user_id,
+            paymentId: paymentRow.id,
+            txnid: paymentRow.txnid,
+            giftsTotal: PREMIUM_PASS_GIFTS,
+            durationDays: PREMIUM_PASS_DAYS,
+          })
+        : null;
+
+      if (transition.transitioned) {
+        const emailClaimed = await deps.claimReceiptEmailSend(paymentRow.id);
+        if (emailClaimed && deps.sendReceiptEmail) {
+          const storedBuyerEmail =
+            paymentRow.payment_metadata?.buyer_email ||
+            (deps.getUserEmailById ? await deps.getUserEmailById(paymentRow.user_id) : null);
+          const storedBuyerName =
+            paymentRow.payment_metadata?.buyer_name || 'Creator';
+          await deps.sendReceiptEmail({
+            toEmail: storedBuyerEmail,
+            toName: storedBuyerName,
+            giftTitle: paymentRow.gift_title || defaultTitle,
+            giftUrl: `${deps.appBaseUrl}/create`,
+            amountFormatted: `₹${expectedAmount.replace(/\.00$/, '')}`,
+            txnid: paymentRow.txnid,
+            mihpayid: verifiedRes.mihpayid,
+            paymentType: 'premium_pass',
+            premiumGiftsTotal: PREMIUM_PASS_GIFTS,
+            premiumDays: PREMIUM_PASS_DAYS,
+          });
+        }
+      }
+
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          status: 'paid',
+          paymentType: 'premium_pass',
+          orderId: paymentRow.gift_id,
+          giftTitle: paymentRow.gift_title || defaultTitle,
+          txnid: paymentRow.txnid,
+          mihpayid: verifiedRes.mihpayid || null,
+          mode: verifiedRes.mode || null,
+          amount: expectedAmount,
+          paidAt,
+          ...(premiumPass ? { premiumPass } : {}),
+        },
+      };
+    }
+
     const giftForVerification = await deps.findGiftByIdOrSlug(paymentRow.gift_id);
     const snapshotFeatures =
       paymentRow.purchased_features ||
@@ -182,8 +277,9 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
         body: {
           ok: false,
           status: 'failed',
+          paymentType: 'gift',
           orderId: paymentRow.gift_id,
-          giftTitle: paymentRow.gift_title || 'Dearly Made Keepsake',
+          giftTitle: paymentRow.gift_title || defaultTitle,
           txnid: paymentRow.txnid,
           reason: 'Draft features were modified after payment initiation.',
         },
@@ -225,6 +321,7 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
           amountFormatted: `₹${expectedAmount.replace(/\.00$/, '')}`,
           txnid: paymentRow.txnid,
           mihpayid: verifiedRes.mihpayid,
+          paymentType: 'gift',
         });
       }
     }
@@ -234,6 +331,7 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
       body: {
         ok: true,
         status: 'paid',
+        paymentType: 'gift',
         orderId: paymentRow.gift_id,
         giftTitle: paymentRow.gift_title || resolveGiftDisplayTitle(giftRow),
         txnid: paymentRow.txnid,
@@ -258,8 +356,9 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
     body: {
       ok: true,
       status: nextStatus,
+      paymentType: isPremiumPass ? 'premium_pass' : 'gift',
       orderId: paymentRow.gift_id,
-      giftTitle: paymentRow.gift_title || 'Dearly Made Keepsake',
+      giftTitle: paymentRow.gift_title || defaultTitle,
       txnid: paymentRow.txnid,
     },
   };

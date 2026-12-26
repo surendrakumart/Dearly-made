@@ -4,7 +4,12 @@ import {
   reconcilePayuTransaction,
 } from './_utils.js';
 
-export function buildPayuRedirectLocation(appBaseUrl, paymentState, orderId) {
+export function buildPayuRedirectLocation(
+  appBaseUrl,
+  paymentState,
+  orderId,
+  paymentType
+) {
   const safeState =
     paymentState === 'success' || paymentState === 'pending'
       ? paymentState
@@ -14,6 +19,9 @@ export function buildPayuRedirectLocation(appBaseUrl, paymentState, orderId) {
   url.searchParams.set('payment', safeState);
   if (orderId && typeof orderId === 'string') {
     url.searchParams.set('order', orderId.trim());
+  }
+  if (paymentType === 'premium_pass') {
+    url.searchParams.set('type', 'premium');
   }
   return url.toString();
 }
@@ -39,10 +47,16 @@ export async function handlePayuCallback({ body }, deps) {
     (typeof body?.udf1 === 'string' ? body.udf1.trim() : '') ||
     '';
 
+  const paymentType =
+    result.paymentType === 'premium_pass' || body?.udf2 === 'premium_pass'
+      ? 'premium_pass'
+      : 'gift';
+
   const location = buildPayuRedirectLocation(
     deps.appBaseUrl,
     uiPaymentState,
-    fallbackOrder
+    fallbackOrder,
+    paymentType
   );
 
   return {

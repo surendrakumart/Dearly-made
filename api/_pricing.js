@@ -24,6 +24,11 @@ export const PRICING_TIER_PAISE = {
   FOUR_TO_FIVE_FEATURES: 2000, // ₹20
 };
 
+export const PREMIUM_PASS_PRICE_PAISE = 15000; // ₹150 one-time
+export const PREMIUM_PASS_PRICE_INR_2DEC = '150.00';
+export const PREMIUM_PASS_GIFTS = 30;
+export const PREMIUM_PASS_DAYS = 30;
+
 /**
  * Extracts and validates the canonical sorted distinct feature list from a GiftProject payload.
  * Rejects 0 features, >5 features, or any unknown feature ID with a 400 validation error.

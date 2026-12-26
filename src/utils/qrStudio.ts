@@ -180,7 +180,7 @@ export function getQrExportFilename(slug: string): string {
       .toLowerCase()
       .replace(/[^a-z0-9-_]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'keepsake';
-  return `dearly-made-qr-${safeSlug}.png`;
+  return `adorelet-qr-${safeSlug}.png`;
 }
 
 export interface CenterBadgeGeometry {
@@ -308,12 +308,12 @@ function drawGoldWaxSeal(
   ctx.lineWidth = Math.max(1, size * 0.014);
   ctx.stroke();
 
-  // Serif "D" Monogram
+  // Serif "A" Monogram
   ctx.fillStyle = '#FCF9F2';
   ctx.font = `600 ${Math.round(size * 0.52)}px "Cormorant Garamond", Georgia, serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('D', cx, cy + size * 0.03);
+  ctx.fillText('A', cx, cy + size * 0.03);
   ctx.restore();
 }
 

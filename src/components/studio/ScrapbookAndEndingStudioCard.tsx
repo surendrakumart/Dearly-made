@@ -76,12 +76,12 @@ export function ScrapbookAndEndingStudioCard({
     >
       <h2
         id="scrapbook-ending-heading"
-        className="font-serif text-2xl font-semibold text-[#2C2627]"
+        className="font-serif text-xl font-semibold text-[#2C2627] sm:text-2xl"
       >
-        4. Scrapbook Cover, Quote &amp; Keepsake Ending
+        Scrapbook Cover, Quote &amp; Closing Card
       </h2>
-      <p className="mt-0.5 text-xs text-[#6E625B] sm:text-sm">
-        Add a retro digital camera cover, pastel-highlighted opening quote, or an interactive &ldquo;Forever?&rdquo; finale &amp; keepsake stamp.
+      <p className="mt-0.5 text-sm text-[#6E625B]">
+        Add a retro digital camera cover, pastel-highlighted opening quote, or an interactive closing card &amp; keepsake stamp.
       </p>
 
       {uploadError && (
@@ -333,10 +333,10 @@ export function ScrapbookAndEndingStudioCard({
             </span>
             <div>
               <p className="font-serif text-lg font-semibold text-[#2C2627]">
-                Interactive Keepsake Ending
+                Interactive Closing Card
               </p>
-              <p className="text-xs text-[#6E625B]">
-                &ldquo;One Last Question&rdquo; with runaway No button, glowing heart burst &amp; official Keepsake Stamp.
+              <p className="text-xs text-[#6E625B] sm:text-sm">
+                &ldquo;One Last Question&rdquo; with playful No button, glowing heart burst &amp; keepsake stamp.
               </p>
             </div>
           </div>
@@ -459,13 +459,13 @@ export function ScrapbookAndEndingStudioCard({
               </div>
             </div>
 
-            {/* Finale Card Background / Banner Theme Picker (5 seasonal themes) */}
+            {/* Closing Card Background Theme Picker (5 seasonal themes) */}
             <div className="rounded-xl border border-[#D8C39E]/75 bg-[#FAF7F0]/70 p-3">
               <div className="mb-2 flex items-baseline justify-between gap-2">
-                <p className="text-xs font-semibold text-[#5C534E]">
-                  Finale Card Background Theme
+                <p className="text-xs font-semibold text-[#5C534E] sm:text-sm">
+                  Closing Card Background Theme
                 </p>
-                <span className="text-[11px] font-medium text-[#2C3B31]">
+                <span className="text-xs font-medium text-[#2C3B31]">
                   {
                     FINALE_BANNER_THEMES.find(
                       (t) =>
@@ -506,7 +506,7 @@ export function ScrapbookAndEndingStudioCard({
                         className="h-8 w-full border-b border-black/10"
                         style={{ background: theme.swatchGradient }}
                       />
-                      <span className="px-2 py-1.5 text-[11px] font-semibold leading-tight text-[#2C2627]">
+                      <span className="px-2 py-1.5 text-xs font-semibold leading-tight text-[#2C2627]">
                         {theme.label}
                       </span>
                     </button>
@@ -530,7 +530,7 @@ export function ScrapbookAndEndingStudioCard({
               <button
                 type="button"
                 onClick={() => stampAvatarRef.current?.click()}
-                className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[#D8C39E] bg-[#FAF7F0] px-3 py-1 text-xs font-semibold text-[#2C2627] hover:border-[#2C3B31]"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#D8C39E] bg-[#FAF7F0] px-3 py-1 text-xs font-semibold text-[#2C2627] hover:border-[#2C3B31]"
               >
                 <ImagePlus className="h-3.5 w-3.5 text-[#2C3B31]" aria-hidden="true" />
                 <span>{ending.coverAvatarUrl ? 'Change Stamp Photo' : 'Optional Stamp Photo'}</span>
@@ -569,7 +569,7 @@ export function ScrapbookAndEndingStudioCard({
                       })
                     )
                   }
-                  className={`min-h-[28px] rounded-full border px-3 text-[11px] font-semibold transition-colors ${
+                  className={`min-h-[32px] rounded-full border px-3 text-xs font-semibold transition-colors ${
                     ending.reflectionEnabled
                       ? 'border-[#2C3B31] bg-[#2C3B31] text-[#FAF7F0]'
                       : 'border-[#D8C39E] bg-white text-[#5C534E]'
@@ -593,10 +593,10 @@ export function ScrapbookAndEndingStudioCard({
                       )
                     }
                     placeholder="If you've made it through these letters..."
-                    className="w-full rounded-xl border border-[#D8C39E] bg-white px-3 py-2 text-xs text-[#2C2627] focus:border-[#2C3B31] focus:outline-none"
+                    className="w-full rounded-xl border border-[#D8C39E] bg-white px-3 py-2 text-xs text-[#2C2627] focus:border-[#2C3B31] focus:outline-none sm:text-sm"
                   />
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] font-semibold text-[#6E625B]">
+                    <span className="text-xs font-semibold text-[#6E625B]">
                       Character:
                     </span>
                     {(
@@ -617,7 +617,7 @@ export function ScrapbookAndEndingStudioCard({
                             })
                           )
                         }
-                        className={`min-h-[28px] rounded-full px-3 text-[11px] font-semibold transition-colors ${
+                        className={`min-h-[32px] rounded-full px-3 text-xs font-semibold transition-colors ${
                           ending.reflectionMascot === opt.id
                             ? 'bg-[#2C3B31] text-[#FAF7F0]'
                             : 'border border-[#D8C39E] bg-white text-[#5C534E]'

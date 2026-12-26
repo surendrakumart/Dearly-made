@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   Bell,
   Disc3,
@@ -29,15 +29,16 @@ import {
   type AmbientChimeController,
 } from '../../utils/ambientChime';
 import { audioCoordinator } from '../../utils/audioCoordinator';
+import { prepareLocalAudioMedia } from '../../lib/mediaUpload';
 import { SpotifyVinylSleeveCard } from './SpotifyVinylSleeveCard';
 import { YouTubeKeepsakePlayer } from './YouTubeKeepsakePlayer';
+import { MusicDockPopover } from './MusicDockPopover';
 import { AdvancedOptionsAccordion } from '../studio/AdvancedOptionsAccordion';
 
 interface MusicStudioCanvasProps {
   data: MusicChapterData;
   mood: GiftMood;
   onUpdateMusic: (updater: (prev: MusicChapterData) => MusicChapterData) => void;
-  onOpenMusicPicker: () => void;
 }
 
 function AmbientTrackIcon({
@@ -69,7 +70,6 @@ export function MusicStudioCanvas({
   data,
   mood,
   onUpdateMusic,
-  onOpenMusicPicker,
 }: MusicStudioCanvasProps) {
   const selectedTrack = resolveAmbientTrack(data);
   const bgmRef = useRef<AmbientChimeController | null>(null);
@@ -82,6 +82,37 @@ export function MusicStudioCanvas({
     data.youtubeTrack?.label ?? DEFAULT_YOUTUBE_LABEL
   );
   const [ytError, setYtError] = useState<string | null>(null);
+  const [musicAudioUploading, setMusicAudioUploading] = useState(false);
+  const [musicStatusNotice, setMusicStatusNotice] = useState<string | null>(null);
+  const [musicAudioError, setMusicAudioError] = useState<string | null>(null);
+
+  const handleMusicAudioFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setMusicAudioError(null);
+    setMusicAudioUploading(true);
+    try {
+      const result = await prepareLocalAudioMedia(file);
+      onUpdateMusic((prev) => ({
+        ...prev,
+        voiceNote: {
+          audioUrl: result.url,
+          label: prev.voiceNote?.label || 'Listen before you read ♥',
+          source: 'uploaded',
+          uploadMode: result.mode,
+        },
+      }));
+      setMusicStatusNotice(null);
+    } catch (err) {
+      setMusicAudioError(
+        err instanceof Error ? err.message : 'Could not add audio file.'
+      );
+    } finally {
+      setMusicAudioUploading(false);
+      event.target.value = '';
+    }
+  };
 
   const handleSaveYouTube = () => {
     const videoId = extractYouTubeVideoId(ytUrlInput);
@@ -305,52 +336,27 @@ export function MusicStudioCanvas({
       </section>
 
       {/* SECTION 2 (BELOW BGM): SPOTIFY SONGS — PLAYABLE VINYL SLEEVES */}
-      <section
-        aria-labelledby="studio-spotify-heading"
-        data-testid="studio-spotify-section"
-        className="mt-7 w-full max-w-xl"
-      >
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Disc3 className="h-4 w-4 text-teal" aria-hidden="true" />
-            <h2
-              id="studio-spotify-heading"
-              className="font-serif text-xl font-semibold text-ink"
-            >
-              Spotify Songs
-            </h2>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-ink-subtle tabular-nums">
+      {data.tracks.length > 0 && (
+        <section
+          aria-labelledby="studio-spotify-heading"
+          data-testid="studio-spotify-section"
+          className="mt-7 w-full max-w-xl"
+        >
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Disc3 className="h-4 w-4 text-teal" aria-hidden="true" />
+              <h2
+                id="studio-spotify-heading"
+                className="font-serif text-xl font-semibold text-ink"
+              >
+                Spotify Songs
+              </h2>
+            </div>
+            <span className="text-sm font-medium text-ink-subtle tabular-nums">
               {data.tracks.length} {data.tracks.length === 1 ? 'song' : 'songs'}
             </span>
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={onOpenMusicPicker}
-              className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[#D8C39E] bg-[#FAF7F0] px-3 py-1 text-xs font-semibold text-ink transition-colors hover:border-[#233329]"
-            >
-              <span>Manage Songs</span>
-            </button>
           </div>
-        </div>
 
-        {data.tracks.length === 0 ? (
-          <div className="card-paper flex flex-col items-center rounded-2xl border border-dashed border-[#D8C39E] bg-[#FAF7F0] px-5 py-7 text-center">
-            <Music2 className="h-6 w-6 text-rose-deep/80" aria-hidden="true" />
-            <p className="mt-2 text-xs text-ink-muted">
-              Paste 1–6 Spotify track links in the Music tab below to build your playable soundtrack.
-            </p>
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={onOpenMusicPicker}
-              className="mt-3.5 inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#D8C39E] bg-[#FCF9F2] px-4 py-1.5 text-xs font-semibold text-ink hover:border-[#233329] hover:text-[#233329]"
-            >
-              <span>Add Spotify Songs</span>
-            </button>
-          </div>
-        ) : (
           <div className="space-y-3" data-testid="studio-spotify-stack">
             {data.tracks.map((track, idx) => (
               <SpotifyVinylSleeveCard
@@ -361,7 +367,28 @@ export function MusicStudioCanvas({
               />
             ))}
           </div>
-        )}
+        </section>
+      )}
+
+      {/* INLINE MUSIC, SPOTIFY & VOICE CONTROLS */}
+      <section
+        aria-label="Add Spotify songs and voice notes"
+        data-testid="music-inline-controls"
+        className="mt-6 w-full max-w-xl rounded-3xl border border-[#D8C39E] bg-[#FAF7F0] p-4 shadow-[0_14px_30px_-18px_rgba(25,39,30,0.22)] sm:p-5"
+      >
+        <MusicDockPopover
+          inline
+          data={data}
+          mood={mood}
+          uploadingAudio={musicAudioUploading}
+          statusNotice={musicStatusNotice}
+          uploadError={musicAudioError}
+          onAudioFileChange={handleMusicAudioFileChange}
+          onUploadingAudioChange={setMusicAudioUploading}
+          onStatusNoticeChange={setMusicStatusNotice}
+          onUploadErrorChange={setMusicAudioError}
+          onUpdateMusic={onUpdateMusic}
+        />
       </section>
       {/* SECTION 3: YOUTUBE SONG / VIDEO EMBED tucked inside Advanced options */}
       <div className="mt-6 w-full max-w-xl">

@@ -35,7 +35,8 @@ interface PolaroidsDockPopoverProps {
   onUpdatePolaroids: (
     updater: (prev: PolaroidsChapterData) => PolaroidsChapterData
   ) => void;
-  onClose: () => void;
+  onClose?: () => void;
+  inline?: boolean;
 }
 
 export function PolaroidsDockPopover({
@@ -47,6 +48,7 @@ export function PolaroidsDockPopover({
   onLocketFileChange,
   onUpdatePolaroids,
   onClose,
+  inline = false,
 }: PolaroidsDockPopoverProps) {
   const [subTab, setSubTab] = useState<PolaroidSubTab>('photos');
   const [retryingPhotoId, setRetryingPhotoId] = useState<string | null>(null);
@@ -66,7 +68,7 @@ export function PolaroidsDockPopover({
     try {
       const res = await uploadDataUrlImage(
         target.imageUrl,
-        `dearly-photo-${target.id}.webp`
+        `adorelet-photo-${target.id}.webp`
       );
       if (!res.isLocalFallback && /^https?:\/\//i.test(res.url)) {
         onUpdatePolaroids((prev) => ({
@@ -166,14 +168,16 @@ export function PolaroidsDockPopover({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close Polaroids picker"
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-parchment hover:text-ink sm:h-9 sm:w-9"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+        {!inline && onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Photos picker"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-parchment hover:text-ink sm:h-9 sm:w-9"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       {/* Display Layout Pills */}

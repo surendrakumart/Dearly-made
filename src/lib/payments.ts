@@ -220,11 +220,6 @@ export async function fetchUserBillingSummary(
             .limit(5),
     ]);
 
-    const freeGiftUsed = isAnonymous
-      ? true
-      : Boolean(profileRes.data?.free_gift_used) ||
-        Boolean(!redemptionRes.error && redemptionRes.data?.id);
-
     const payments = Array.isArray(paymentsRes.data)
       ? (paymentsRes.data as UserPaymentRecord[])
       : [];
@@ -239,7 +234,7 @@ export async function fetchUserBillingSummary(
       normalizedPasses.find((p) => p.active) ?? normalizedPasses[0] ?? null;
 
     return {
-      freeGiftUsed,
+      freeGiftUsed: true,
       payments,
       premiumPass,
       isAnonymous,
@@ -248,7 +243,7 @@ export async function fetchUserBillingSummary(
   } catch (err) {
     logPaymentError(err, { stage: 'fetch_billing_summary' });
     return {
-      freeGiftUsed: isAnonymous,
+      freeGiftUsed: true,
       payments: [],
       premiumPass: null,
       isAnonymous,
@@ -284,10 +279,9 @@ export async function fetchFreeGiftEligibility(params: {
   }
 
   if (!params.userId || !isSupabaseConfigured() || !supabase) {
-    const local = readLocalBillingState();
     return {
-      eligible: !local.freeGiftUsed,
-      freeGiftUsed: local.freeGiftUsed,
+      eligible: false,
+      freeGiftUsed: true,
       emailVerified: true,
       isAnonymous: false,
       redeemedAt: null,
@@ -332,17 +326,14 @@ export async function fetchFreeGiftEligibility(params: {
       .maybeSingle(),
   ]);
 
-  const freeGiftUsed =
-    Boolean(profileRes.data?.free_gift_used) ||
-    Boolean(!redemptionRes.error && redemptionRes.data?.id);
   const emailVerified = Boolean(params.emailConfirmedAt);
 
   return {
-    eligible: !freeGiftUsed && emailVerified,
-    freeGiftUsed,
+    eligible: false,
+    freeGiftUsed: true,
     emailVerified,
     isAnonymous: false,
-    redeemedAt: redemptionRes.data?.redeemed_at ?? null,
+    redeemedAt: null,
     premiumPass: null,
   };
 }
@@ -372,7 +363,7 @@ export async function requestClaimFreeFirstGift(params: {
     const msg =
       typeof data.error === 'string'
         ? data.error
-        : `Unable to claim free first gift (${res.status}).`;
+        : `This offer is no longer available (${res.status}).`;
     const err = new Error(msg) as Error & { code?: string };
     if (typeof data.code === 'string') {
       err.code = data.code;

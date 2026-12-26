@@ -23,7 +23,7 @@ const SUPPORT_FAQS: SupportFaqItem[] = [
     id: 'publishing',
     question: 'How does publishing a keepsake work?',
     answer:
-      'You can draft freely in the Craft Studio without signing in—drafts stay private in your browser until you are ready. When you complete the Wrap & Send flow, you can either publish a paid keepsake directly as a guest (we email your live gift link and receipt to you) or sign in to claim your free 1st gift or use an Adorelet Premium pass.',
+      'You can draft freely in the Craft Studio without signing in—drafts stay private in your browser until you are ready. When you finish wrapping your gift, you can either pay directly as a guest (we email your live gift link and receipt to you) or sign in to use an Adorelet Premium pass.',
   },
   {
     id: 'expiry',

@@ -146,10 +146,10 @@ export function createDefaultBalloonsData(
   overrides: Partial<BalloonsChapterData> = {}
 ): BalloonsChapterData {
   return {
-    heading: DEFAULT_BALLOONS_HEADING,
-    hiddenMessage: DEFAULT_BALLOONS_MESSAGE,
+    heading: '',
+    hiddenMessage: '',
     palette: 'blush_gold',
-    closingNote: DEFAULT_BALLOONS_CLOSING,
+    closingNote: '',
     ...overrides,
   };
 }
@@ -163,19 +163,10 @@ export function normalizeBalloonsData(
       : 'blush_gold';
 
   return {
-    heading:
-      typeof raw?.heading === 'string' && raw.heading.trim().length > 0
-        ? raw.heading
-        : DEFAULT_BALLOONS_HEADING,
-    hiddenMessage:
-      typeof raw?.hiddenMessage === 'string' && raw.hiddenMessage.trim().length > 0
-        ? raw.hiddenMessage
-        : DEFAULT_BALLOONS_MESSAGE,
+    heading: typeof raw?.heading === 'string' ? raw.heading : '',
+    hiddenMessage: typeof raw?.hiddenMessage === 'string' ? raw.hiddenMessage : '',
     palette,
-    closingNote:
-      typeof raw?.closingNote === 'string'
-        ? raw.closingNote
-        : DEFAULT_BALLOONS_CLOSING,
+    closingNote: typeof raw?.closingNote === 'string' ? raw.closingNote : '',
   };
 }
 
@@ -409,30 +400,26 @@ export function createStarterLoveNotes(): LoveNoteItem[] {
   return [
     {
       id: 'starter-note-1',
-      frontLabel: '01 · Your laugh',
-      message:
-        'The way your eyes crinkle right before you burst out laughing—it fixes any hard day in seconds.',
+      frontLabel: '01 · Note 1',
+      message: '',
       accentColor: 'rose',
     },
     {
       id: 'starter-note-2',
-      frontLabel: '02 · Late-night talks',
-      message:
-        'How even a five-minute catch-up at midnight turns into our favorite memory of the week.',
+      frontLabel: '02 · Note 2',
+      message: '',
       accentColor: 'teal',
     },
     {
       id: 'starter-note-3',
-      frontLabel: '03 · Small kindnesses',
-      message:
-        'You notice the quiet details everyone else misses and make everyone around you feel safe.',
+      frontLabel: '03 · Note 3',
+      message: '',
       accentColor: 'gold',
     },
     {
       id: 'starter-note-4',
-      frontLabel: '04 · Being yourself',
-      message:
-        'Just walking beside you anywhere feels warm, unhurried, and completely like home.',
+      frontLabel: '04 · Note 4',
+      message: '',
       accentColor: 'sage',
     },
   ];
@@ -442,7 +429,7 @@ export function createDefaultLoveNotesData(
   overrides: Partial<LoveNotesChapterData> = {}
 ): LoveNotesChapterData {
   return {
-    title: DEFAULT_LOVE_NOTES_TITLE,
+    title: '',
     style: 'wax_cards',
     notes: createStarterLoveNotes(),
     ...overrides,
@@ -480,7 +467,7 @@ export function normalizeLoveNotesData(
         message:
           typeof item?.message === 'string'
             ? item.message
-            : fallback?.message || 'A quiet note just for you.',
+            : '',
         accentColor: accent,
       };
     });
@@ -494,10 +481,7 @@ export function normalizeLoveNotesData(
   }
 
   return {
-    title:
-      typeof raw?.title === 'string' && raw.title.trim().length > 0
-        ? raw.title
-        : DEFAULT_LOVE_NOTES_TITLE,
+    title: typeof raw?.title === 'string' ? raw.title : '',
     style: validStyle,
     notes: cleanedNotes,
   };
@@ -511,7 +495,7 @@ export function addLoveNote(data: LoveNotesChapterData): LoveNotesChapterData {
   const newNote: LoveNoteItem = {
     id: generateNoteId(),
     frontLabel: `${prefix} · One more thing`,
-    message: 'Write a small detail you adore about them...',
+    message: '',
     accentColor: nextAccent,
   };
   return {

@@ -13,7 +13,7 @@ import {
 } from './studioPicker';
 import { createOpenWhenChapter, createProjectFromScratch } from './giftProject';
 
-test('defines 11 selectable items (with Open When moved inside Letter) and zero coming-soon items', () => {
+test('defines 10 selectable items (without Finale and with Open When inside Letter) and zero coming-soon items', () => {
   const selectable = STUDIO_PICKER_ITEMS.filter((i) => i.selectable).map((i) => i.id);
   const comingSoon = STUDIO_PICKER_ITEMS.filter((i) => !i.selectable).map((i) => i.id);
 
@@ -26,7 +26,6 @@ test('defines 11 selectable items (with Open When moved inside Letter) and zero 
     'balloons',
     'love_notes',
     'scratch_card',
-    'finale',
     'wrap',
     'lock',
   ]);
@@ -45,11 +44,10 @@ test('canOpenStudio requires at least one content chapter', () => {
   assert.equal(canOpenStudio(['balloons']), true);
   assert.equal(canOpenStudio(['love_notes']), true);
   assert.equal(canOpenStudio(['scratch_card']), true);
-  assert.equal(canOpenStudio(['finale']), true);
   assert.equal(formatSelectedItemsLabel(['lock', 'letter']), 'Letter, Secret Lock');
 });
 
-test('resolves query params for templates and presets including polaroids, music, drawing, and finale', () => {
+test('resolves query params for templates and presets including polaroids, music, and drawing', () => {
   const plain = resolveInitialStudioRoute(null, null);
   assert.equal(plain.skipPicker, false);
 
@@ -100,8 +98,8 @@ test('resolves query params for templates and presets including polaroids, music
   assert.equal(presetWrap.initialPopover, null);
 
   assert.deepEqual(
-    getContentDockTabs(['lock', 'letter', 'wrap', 'bouquet', 'finale']),
-    ['letter', 'bouquet', 'finale']
+    getContentDockTabs(['lock', 'letter', 'wrap', 'bouquet']),
+    ['letter', 'bouquet']
   );
 
   const draftRoute = resolveInitialStudioRoute(null, null, 'gift-123');
@@ -109,32 +107,36 @@ test('resolves query params for templates and presets including polaroids, music
   assert.equal(draftRoute.draftId, 'gift-123');
 });
 
-test('applySelectedItemsToProject keeps only selected chapters, preserves custom order, and syncs lock state', () => {
+test('applySelectedItemsToProject keeps unlimited selected chapters, preserves custom order, and syncs lock state', () => {
   const base = createProjectFromScratch();
   const combo = applySelectedItemsToProject(base, [
-    'finale',
+    'letter',
+    'bouquet',
     'polaroids',
     'music',
     'drawing',
+    'balloons',
     'lock',
   ]);
   assert.deepEqual(
     combo.chapters.map((c) => c.type),
-    ['polaroids', 'spotify_songs', 'drawing', 'finale']
+    ['letter', 'bouquet', 'polaroids', 'spotify_songs', 'drawing', 'balloons']
   );
   assert.equal(combo.lock.enabled, true);
 
   // Reverse custom order then toggle lock off -> custom order must stay preserved!
   const reordered = { ...combo, chapters: [...combo.chapters].reverse() };
   const afterUnlock = applySelectedItemsToProject(reordered, [
+    'letter',
+    'bouquet',
     'polaroids',
     'music',
     'drawing',
-    'finale',
+    'balloons',
   ]);
   assert.deepEqual(
     afterUnlock.chapters.map((c) => c.type),
-    ['finale', 'drawing', 'spotify_songs', 'polaroids']
+    ['balloons', 'drawing', 'spotify_songs', 'polaroids', 'bouquet', 'letter']
   );
   assert.equal(afterUnlock.lock.enabled, false);
 

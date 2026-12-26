@@ -30,11 +30,11 @@ export function createDefaultScratchCardData(
   const secretMessage =
     typeof overrides.secretMessage === 'string'
       ? clampScratchMessage(overrides.secretMessage)
-      : DEFAULT_SCRATCH_SECRET_MESSAGE;
+      : '';
   const coverPrompt =
     typeof overrides.coverPrompt === 'string'
       ? clampScratchCoverPrompt(overrides.coverPrompt)
-      : DEFAULT_SCRATCH_COVER_PROMPT;
+      : '';
 
   return {
     secretMessage,
@@ -53,11 +53,11 @@ export function normalizeScratchCardData(
     secretMessage:
       typeof raw.secretMessage === 'string'
         ? clampScratchMessage(raw.secretMessage)
-        : DEFAULT_SCRATCH_SECRET_MESSAGE,
+        : '',
     coverPrompt:
       typeof raw.coverPrompt === 'string'
         ? clampScratchCoverPrompt(raw.coverPrompt)
-        : DEFAULT_SCRATCH_COVER_PROMPT,
+        : '',
   };
 }
 

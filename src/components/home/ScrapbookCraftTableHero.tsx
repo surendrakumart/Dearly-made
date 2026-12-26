@@ -9,6 +9,7 @@ import {
   type WashiTone,
 } from '../../utils/craftTable';
 import { CraftTableIllustration } from './CraftTableIllustrations';
+import { DemoUnwrapShowcase } from './DemoUnwrapShowcase';
 import { WaxSealOrnament } from '../BrandMark';
 
 const WASHI_CLASS_BY_TONE: Record<WashiTone, string> = {
@@ -63,7 +64,7 @@ function TapedCraftCard({
           {item.title}
         </h2>
 
-        <p className="mt-0.5 text-[11px] leading-snug text-ink-muted sm:text-xs">
+        <p className="mt-0.5 text-xs leading-snug text-ink-muted sm:text-sm">
           {item.caption}
         </p>
       </Link>
@@ -95,7 +96,7 @@ export function ScrapbookCraftTableHero() {
   return (
     <section
       aria-labelledby="craft-table-heading"
-      className="craft-desk-dots relative overflow-x-clip border-b border-hairline/90 pb-20 pt-10 sm:pb-28 sm:pt-16 lg:pb-32 lg:pt-20"
+      className="craft-desk-dots relative overflow-x-clip border-b border-hairline/90 pb-16 pt-10 sm:pb-24 sm:pt-16 lg:pb-28 lg:pt-20"
     >
       {/* Delicate torn-paper corner scraps pinned to the desk */}
       <svg
@@ -162,13 +163,13 @@ export function ScrapbookCraftTableHero() {
             />
           </div>
 
-          {/* Centerpiece + Bottom Flanking Desk Row */}
+          {/* Centerpiece + Demo Video + Bottom Flanking Desk Row */}
           <div className="lg:col-span-6 lg:flex lg:flex-col lg:items-center">
             <motion.div
               initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: prefersReducedMotion ? 0 : 0.35, ease: [0.16, 1, 0.3, 1] }}
-              className="relative mx-auto max-w-xl px-2 pt-2 text-center sm:pt-4 lg:pt-8"
+              className="relative mx-auto max-w-xl px-2 pt-2 text-center sm:pt-4 lg:pt-6"
             >
               {/* Tiny antique gold wax seal desk pin */}
               <div className="mx-auto mb-4 flex items-center justify-center gap-3">
@@ -190,17 +191,17 @@ export function ScrapbookCraftTableHero() {
               {/* Editorial keepsake subtitle */}
               <p
                 data-testid="hero-editorial-subtitle"
-                className="mx-auto mt-6 max-w-lg text-sm leading-relaxed text-[#233329]/85 sm:text-base"
+                className="mx-auto mt-5 max-w-lg text-base leading-relaxed text-[#233329]/85 sm:text-base"
               >
-                Craft a tactile digital keepsake&mdash;seal a letter, wrap a watercolor bouquet, arrange framed Polaroids, and send a private link they unwrap by hand.
+                Make a personal digital gift for a friend, family member, or partner&mdash;write a letter, tie a bouquet, add favorite photos, and send one link they unwrap step by step.
               </p>
 
               {/* Strictly one primary CTA + one secondary CTA */}
-              <div className="mt-9 flex flex-col items-stretch justify-center gap-3.5 sm:flex-row sm:items-center">
+              <div className="mt-7 flex flex-col items-stretch justify-center gap-3.5 sm:flex-row sm:items-center">
                 <Link
                   to="/create"
                   data-testid="hero-primary-cta"
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-teal px-7 py-3 text-sm font-semibold text-ivory shadow-sm transition-all duration-200 hover:bg-teal-dark active:scale-[0.98] whitespace-nowrap shrink-0"
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-teal px-7 py-3 text-base font-semibold text-ivory shadow-sm transition-all duration-200 hover:bg-teal-dark active:scale-[0.98] whitespace-nowrap shrink-0 sm:text-sm"
                 >
                   <span>Start a Gift</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -210,16 +211,19 @@ export function ScrapbookCraftTableHero() {
                   href="#templates"
                   data-testid="hero-secondary-cta"
                   onClick={handleExploreExamples}
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-[#D8C39E] bg-[#FCF9F2] px-7 py-3 text-sm font-semibold text-ink shadow-xs transition-all duration-200 hover:border-teal/65 hover:bg-ivory active:scale-[0.98] whitespace-nowrap shrink-0"
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-[#D8C39E] bg-[#FCF9F2] px-7 py-3 text-base font-semibold text-ink shadow-xs transition-all duration-200 hover:border-teal/65 hover:bg-ivory active:scale-[0.98] whitespace-nowrap shrink-0 sm:text-sm"
                 >
                   <span>Explore Examples</span>
                   <ArrowDown className="h-4 w-4 text-gold-deep" aria-hidden="true" />
                 </a>
               </div>
+
+              {/* Responsive Unwrap Video / Animated Keepsake Showcase */}
+              <DemoUnwrapShowcase />
             </motion.div>
 
             {/* Desktop Bottom-Center Desk Objects */}
-            <div className="mt-14 hidden w-full grid-cols-2 gap-6 lg:grid">
+            <div className="mt-10 hidden w-full grid-cols-2 gap-6 lg:grid">
               <TapedCraftCard
                 item={surprises}
                 prefersReducedMotion={prefersReducedMotion}

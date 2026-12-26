@@ -67,7 +67,7 @@ export function RefundsPage() {
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">Preview thoroughly before paying:</strong>{' '}
-                  Every keepsake can be drafted locally and tested end-to-end with &ldquo;Play Unwrap&rdquo; and &ldquo;Preview&rdquo; at zero cost before starting PayU checkout. Signed-in verified accounts also receive their first keepsake (up to 5 features) free (₹0).
+                  Every keepsake can be drafted locally and tested end-to-end with &ldquo;Play Unwrap&rdquo; and &ldquo;Preview&rdquo; at zero cost before starting PayU checkout.
                 </li>
               </ul>
             </section>
@@ -143,7 +143,7 @@ export function RefundsPage() {
                   Your <strong className="font-semibold text-[#233329]">Gift ID / slug</strong> (if shown) and your{' '}
                   <strong className="font-semibold text-[#233329]">PayU Transaction ID (<code className="rounded bg-[#EFEAE0] px-1 py-0.5 font-mono text-xs text-[#233329]">txnid</code>)</strong> or Payment ID (<code className="rounded bg-[#EFEAE0] px-1 py-0.5 font-mono text-xs text-[#233329]">mihpayid</code>)
                 </li>
-                <li>The approximate date, INR amount (₹10, ₹15, ₹20, or ₹150 for Adorelet Premium), and screenshot or UPI reference if applicable</li>
+                <li>The approximate date, INR amount (₹10, ₹20, ₹25, or ₹150 for Adorelet Premium), and screenshot or UPI reference if applicable</li>
               </ul>
 
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D8C39E]/80 bg-[#FCF9F2] p-4 sm:p-5">
@@ -177,12 +177,12 @@ export function RefundsPage() {
                 id="refunds-lifecycle-notes"
                 className="font-serif text-2xl font-semibold text-[#233329]"
               >
-                4. Gift Deletion, 90-Day Expiry &amp; Free Trial Notes
+                4. Gift Deletion &amp; 90-Day Expiry Notes
               </h2>
               <ul className="mt-2.5 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-muted">
                 <li>
                   Published keepsakes remain live for{' '}
-                  <strong className="font-semibold text-[#233329]">90 days</strong> from finalisation. Deleting a published keepsake early from My Gifts disables its link immediately and does not create refund eligibility or reset the one-time free first-gift trial.
+                  <strong className="font-semibold text-[#233329]">90 days</strong> from finalisation. Deleting a published keepsake early from My Gifts disables its link immediately and does not create refund eligibility.
                 </li>
                 <li>
                   For full usage rules and privacy disclosures, please also read our{' '}

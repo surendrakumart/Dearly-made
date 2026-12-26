@@ -119,7 +119,7 @@ export function createDefaultDrawingData(
 ): DrawingChapterData {
   return {
     imageUrl: '',
-    caption: 'Drew this for you ♥',
+    caption: '',
     pageStyle: 'cream-sketch',
     ...overrides,
   };
@@ -179,10 +179,7 @@ export function normalizeDrawingData(raw?: unknown): DrawingChapterData {
 
   return {
     imageUrl: typeof candidate.imageUrl === 'string' ? candidate.imageUrl : '',
-    caption:
-      typeof candidate.caption === 'string'
-        ? candidate.caption
-        : 'Drew this for you ♥',
+    caption: typeof candidate.caption === 'string' ? candidate.caption : '',
     pageStyle,
     uploadMode:
       candidate.uploadMode === 'cloudinary' || candidate.uploadMode === 'local'

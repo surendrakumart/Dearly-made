@@ -1,13 +1,11 @@
 import crypto from 'node:crypto';
 
 export const CURRENCY_INR = 'INR';
-export const MAX_FEATURES_PER_GIFT = 5;
 
 export const ALLOWED_GIFT_FEATURE_IDS = [
   'balloons',
   'bouquet',
   'drawing',
-  'finale',
   'letter',
   'love_notes',
   'open_when',
@@ -19,9 +17,9 @@ export const ALLOWED_GIFT_FEATURE_IDS = [
 const ALLOWED_GIFT_FEATURE_SET = new Set(ALLOWED_GIFT_FEATURE_IDS);
 
 export const PRICING_TIER_PAISE = {
-  ONE_FEATURE: 1000, // ₹10
-  TWO_TO_THREE_FEATURES: 1500, // ₹15
-  FOUR_TO_FIVE_FEATURES: 2000, // ₹20
+  ONE_TO_TWO_FEATURES: 1000, // ₹10 (1-2 items)
+  THREE_TO_FOUR_FEATURES: 2000, // ₹20 (3-4 items)
+  FIVE_PLUS_FEATURES: 2500, // ₹25 (5+ items, unlimited)
 };
 
 export const PREMIUM_PASS_PRICE_PAISE = 15000; // ₹150 one-time
@@ -31,7 +29,7 @@ export const PREMIUM_PASS_DAYS = 30;
 
 /**
  * Extracts and validates the canonical sorted distinct feature list from a GiftProject payload.
- * Rejects 0 features, >5 features, or any unknown feature ID with a 400 validation error.
+ * Supports unlimited keepsake items (1..N) while rejecting 0 features or unknown feature IDs.
  */
 export function extractCanonicalGiftFeatures(project) {
   if (!project || typeof project !== 'object' || !Array.isArray(project.chapters)) {
@@ -39,7 +37,7 @@ export function extractCanonicalGiftFeatures(project) {
       ok: false,
       statusCode: 400,
       code: 'NO_FEATURES',
-      error: 'Select at least 1 keepsake feature before publishing.',
+      error: 'Select at least 1 keepsake item before publishing.',
     };
   }
 
@@ -51,17 +49,20 @@ export function extractCanonicalGiftFeatures(project) {
         ok: false,
         statusCode: 400,
         code: 'UNKNOWN_FEATURE',
-        error: 'Invalid or missing keepsake feature type.',
+        error: 'Invalid or missing keepsake item type.',
       };
     }
 
     const normalizedType = ch.type.trim();
+    if (normalizedType === 'finale') {
+      continue;
+    }
     if (!ALLOWED_GIFT_FEATURE_SET.has(normalizedType)) {
       return {
         ok: false,
         statusCode: 400,
         code: 'UNKNOWN_FEATURE',
-        error: `Unknown keepsake feature "${normalizedType}".`,
+        error: `Unknown keepsake item "${normalizedType}".`,
       };
     }
 
@@ -76,16 +77,7 @@ export function extractCanonicalGiftFeatures(project) {
       ok: false,
       statusCode: 400,
       code: 'NO_FEATURES',
-      error: 'Select at least 1 keepsake feature before publishing.',
-    };
-  }
-
-  if (featureCount > MAX_FEATURES_PER_GIFT) {
-    return {
-      ok: false,
-      statusCode: 400,
-      code: 'TOO_MANY_FEATURES',
-      error: `Keepsakes support up to ${MAX_FEATURES_PER_GIFT} features per gift (selected ${featureCount}).`,
+      error: 'Select at least 1 keepsake item before publishing.',
     };
   }
 
@@ -104,19 +96,18 @@ export function extractCanonicalGiftFeatures(project) {
 
 /**
  * Authoritative server-side INR pricing calculation (never trusts client amounts):
- * - Eligible free first gift: 0 paise ("0.00")
- * - 1 feature:   ₹10 (1000 paise, "10.00")
- * - 2–3 features: ₹15 (1500 paise, "15.00")
- * - 4–5 features: ₹20 (2000 paise, "20.00")
- * - 0, >5, or unknown feature IDs: rejected with statusCode 400.
+ * - 1–2 items:  ₹10 (1000 paise, "10.00")
+ * - 3–4 items:  ₹20 (2000 paise, "20.00")
+ * - 5+ items:   ₹25 (2500 paise, "25.00")
+ * - 0 or unknown feature IDs: rejected with statusCode 400.
  */
 export function computePaidAmountPaiseFromCount(featureCount) {
-  if (!Number.isInteger(featureCount) || featureCount < 1 || featureCount > MAX_FEATURES_PER_GIFT) {
+  if (!Number.isInteger(featureCount) || featureCount < 1) {
     return null;
   }
-  if (featureCount === 1) return PRICING_TIER_PAISE.ONE_FEATURE;
-  if (featureCount <= 3) return PRICING_TIER_PAISE.TWO_TO_THREE_FEATURES;
-  return PRICING_TIER_PAISE.FOUR_TO_FIVE_FEATURES;
+  if (featureCount <= 2) return PRICING_TIER_PAISE.ONE_TO_TWO_FEATURES;
+  if (featureCount <= 4) return PRICING_TIER_PAISE.THREE_TO_FOUR_FEATURES;
+  return PRICING_TIER_PAISE.FIVE_PLUS_FEATURES;
 }
 
 export function formatAmountInr2DecimalsFromPaise(amountPaise) {
@@ -125,22 +116,20 @@ export function formatAmountInr2DecimalsFromPaise(amountPaise) {
   return (paise / 100).toFixed(2);
 }
 
-export function computeServerGiftQuote(project, { isFreeTrial = false } = {}) {
+export function computeServerGiftQuote(project) {
   const extracted = extractCanonicalGiftFeatures(project);
   if (!extracted.ok) {
     return extracted;
   }
 
-  const amountPaise = isFreeTrial
-    ? 0
-    : computePaidAmountPaiseFromCount(extracted.featureCount);
+  const amountPaise = computePaidAmountPaiseFromCount(extracted.featureCount);
 
   if (amountPaise === null) {
     return {
       ok: false,
       statusCode: 400,
       code: 'INVALID_FEATURE_COUNT',
-      error: `Invalid keepsake feature count (${extracted.featureCount}).`,
+      error: `Invalid keepsake item count (${extracted.featureCount}).`,
     };
   }
 
@@ -149,7 +138,7 @@ export function computeServerGiftQuote(project, { isFreeTrial = false } = {}) {
     features: extracted.features,
     featureCount: extracted.featureCount,
     featuresHash: extracted.featuresHash,
-    isFreeTrial: Boolean(isFreeTrial),
+    isFreeTrial: false,
     amountPaise,
     amountInr2Dec: formatAmountInr2DecimalsFromPaise(amountPaise),
     currency: CURRENCY_INR,
@@ -162,8 +151,6 @@ export function computeServerGiftQuote(project, { isFreeTrial = false } = {}) {
  */
 export function doesDraftMatchPurchasedFeatures(projectPayload, purchasedFeatures) {
   if (!Array.isArray(purchasedFeatures) || purchasedFeatures.length === 0) {
-    // Legacy rows without purchased_features snapshot cannot silently pass if null?
-    // Allow legacy null snapshot only when column was empty on pre-migration pending rows.
     return true;
   }
   const current = extractCanonicalGiftFeatures(projectPayload);

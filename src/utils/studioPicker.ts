@@ -2,7 +2,6 @@ import {
   createBalloonsChapter,
   createBouquetChapter,
   createDrawingChapter,
-  createFinaleChapter,
   createLetterChapter,
   createLoveNotesChapter,
   createMusicChapter,
@@ -26,8 +25,7 @@ export type DockCanvasTab =
   | 'drawing'
   | 'balloons'
   | 'love_notes'
-  | 'scratch_card'
-  | 'finale';
+  | 'scratch_card';
 export type SelectableStudioItemId = DockCanvasTab | 'wrap' | 'lock';
 export type ComingSoonStudioItemId = never;
 export type StudioItemId = SelectableStudioItemId;
@@ -61,9 +59,9 @@ export const STUDIO_PICKER_ITEMS: StudioPickerItem[] = [
   },
   {
     id: 'polaroids',
-    title: 'Memory Polaroids',
-    dockLabel: 'Polaroids',
-    description: 'Photo keepsakes & handwritten captions',
+    title: 'Photos',
+    dockLabel: 'Photos',
+    description: 'Photo keepsakes & 3D memory showcase',
     selectable: true,
     isContent: true,
   },
@@ -95,7 +93,7 @@ export const STUDIO_PICKER_ITEMS: StudioPickerItem[] = [
     id: 'love_notes',
     title: 'Little Notes',
     dockLabel: 'Little Notes',
-    description: '3D flip cards of things you love about them',
+    description: '3D flip cards with notes from you',
     selectable: true,
     isContent: true,
   },
@@ -104,14 +102,6 @@ export const STUDIO_PICKER_ITEMS: StudioPickerItem[] = [
     title: 'Scratch Card',
     dockLabel: 'Scratch Card',
     description: 'Antique gold foil card hiding a secret note',
-    selectable: true,
-    isContent: true,
-  },
-  {
-    id: 'finale',
-    title: 'Finale Screen',
-    dockLabel: 'Finale',
-    description: 'Drifting petals/hearts & closing line',
     selectable: true,
     isContent: true,
   },
@@ -142,7 +132,6 @@ export const CONTENT_CANVAS_ORDER: DockCanvasTab[] = [
   'balloons',
   'love_notes',
   'scratch_card',
-  'finale',
 ];
 
 export const SELECTABLE_ITEM_ORDER: SelectableStudioItemId[] = [
@@ -154,7 +143,6 @@ export const SELECTABLE_ITEM_ORDER: SelectableStudioItemId[] = [
   'balloons',
   'love_notes',
   'scratch_card',
-  'finale',
   'wrap',
   'lock',
 ];
@@ -163,6 +151,18 @@ export const STUDIO_ITEMS_STORAGE_KEY = 'dearly_made_studio_items_v1';
 
 export function isContentCanvasTab(id: SelectableStudioItemId): id is DockCanvasTab {
   return CONTENT_CANVAS_ORDER.includes(id as DockCanvasTab);
+}
+
+export function countSelectedContentItems(
+  items: SelectableStudioItemId[]
+): number {
+  const unique = new Set<DockCanvasTab>();
+  for (const id of items) {
+    if (isContentCanvasTab(id)) {
+      unique.add(id);
+    }
+  }
+  return unique.size;
 }
 
 export function sortSelectedItems(
@@ -228,7 +228,6 @@ export function parseStudioPreset(raw?: string | null): StudioPreset | null {
     normalized === 'balloons' ||
     normalized === 'love_notes' ||
     normalized === 'scratch_card' ||
-    normalized === 'finale' ||
     normalized === 'wrap'
   ) {
     return normalized;
@@ -349,8 +348,6 @@ function createChapterForTab(tab: DockCanvasTab): GiftChapter {
       return createLoveNotesChapter();
     case 'scratch_card':
       return createScratchCardChapter();
-    case 'finale':
-      return createFinaleChapter();
   }
 }
 
@@ -549,9 +546,6 @@ export function deriveItemsFromProject(project: GiftProject): SelectableStudioIt
   }
   if (project.chapters.some((ch) => ch.type === 'scratch_card')) {
     items.push('scratch_card');
-  }
-  if (project.chapters.some((ch) => ch.type === 'finale')) {
-    items.push('finale');
   }
   if (items.length === 0) {
     items.push('letter');

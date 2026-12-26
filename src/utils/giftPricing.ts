@@ -1,12 +1,58 @@
 import type { ChapterType, GiftProject } from './giftProject';
 
 export const CURRENCY_INR = 'INR' as const;
-export const MAX_FEATURES_PER_GIFT = 5;
 
 export const PREMIUM_PASS_PRICE_PAISE = 15000; // ₹150
 export const PREMIUM_PASS_PRICE_INR = 150;
 export const PREMIUM_PASS_GIFTS = 30;
 export const PREMIUM_PASS_DAYS = 30;
+export const PREMIUM_PASS_TAGLINE = '₹150 for 30 gifts in 30 days';
+
+export type PricingTierId = 'tier_10' | 'tier_20' | 'tier_25';
+
+export interface PricingTierOption {
+  id: PricingTierId;
+  priceInr: number;
+  amountPaise: number;
+  priceLabel: string;
+  itemRangeLabel: string;
+  description: string;
+  minItems: number;
+  maxItems: number | null;
+}
+
+export const PRICING_TIERS: PricingTierOption[] = [
+  {
+    id: 'tier_10',
+    priceInr: 10,
+    amountPaise: 1000,
+    priceLabel: '₹10',
+    itemRangeLabel: '1–2 gifts',
+    description: 'Sweet & simple — pick any 1 or 2 keepsake pieces',
+    minItems: 1,
+    maxItems: 2,
+  },
+  {
+    id: 'tier_20',
+    priceInr: 20,
+    amountPaise: 2000,
+    priceLabel: '₹20',
+    itemRangeLabel: '3–4 gifts',
+    description: 'Layered story — bundle 3 or 4 interactive pieces',
+    minItems: 3,
+    maxItems: 4,
+  },
+  {
+    id: 'tier_25',
+    priceInr: 25,
+    amountPaise: 2500,
+    priceLabel: '₹25',
+    itemRangeLabel: '5+ gifts (unlimited)',
+    description: 'All-in keepsake — combine 5 or more pieces with no cap',
+    minItems: 5,
+    maxItems: null,
+  },
+];
 
 export interface PremiumPassSummary {
   id: string;
@@ -20,9 +66,9 @@ export interface PremiumPassSummary {
 }
 
 export const PRICING_TIER_PAISE = {
-  ONE_FEATURE: 1000, // ₹10
-  TWO_TO_THREE_FEATURES: 1500, // ₹15
-  FOUR_TO_FIVE_FEATURES: 2000, // ₹20
+  ONE_TO_TWO_FEATURES: 1000, // ₹10
+  THREE_TO_FOUR_FEATURES: 2000, // ₹20
+  FIVE_PLUS_FEATURES: 2500, // ₹25
 } as const;
 
 export interface ActiveGiftFeatureItem {
@@ -33,7 +79,7 @@ export interface ActiveGiftFeatureItem {
 export interface GiftPricingBreakdown {
   featureCount: number;
   features: ActiveGiftFeatureItem[];
-  isFreeTrial: boolean;
+  tier: PricingTierOption;
   isPremiumPass: boolean;
   isValid: boolean;
   validationError: string | null;
@@ -46,17 +92,43 @@ export interface GiftPricingBreakdown {
 }
 
 const CHAPTER_FEATURE_LABELS: Record<ChapterType, string> = {
-  letter: 'Handcrafted Letter',
+  letter: 'Letter',
   open_when: 'Open When Envelopes',
-  bouquet: 'Watercolor Bouquet',
-  polaroids: 'Polaroid Memories',
+  bouquet: 'Bouquet',
+  polaroids: 'Photos',
   spotify_songs: 'Music & Voice Note',
-  drawing: 'Hand-Drawn Doodle',
+  drawing: 'Drawing',
   balloons: 'Pop Balloons',
-  love_notes: 'Little Love Notes',
-  scratch_card: 'Foil Scratch Card',
-  finale: 'Closing Finale',
+  love_notes: 'Little Notes',
+  scratch_card: 'Scratch Card',
+  finale: 'Closing Card',
 };
+
+export function getTierById(tierId?: PricingTierId | null): PricingTierOption {
+  return PRICING_TIERS.find((t) => t.id === tierId) ?? PRICING_TIERS[0];
+}
+
+export function getTierForFeatureCount(featureCount: number): PricingTierOption {
+  const safeCount = Math.max(0, Math.floor(Number.isFinite(featureCount) ? featureCount : 0));
+  if (safeCount <= 2) return PRICING_TIERS[0];
+  if (safeCount <= 4) return PRICING_TIERS[1];
+  return PRICING_TIERS[2];
+}
+
+export function getTierUpgradeNotice(
+  chosenTierId: PricingTierId | null | undefined,
+  selectedCount: number
+): string | null {
+  if (!chosenTierId || selectedCount <= 0) return null;
+  const chosenTier = getTierById(chosenTierId);
+  if (chosenTier.maxItems === null || selectedCount <= chosenTier.maxItems) {
+    return null;
+  }
+  const nextTier = getTierForFeatureCount(selectedCount);
+  if (nextTier.id === chosenTier.id) return null;
+  const itemWord = selectedCount === 1 ? 'item' : 'items';
+  return `You've picked ${selectedCount} ${itemWord} (your ${chosenTier.priceLabel} plan includes ${chosenTier.itemRangeLabel}). Plan automatically updates to ${nextTier.priceLabel} (${nextTier.itemRangeLabel}).`;
+}
 
 /**
  * Extracts the distinct active keepsake features from a GiftProject payload.
@@ -74,18 +146,13 @@ export function extractActiveGiftFeatures(
   const items: ActiveGiftFeatureItem[] = [];
 
   for (const ch of project.chapters) {
-    if (!ch || typeof ch.type !== 'string') continue;
+    if (!ch || typeof ch.type !== 'string' || ch.type === 'finale') continue;
     if (seen.has(ch.type)) continue;
     seen.add(ch.type);
 
     let label = CHAPTER_FEATURE_LABELS[ch.type as ChapterType] ?? ch.type;
     if (ch.type === 'letter' && ch.data?.letterMode === 'open_when') {
       label = 'Open When Envelopes';
-    } else if (
-      ch.type === 'polaroids' &&
-      ch.data?.layoutStyle === 'memory_universe'
-    ) {
-      label = '3D Memory Universe';
     }
 
     items.push({ id: ch.type, label });
@@ -96,97 +163,61 @@ export function extractActiveGiftFeatures(
 
 /**
  * Exact INR per-gift feature-tier display pricing in paise:
- * - 1 feature   -> ₹10 (1000 paise)
- * - 2-3 features -> ₹15 (1500 paise)
- * - 4-5 features -> ₹20 (2000 paise)
- * - 0 or >5 features -> 0 (invalid; rejected server-side with HTTP 400)
+ * - 1–2 items -> ₹10 (1000 paise)
+ * - 3–4 items -> ₹20 (2000 paise)
+ * - 5+ items  -> ₹25 (2500 paise)
+ * - 0 items   -> 0 (invalid; rejected server-side with HTTP 400)
  */
 export function computePaidAmountPaise(featureCount: number): number {
   if (!Number.isFinite(featureCount)) return 0;
   const safeCount = Math.floor(featureCount);
-  if (safeCount < 1 || safeCount > MAX_FEATURES_PER_GIFT) return 0;
-  if (safeCount === 1) return PRICING_TIER_PAISE.ONE_FEATURE;
-  if (safeCount <= 3) return PRICING_TIER_PAISE.TWO_TO_THREE_FEATURES;
-  return PRICING_TIER_PAISE.FOUR_TO_FIVE_FEATURES;
+  if (safeCount < 1) return 0;
+  if (safeCount <= 2) return PRICING_TIER_PAISE.ONE_TO_TWO_FEATURES;
+  if (safeCount <= 4) return PRICING_TIER_PAISE.THREE_TO_FOUR_FEATURES;
+  return PRICING_TIER_PAISE.FIVE_PLUS_FEATURES;
 }
 
 export function formatInrFromPaise(amountPaise: number): string {
   if (!Number.isFinite(amountPaise) || amountPaise <= 0) {
-    return 'Free';
+    return '₹0';
   }
   const inr = amountPaise / 100;
   return Number.isInteger(inr) ? `₹${inr}` : `₹${inr.toFixed(2)}`;
 }
 
 /**
- * Calculates UI display pricing breakdown for a keepsake, taking into account
- * free first-gift trial eligibility and feature count limits (1..5).
+ * Calculates UI display pricing breakdown for a keepsake across unlimited items.
  */
 export function calculateGiftPricing(
   project?: Pick<GiftProject, 'chapters'> | null,
   options?: {
-    freeGiftUsed?: boolean;
     hasActivePremiumPass?: boolean;
     premiumGiftsRemaining?: number;
   }
 ): GiftPricingBreakdown {
   const features = extractActiveGiftFeatures(project);
   const featureCount = features.length;
-  const isFreeTrial = options?.freeGiftUsed === false;
   const hasActivePremiumPass = Boolean(options?.hasActivePremiumPass);
+  const tier = getTierForFeatureCount(featureCount);
 
   if (featureCount === 0) {
     return {
       featureCount: 0,
       features,
-      isFreeTrial,
-      isPremiumPass: hasActivePremiumPass && !isFreeTrial,
+      tier: PRICING_TIERS[0],
+      isPremiumPass: hasActivePremiumPass,
       isValid: false,
-      validationError: 'Select at least 1 keepsake feature before publishing.',
+      validationError: 'Select at least 1 keepsake item before publishing.',
       amountPaise: 0,
       amountInr: 0,
       currency: CURRENCY_INR,
-      badgeLabel: '0 features · Add 1',
+      badgeLabel: '0 items · Add 1',
       priceLabel: '—',
-      tierDescription: 'Select at least 1 keepsake feature before publishing.',
+      tierDescription: 'Select at least 1 keepsake item before publishing.',
     };
   }
 
-  if (featureCount > MAX_FEATURES_PER_GIFT) {
-    return {
-      featureCount,
-      features,
-      isFreeTrial,
-      isPremiumPass: hasActivePremiumPass && !isFreeTrial,
-      isValid: false,
-      validationError: `Keepsakes support up to ${MAX_FEATURES_PER_GIFT} features per gift (currently ${featureCount}). Remove extra chapters to publish.`,
-      amountPaise: 0,
-      amountInr: 0,
-      currency: CURRENCY_INR,
-      badgeLabel: `${featureCount} features · Max ${MAX_FEATURES_PER_GIFT}`,
-      priceLabel: 'Max 5 features',
-      tierDescription: `Each keepsake supports up to ${MAX_FEATURES_PER_GIFT} features (currently ${featureCount}).`,
-    };
-  }
-
-  const featureWord = featureCount === 1 ? 'feature' : 'features';
-
-  if (isFreeTrial) {
-    return {
-      featureCount,
-      features,
-      isFreeTrial: true,
-      isPremiumPass: false,
-      isValid: true,
-      validationError: null,
-      amountPaise: 0,
-      amountInr: 0,
-      currency: CURRENCY_INR,
-      badgeLabel: '1st Gift Free · ₹0',
-      priceLabel: '₹0 (1st Gift Free)',
-      tierDescription: `First gift free — all 5 features included (₹0). ${featureCount} of ${MAX_FEATURES_PER_GIFT} selected.`,
-    };
-  }
+  const itemWord = featureCount === 1 ? 'item' : 'items';
 
   if (hasActivePremiumPass) {
     const remainingText =
@@ -196,7 +227,7 @@ export function calculateGiftPricing(
     return {
       featureCount,
       features,
-      isFreeTrial: false,
+      tier,
       isPremiumPass: true,
       isValid: true,
       validationError: null,
@@ -205,7 +236,7 @@ export function calculateGiftPricing(
       currency: CURRENCY_INR,
       badgeLabel: `Premium · ${remainingText}`,
       priceLabel: '₹0 (Adorelet Premium)',
-      tierDescription: `Covered by your Adorelet Premium 30-day pass (${remainingText}). ${featureCount} of ${MAX_FEATURES_PER_GIFT} features selected.`,
+      tierDescription: `Covered by your Adorelet Premium 30-day pass (${remainingText}). ${featureCount} ${itemWord} selected.`,
     };
   }
 
@@ -216,15 +247,15 @@ export function calculateGiftPricing(
   return {
     featureCount,
     features,
-    isFreeTrial: false,
+    tier,
     isPremiumPass: false,
     isValid: true,
     validationError: null,
     amountPaise,
     amountInr,
     currency: CURRENCY_INR,
-    badgeLabel: `${featureCount} ${featureWord} · ${priceText}`,
+    badgeLabel: `${featureCount} ${itemWord} · ${priceText}`,
     priceLabel: priceText,
-    tierDescription: `${featureCount} ${featureWord} · One-time PayU payment (${priceText}) for a 90-day private keepsake link.`,
+    tierDescription: `${featureCount} ${itemWord} (${tier.itemRangeLabel}) · One-time PayU payment (${priceText}) for a 90-day private gift link.`,
   };
 }

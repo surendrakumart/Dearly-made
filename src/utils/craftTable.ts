@@ -76,8 +76,8 @@ export const CRAFT_TABLE_OBJECTS: CraftTableObject[] = [
   },
   {
     id: 'polaroids',
-    title: 'Memory Polaroids',
-    caption: 'Taped snapshots & captions',
+    title: 'Photos',
+    caption: 'Framed photos & captions',
     washiTone: 'gold',
     status: 'active',
     createHref: '/create?preset=polaroids',

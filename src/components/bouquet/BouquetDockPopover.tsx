@@ -25,7 +25,8 @@ interface BouquetDockPopoverProps {
   onSelectStemUid: (uid: string | null) => void;
   onUpdateBouquet: (updater: (prev: BouquetChapterData) => BouquetChapterData) => void;
   onStemAdded: () => void;
-  onClose: () => void;
+  onClose?: () => void;
+  inline?: boolean;
 }
 
 export function BouquetDockPopover({
@@ -37,6 +38,7 @@ export function BouquetDockPopover({
   onUpdateBouquet,
   onStemAdded,
   onClose,
+  inline = false,
 }: BouquetDockPopoverProps) {
   const [subTab, setSubTab] = useState<BouquetSubTab>('flowers');
   const [activeColors, setActiveColors] = useState<Record<string, string>>({});
@@ -124,7 +126,7 @@ export function BouquetDockPopover({
               <p className="mt-1 font-serif text-sm font-semibold leading-tight text-ink">
                 {item.name}
               </p>
-              <p className="mt-0.5 line-clamp-1 text-[10px] text-ink-subtle">
+              <p className="mt-0.5 line-clamp-1 text-xs text-ink-subtle">
                 {item.meaning}
               </p>
 
@@ -242,20 +244,22 @@ export function BouquetDockPopover({
               }}
               aria-label="Clear all stems"
               title="Clear all stems"
-              className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-ink-muted hover:bg-parchment hover:text-crimson"
+              className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold text-ink-muted hover:bg-parchment hover:text-crimson"
             >
-              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Clear</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Bouquet picker"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-parchment hover:text-ink"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          {!inline && onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Bouquet picker"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-parchment hover:text-ink"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
 

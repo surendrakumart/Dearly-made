@@ -1,6 +1,13 @@
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowLeft, ArrowRight, Check, Lock } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Crown,
+  Lock,
+  Sparkles,
+} from 'lucide-react';
 import {
   OPENING_VARIANTS,
   type OpeningEffectId,
@@ -18,6 +25,14 @@ import {
   type SelectableStudioItemId,
   type StudioItemId,
 } from '../../utils/studioPicker';
+import {
+  PREMIUM_PASS_TAGLINE,
+  PRICING_TIERS,
+  getTierById,
+  getTierForFeatureCount,
+  getTierUpgradeNotice,
+  type PricingTierId,
+} from '../../utils/giftPricing';
 import { BrandMark } from '../BrandMark';
 
 export interface PickerPresentationSettings {
@@ -27,13 +42,13 @@ export interface PickerPresentationSettings {
 }
 
 interface GiftPickerStageProps {
+  chosenTier: PricingTierId | null;
+  onSelectTier: (tierId: PricingTierId | null) => void;
   selectedItems: SelectableStudioItemId[];
   presentation: PickerPresentationSettings;
   onToggleItem: (itemId: SelectableStudioItemId) => void;
   onChangePresentation: (patch: Partial<PickerPresentationSettings>) => void;
   onOpenStudio: () => void;
-  hasExistingDraft: boolean;
-  onResumeDraft: () => void;
 }
 
 function PickerWatercolorIcon({ id }: { id: StudioItemId }) {
@@ -92,28 +107,6 @@ function PickerWatercolorIcon({ id }: { id: StudioItemId }) {
           <circle cx="33" cy="35" r="5" fill="#2B6F71" fillOpacity="0.8" />
           <circle cx="55" cy="35" r="5" fill="#2B6F71" fillOpacity="0.8" />
           <line x1="38" y1="35" x2="50" y2="35" stroke="#C99B53" strokeWidth="1.2" strokeDasharray="2.5 2.5" />
-        </svg>
-      );
-
-    case 'finale':
-      return (
-        <svg viewBox="0 0 88 72" fill="none" aria-hidden="true" className="h-12 w-14 sm:h-14 sm:w-16">
-          <ellipse cx="44" cy="38" rx="33" ry="22" fill="#FCEEF2" fillOpacity="0.9" />
-          <path
-            d="M44 17L47.8 27.6L58.8 31L47.8 34.4L44 45L40.2 34.4L29.2 31L40.2 27.6L44 17Z"
-            fill="#C99B53"
-            fillOpacity="0.9"
-          />
-          <circle cx="24" cy="24" r="3" fill="#E68FA3" />
-          <circle cx="65" cy="22" r="2.5" fill="#2B6F71" fillOpacity="0.7" />
-          <circle cx="62" cy="48" r="3.5" fill="#E68FA3" fillOpacity="0.75" />
-          <path
-            d="M27 51C34 48 54 48 61 51"
-            stroke="#C99B53"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeDasharray="2 3"
-          />
         </svg>
       );
 
@@ -192,13 +185,13 @@ function PickerWatercolorIcon({ id }: { id: StudioItemId }) {
 }
 
 export function GiftPickerStage({
+  chosenTier,
+  onSelectTier,
   selectedItems,
   presentation,
   onToggleItem,
   onChangePresentation,
   onOpenStudio,
-  hasExistingDraft,
-  onResumeDraft,
 }: GiftPickerStageProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const contentItems = STUDIO_PICKER_ITEMS.filter(
@@ -208,11 +201,117 @@ export function GiftPickerStage({
   const selectedContentOnly = selectedItems.filter((id) => id !== 'wrap' && id !== 'lock');
   const summaryLabel = formatSelectedItemsLabel(selectedContentOnly);
   const isLockEnabled = selectedItems.includes('lock');
+  const chosenTierMeta = chosenTier ? getTierById(chosenTier) : null;
+  const effectiveTier = getTierForFeatureCount(selectedContentOnly.length);
+  const upgradeNotice = getTierUpgradeNotice(chosenTier, selectedContentOnly.length);
+
+  if (!chosenTier) {
+    return (
+      <div
+        data-testid="tier-selection-stage"
+        className="craft-desk-dots flex min-h-screen flex-col"
+      >
+        <header className="sticky top-0 z-30 border-b border-hairline/85 bg-parchment/95 backdrop-blur-xs">
+          <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6 lg:px-8">
+            <div className="flex items-center gap-3.5">
+              <Link
+                to="/"
+                className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-ink-muted transition-colors hover:text-teal whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>Back</span>
+              </Link>
+
+              <span className="hidden h-4 w-px bg-hairline sm:inline-block" aria-hidden="true" />
+
+              <Link
+                to="/"
+                className="hidden items-center gap-2 whitespace-nowrap shrink-0 sm:inline-flex"
+              >
+                <BrandMark className="h-6 w-8" />
+                <span className="font-serif text-xl font-semibold tracking-tight text-ink">
+                  Adorelet
+                </span>
+              </Link>
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-start px-4 pb-12 pt-20 sm:justify-center sm:px-6 sm:py-14 lg:px-8">
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.24, ease: [0.16, 1, 0.3, 1] }}
+            className="mx-auto max-w-2xl text-center"
+          >
+            <p className="font-hand text-2xl font-medium text-rose-deep sm:text-3xl">
+              Step 1 · Choose your plan
+            </p>
+            <h1 className="mt-1 font-serif text-[clamp(2rem,4.5vw,3.1rem)] font-semibold leading-[1.08] tracking-tight text-ink text-balance">
+              Pick how many keepsake pieces to include
+            </h1>
+            <p className="mt-2.5 text-sm text-ink-muted sm:text-base">
+              Pay only when you wrap and create your shareable 90-day link. You can still add or change items any time.
+            </p>
+          </motion.div>
+
+          <div
+            data-testid="tier-cards-grid"
+            className="mt-8 grid grid-cols-1 gap-4 sm:mt-10 sm:grid-cols-3 sm:gap-5"
+          >
+            {PRICING_TIERS.map((tier) => {
+              const recommended = tier.id === 'tier_20';
+              return (
+                <motion.button
+                  key={tier.id}
+                  type="button"
+                  data-testid={`tier-card-${tier.id}`}
+                  onClick={() => onSelectTier(tier.id)}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
+                  transition={{ duration: 0.14 }}
+                  className={`card-paper relative flex flex-col justify-between rounded-3xl border-2 p-6 text-left shadow-[var(--shadow-card)] transition-all hover:border-teal hover:shadow-lg ${
+                    recommended ? 'border-gold/85 bg-ivory' : 'border-hairline bg-ivory/95'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-serif text-4xl font-semibold text-ink tabular-nums">
+                        {tier.priceLabel}
+                      </span>
+                      <span className="rounded-full bg-teal-soft/75 px-3 py-1 text-xs font-semibold text-teal-dark sm:text-sm">
+                        {tier.itemRangeLabel}
+                      </span>
+                    </div>
+                    <p className="mt-3 text-sm leading-relaxed text-ink-muted sm:text-base">
+                      {tier.description}
+                    </p>
+                  </div>
+
+                  <span className="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-teal">
+                    <span>Choose {tier.priceLabel}</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </motion.button>
+              );
+            })}
+          </div>
+
+          <p
+            data-testid="tier-premium-tagline"
+            className="mt-6 flex items-center justify-center gap-1.5 text-center text-sm font-medium text-ink-muted"
+          >
+            <Crown className="h-4 w-4 shrink-0 text-gold-deep" aria-hidden="true" />
+            <span>{PREMIUM_PASS_TAGLINE}</span>
+          </p>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div
       data-testid="gift-picker-stage"
-      className="craft-desk-dots flex min-h-screen flex-col pb-[calc(7rem+env(safe-area-inset-bottom))]"
+      className="craft-desk-dots flex min-h-screen flex-col pb-[calc(7.5rem+env(safe-area-inset-bottom))]"
     >
       {/* Slim Mobile-First Top Bar */}
       <header className="sticky top-0 z-30 border-b border-hairline/85 bg-parchment/95 backdrop-blur-xs">
@@ -220,7 +319,7 @@ export function GiftPickerStage({
           <div className="flex items-center gap-3.5">
             <Link
               to="/"
-              className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-semibold text-ink-muted transition-colors hover:text-teal whitespace-nowrap shrink-0 sm:text-sm"
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-ink-muted transition-colors hover:text-teal whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               <span>Back</span>
@@ -239,21 +338,24 @@ export function GiftPickerStage({
             </Link>
           </div>
 
-          {hasExistingDraft && (
+          {chosenTierMeta && (
             <button
               type="button"
-              onClick={onResumeDraft}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-hairline bg-ivory px-3.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:text-teal whitespace-nowrap shrink-0"
+              data-testid="picker-change-tier-btn"
+              onClick={() => onSelectTier(null)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-hairline bg-ivory px-3.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:text-teal whitespace-nowrap sm:text-sm"
             >
-              <span>Resume Draft</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                Plan: {chosenTierMeta.priceLabel} ({chosenTierMeta.itemRangeLabel})
+              </span>
+              <span className="text-teal underline underline-offset-2">Change</span>
             </button>
           )}
         </div>
       </header>
 
       {/* Main Two-Group Mobile-First Picker */}
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pb-10 pt-20 sm:px-6 sm:py-12 lg:px-8">
         <motion.div
           initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
@@ -273,7 +375,7 @@ export function GiftPickerStage({
           aria-labelledby="picker-contents-heading"
           data-testid="picker-contents-section"
           data-tour="studio-gift-type"
-          className="mt-9 sm:mt-11"
+          className="mt-8 sm:mt-10"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
@@ -281,30 +383,39 @@ export function GiftPickerStage({
                 id="picker-contents-heading"
                 className="font-serif text-2xl font-semibold text-ink sm:text-[1.65rem]"
               >
-                01. Gift Contents
+                1. Gift Contents
               </h2>
-              <p className="mt-0.5 text-xs text-ink-muted sm:text-sm">
-                Pick one or combine multiple keepsakes—you can add or reorder anytime in the Studio.
+              <p className="mt-0.5 text-sm text-ink-muted">
+                Pick as many pieces as you like for your friend, partner, or family.
               </p>
             </div>
-            <span className="text-xs font-medium text-ink-subtle tabular-nums">
-              {selectedContentOnly.length} selected
+            <span
+              data-testid="picker-item-counter"
+              className="rounded-full border border-hairline bg-ivory px-3 py-1 text-sm font-semibold text-ink tabular-nums"
+            >
+              {selectedContentOnly.length} selected ·{' '}
+              {selectedContentOnly.length > 0 ? effectiveTier.priceLabel : chosenTierMeta?.priceLabel}
             </span>
           </div>
 
+          {upgradeNotice && (
+            <div
+              role="status"
+              data-testid="picker-tier-upgrade-notice"
+              className="mt-4 flex items-start gap-2.5 rounded-2xl border border-gold/80 bg-gold-soft/55 px-4 py-3 text-sm font-medium text-ink"
+            >
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-gold-deep" aria-hidden="true" />
+              <span>{upgradeNotice}</span>
+            </div>
+          )}
+
           <div
-            className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5"
+            className="mt-5 grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-5"
             data-testid="picker-cards-grid"
           >
             {contentItems.map((item) => {
               const selectableId = item.id as SelectableStudioItemId;
               const isSelected = selectedItems.includes(selectableId);
-              const displayTitle =
-                item.id === 'polaroids' ? 'Photos & Universe' : item.title;
-              const displayDesc =
-                item.id === 'polaroids'
-                  ? 'Polaroid wall, film strip, or 3D galaxy'
-                  : item.description;
 
               return (
                 <motion.button
@@ -315,7 +426,7 @@ export function GiftPickerStage({
                   onClick={() => onToggleItem(selectableId)}
                   whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
                   transition={{ duration: 0.14 }}
-                  className={`relative flex min-h-[152px] flex-col items-center rounded-2xl border-2 px-3 pb-4 pt-5 text-center transition-colors sm:min-h-[172px] sm:px-4 ${
+                  className={`relative flex min-h-[156px] flex-col items-center rounded-2xl border-2 px-3 pb-4 pt-5 text-center transition-colors sm:min-h-[176px] sm:px-4 ${
                     isSelected
                       ? 'border-teal bg-teal-soft/45 shadow-[var(--shadow-card)]'
                       : 'card-paper border-hairline shadow-[var(--shadow-card)] hover:border-gold/80'
@@ -335,10 +446,10 @@ export function GiftPickerStage({
                   <PickerWatercolorIcon id={item.id} />
 
                   <h3 className="mt-2.5 font-serif text-lg font-semibold leading-tight text-ink sm:text-xl">
-                    {displayTitle}
+                    {item.title}
                   </h3>
-                  <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-ink-muted sm:text-xs">
-                    {displayDesc}
+                  <p className="mt-1 line-clamp-2 text-xs leading-snug text-ink-muted sm:text-sm">
+                    {item.description}
                   </p>
                 </motion.button>
               );
@@ -357,28 +468,28 @@ export function GiftPickerStage({
               id="picker-presentation-heading"
               className="font-serif text-2xl font-semibold text-ink sm:text-[1.65rem]"
             >
-              02. Presentation Settings
+              2. How It Opens
             </h2>
-            <p className="mt-0.5 text-xs text-ink-muted sm:text-sm">
-              Set the unwrapping vessel, backdrop, and curtain intro—advanced ribbons, stamps, and music controls live inside the Studio.
+            <p className="mt-0.5 text-sm text-ink-muted">
+              Choose the keepsake box, background, and opening effect—you can fine-tune everything later too.
             </p>
           </div>
 
           <div className="card-paper mt-5 divide-y divide-hairline/80 rounded-3xl border border-[#D8C39E]/85 shadow-[var(--shadow-card)]">
-            {/* 2A. Vessel / Book Style (Mandatory Unwrap) */}
+            {/* Opening Style */}
             <div className="p-5 sm:p-7">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-xs font-semibold text-ink sm:text-sm">
-                  Unwrapping Vessel
+                <p className="text-sm font-semibold text-ink">
+                  Unwrapping Style
                 </p>
-                <span className="text-[11px] text-ink-subtle">
-                  Required unwrap experience
+                <span className="text-xs text-ink-subtle sm:text-sm">
+                  Included with every gift
                 </span>
               </div>
               <div
                 role="radiogroup"
-                aria-label="Unwrapping vessel style"
-                className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4"
+                aria-label="Unwrapping style"
+                className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4"
               >
                 {OPENING_VARIANTS.map((variant) => {
                   const active = presentation.openingVariant === variant.id;
@@ -392,18 +503,18 @@ export function GiftPickerStage({
                       onClick={() =>
                         onChangePresentation({ openingVariant: variant.id })
                       }
-                      className={`flex min-h-[48px] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition-colors ${
+                      className={`flex min-h-[52px] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition-colors ${
                         active
                           ? 'border-teal bg-teal text-ivory shadow-xs'
                           : 'border-hairline bg-parchment/45 text-ink hover:border-gold/80 hover:bg-ivory'
                       }`}
                     >
-                      <span className="text-xs font-semibold leading-tight">
+                      <span className="text-sm font-semibold leading-tight">
                         {variant.shortLabel}
                       </span>
                       <span
-                        className={`mt-0.5 line-clamp-1 text-[10px] ${
-                          active ? 'text-ivory/80' : 'text-ink-muted'
+                        className={`mt-0.5 line-clamp-1 text-xs ${
+                          active ? 'text-ivory/85' : 'text-ink-muted'
                         }`}
                       >
                         {variant.gestureHint}
@@ -414,14 +525,14 @@ export function GiftPickerStage({
               </div>
             </div>
 
-            {/* 2B. Full-Screen Background Preset */}
+            {/* Full-Screen Background Preset */}
             <div className="p-5 sm:p-7">
-              <p className="text-xs font-semibold text-ink sm:text-sm">
-                Full-Screen Background Preset
+              <p className="text-sm font-semibold text-ink">
+                Background Theme
               </p>
               <div
                 role="radiogroup"
-                aria-label="Gift background preset"
+                aria-label="Gift background theme"
                 className="mt-3 flex flex-wrap gap-2"
               >
                 {GIFT_BACKGROUND_PRESETS.map((preset) => {
@@ -436,7 +547,7 @@ export function GiftPickerStage({
                       onClick={() =>
                         onChangePresentation({ backgroundPreset: preset.id })
                       }
-                      className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
+                      className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-all whitespace-nowrap ${
                         active
                           ? 'border-teal bg-teal text-ivory ring-2 ring-[#C4A468]/45 shadow-xs'
                           : 'border-hairline bg-ivory text-ink hover:border-gold/80'
@@ -454,11 +565,11 @@ export function GiftPickerStage({
               </div>
             </div>
 
-            {/* 2C. Curtain Intro + Optional Secret Passcode Lock */}
+            {/* Curtain Intro + Optional Secret Lock */}
             <div className="grid grid-cols-1 gap-5 p-5 sm:grid-cols-[1fr_auto] sm:items-center sm:p-7">
               <div>
-                <p className="text-xs font-semibold text-ink sm:text-sm">
-                  Curtain Intro Effect
+                <p className="text-sm font-semibold text-ink">
+                  Opening Curtain Effect
                 </p>
                 <div
                   role="radiogroup"
@@ -477,7 +588,7 @@ export function GiftPickerStage({
                         onClick={() =>
                           onChangePresentation({ openingEffect: effect.id })
                         }
-                        className={`inline-flex min-h-[44px] items-center rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
+                        className={`inline-flex min-h-[44px] items-center rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-all whitespace-nowrap ${
                           active
                             ? 'border-teal bg-teal text-ivory shadow-xs'
                             : 'border-hairline bg-ivory text-ink hover:border-gold/80'
@@ -503,12 +614,12 @@ export function GiftPickerStage({
                       : 'border-hairline bg-parchment/45 text-ink hover:border-gold/80'
                   }`}
                 >
-                  <span className="flex items-center gap-2 text-xs font-semibold">
-                    <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="flex items-center gap-2 text-sm font-semibold">
+                    <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>Secret Lock</span>
                   </span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                       isLockEnabled
                         ? 'bg-teal text-ivory'
                         : 'bg-ivory text-ink-muted'
@@ -523,16 +634,18 @@ export function GiftPickerStage({
         </section>
       </main>
 
-      {/* Sticky Compact Bottom Action Bar (<= 15% mobile height) */}
+      {/* Sticky Compact Bottom Action Bar */}
       <div className="fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-3 pointer-events-none sm:bottom-5 sm:px-4">
         <div className="pointer-events-auto flex w-full max-w-xl items-center justify-between gap-3 rounded-full border border-hairline bg-ivory/98 py-2 pl-4 pr-2 shadow-xl sm:pl-5">
           <div className="min-w-0 text-left">
-            <p className="truncate text-xs font-medium text-ink-muted sm:text-sm">
-              <span className="font-semibold text-ink">Inside:</span>{' '}
+            <p className="truncate text-sm font-medium text-ink-muted">
+              <span className="font-semibold text-ink">
+                {selectedContentOnly.length > 0 ? `${effectiveTier.priceLabel} · ` : ''}
+              </span>
               <span data-testid="picker-selected-summary">{summaryLabel}</span>
             </p>
             {!readyToOpen && (
-              <p className="text-[11px] text-rose-deep">
+              <p className="text-xs text-rose-deep">
                 Pick at least one gift item above
               </p>
             )}
@@ -543,7 +656,7 @@ export function GiftPickerStage({
             disabled={!readyToOpen}
             data-testid="picker-open-studio-btn"
             onClick={onOpenStudio}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-teal px-5 py-2.5 text-xs font-semibold text-ivory shadow-sm transition-all hover:bg-teal-dark active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0 sm:px-6 sm:text-sm"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-teal px-5 py-2.5 text-sm font-semibold text-ivory shadow-sm transition-all hover:bg-teal-dark active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0 sm:px-6"
           >
             <span>Open Studio</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />

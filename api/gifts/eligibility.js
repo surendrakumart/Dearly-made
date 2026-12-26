@@ -112,20 +112,19 @@ export async function handleCheckFreeGiftEligibility({ authHeader }, deps) {
   }
 
   const emailVerified = Boolean(user.email_confirmed_at);
-  const [{ freeGiftUsed, redeemedAt }, premiumPass] = await Promise.all([
-    deps.getRedemptionState(user.id),
-    deps.getPremiumPassSummary ? deps.getPremiumPassSummary(user.id) : Promise.resolve(null),
-  ]);
+  const premiumPass = deps.getPremiumPassSummary
+    ? await deps.getPremiumPassSummary(user.id)
+    : null;
 
   return {
     status: 200,
     body: {
       ok: true,
-      eligible: !freeGiftUsed && emailVerified,
-      freeGiftUsed,
+      eligible: false,
+      freeGiftUsed: true,
       emailVerified,
       isAnonymous: false,
-      redeemedAt,
+      redeemedAt: null,
       premiumPass: premiumPass ?? null,
     },
   };

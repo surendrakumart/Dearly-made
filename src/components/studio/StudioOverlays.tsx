@@ -59,13 +59,10 @@ import {
   type PremiumPassSummary,
 } from '../../utils/giftPricing';
 import {
-  readLocalBillingState,
-  requestClaimFreeFirstGift,
   requestInitiatePayuPayment,
   requestInitiatePremiumPassPayment,
   requestUsePremiumGift,
   submitPayuHostedCheckoutForm,
-  writeLocalBillingState,
 } from '../../lib/payments';
 
 interface StudioPreviewOverlayProps {
@@ -131,7 +128,7 @@ export function StudioPreviewOverlay({
               <div className="flex min-w-0 flex-col items-center text-center">
                 <span
                   data-testid="studio-preview-mode-badge"
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-xs font-semibold whitespace-nowrap ${
                     isPublished
                       ? 'border-teal/35 bg-teal-soft/80 text-teal-dark'
                       : 'border-[#D8C39E] bg-[#F5ECDC] text-[#7A5F2E]'
@@ -144,7 +141,7 @@ export function StudioPreviewOverlay({
                       : 'Draft Preview · Not published'}
                 </span>
                 {!isPublished && (
-                  <p className="mt-0.5 hidden text-[11px] text-ink-muted sm:block">
+                  <p className="mt-0.5 hidden text-xs text-ink-muted sm:block">
                     Previewing does not publish or charge
                   </p>
                 )}
@@ -160,8 +157,8 @@ export function StudioPreviewOverlay({
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
               ) : (
-                <span className="hidden min-w-[96px] text-right text-[11px] font-medium text-ink-subtle sm:inline-block">
-                  Seal in Wrap &rarr;
+                <span className="hidden min-w-[96px] text-right text-xs font-medium text-ink-subtle sm:inline-block">
+                  Send in Wrap &rarr;
                 </span>
               )}
             </div>
@@ -179,10 +176,7 @@ export function StudioPreviewOverlay({
 interface StudioShareModalProps {
   open: boolean;
   project: GiftProject;
-  freeGiftUsed?: boolean;
-  emailVerified?: boolean;
   premiumPass?: PremiumPassSummary | null;
-  onFreeGiftUsedChange?: () => void;
   onPremiumPassChange?: (nextPass: PremiumPassSummary | null) => void;
   onUpdateProject?: (updater: (prev: GiftProject) => GiftProject) => void;
   onSaveStatusChange?: (
@@ -196,10 +190,7 @@ interface StudioShareModalProps {
 export function StudioShareModal({
   open,
   project,
-  freeGiftUsed = false,
-  emailVerified = false,
   premiumPass = null,
-  onFreeGiftUsedChange,
   onPremiumPassChange,
   onUpdateProject,
   onSaveStatusChange,
@@ -212,10 +203,8 @@ export function StudioShareModal({
   const [buyingPremium, setBuyingPremium] = useState(false);
   const [checkoutPhase, setCheckoutPhase] = useState<string>('');
   const [paymentError, setPaymentError] = useState<string | null>(null);
-  const [needsEmailVerifyRecovery, setNeedsEmailVerifyRecovery] = useState(false);
-  const [buyerFirstname, setBuyerFirstname] = useState<string>('');
+  const [needsSessionRecovery, setNeedsSessionRecovery] = useState(false);
   const [buyerEmail, setBuyerEmail] = useState<string>('');
-  const [buyerPhone, setBuyerPhone] = useState<string>('');
   const [saveSource, setSaveSource] = useState<GiftSaveSource>('local');
   const [saveErrorCode, setSaveErrorCode] = useState<GiftSaveErrorCode | undefined>(
     undefined
@@ -234,9 +223,6 @@ export function StudioShareModal({
   const daysRemaining = getDaysUntilGiftExpiry(project);
   const supabaseReady = isSupabaseConfigured();
   const isSignedInAccount = Boolean(user && !isAnonymous);
-  const canUseFreeTrial = Boolean(
-    !supabaseReady ? !freeGiftUsed : isSignedInAccount && emailVerified && !freeGiftUsed
-  );
   const hasActivePremium = Boolean(
     supabaseReady &&
       isSignedInAccount &&
@@ -245,7 +231,6 @@ export function StudioShareModal({
   );
   const hasFailedUploads = failedMedia.length > 0;
   const pricing = calculateGiftPricing(project, {
-    freeGiftUsed: !canUseFreeTrial,
     hasActivePremiumPass: hasActivePremium,
     premiumGiftsRemaining: premiumPass?.giftsRemaining,
   });
@@ -304,7 +289,7 @@ export function StudioShareModal({
     if (!pricing.isValid) {
       const validationMsg =
         pricing.validationError ||
-        'Please keep between 1 and 5 keepsake features before publishing.';
+        'Select at least 1 keepsake item before publishing.';
       setPaymentError(validationMsg);
       return project.id;
     }
@@ -317,7 +302,6 @@ export function StudioShareModal({
 
     if (
       supabaseReady &&
-      !pricing.isFreeTrial &&
       !pricing.isPremiumPass &&
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(effectiveEmail)
     ) {
@@ -329,7 +313,7 @@ export function StudioShareModal({
 
     setSaving(true);
     setPaymentError(null);
-    setNeedsEmailVerifyRecovery(false);
+    setNeedsSessionRecovery(false);
     setSaveErrorCode(undefined);
     setCheckoutPhase('Uploading keepsake media…');
     try {
@@ -351,7 +335,7 @@ export function StudioShareModal({
       const syncedMediaProject = mediaSync.project;
       const nowIso = new Date().toISOString();
 
-      // === CLOUD + SERVER-ENFORCED FREE CLAIM / PREMIUM PASS / PAYU HOSTED CHECKOUT FLOW ===
+      // === CLOUD + SERVER-ENFORCED PREMIUM PASS / PAYU HOSTED CHECKOUT FLOW ===
       if (supabaseReady) {
         let activeUserId = user?.id ?? null;
         let activeToken = session?.access_token ?? null;
@@ -403,40 +387,14 @@ export function StudioShareModal({
         }
 
         const effectiveFirstname =
-          buyerFirstname.trim() ||
-          (effectiveEmail ? effectiveEmail.split('@')[0] : '') ||
-          'Creator';
+          (effectiveEmail ? effectiveEmail.split('@')[0] : '') || 'Creator';
 
         let serverGiftResult: {
           finalised_at: string | null;
           expires_at: string | null;
         } | null = null;
 
-        if (pricing.isFreeTrial && isSignedInAccount) {
-          setCheckoutPhase('Claiming your free 1st gift…');
-          try {
-            const freeClaim = await requestClaimFreeFirstGift({
-              orderId: draftSaveResult.slug,
-              firstname: effectiveFirstname,
-              email: effectiveEmail,
-              accessToken: activeToken,
-            });
-            serverGiftResult = freeClaim.gift;
-            onFreeGiftUsedChange?.();
-          } catch (claimErr) {
-            const code = (claimErr as { code?: string })?.code;
-            if (code === 'FREE_GIFT_ALREADY_CLAIMED') {
-              onFreeGiftUsedChange?.();
-              setPaymentError(
-                'Your free 1st gift has already been used on this account. Click Pay & Publish to continue with PayU checkout.'
-              );
-              setSaving(false);
-              setCheckoutPhase('');
-              return draftSaveResult.slug;
-            }
-            throw claimErr;
-          }
-        } else if (hasActivePremium && isSignedInAccount) {
+        if (hasActivePremium && isSignedInAccount) {
           setCheckoutPhase('Publishing with Adorelet Premium…');
           try {
             const premiumRes = await requestUsePremiumGift({
@@ -469,7 +427,7 @@ export function StudioShareModal({
             orderId: draftSaveResult.slug,
             firstname: effectiveFirstname,
             email: effectiveEmail,
-            phone: buyerPhone.trim(),
+            phone: '',
             accessToken: activeToken,
           });
 
@@ -482,7 +440,6 @@ export function StudioShareModal({
             return draftSaveResult.slug;
           }
           serverGiftResult = initiateRes.gift;
-          onFreeGiftUsedChange?.();
         }
 
         const serverFinalisedAt = serverGiftResult?.finalised_at ?? nowIso;
@@ -547,15 +504,6 @@ export function StudioShareModal({
           : {}),
       };
 
-      const localBilling = readLocalBillingState();
-      if (!localBilling.freeGiftUsed) {
-        writeLocalBillingState({
-          ...localBilling,
-          freeGiftUsed: true,
-        });
-        onFreeGiftUsedChange?.();
-      }
-
       clearDraftRecoverySnapshot();
       setSharedSlug(result.slug);
       setSaveSource(result.source);
@@ -575,24 +523,18 @@ export function StudioShareModal({
       }
       return result.slug;
     } catch (err) {
-      const errCode = (err as { code?: string })?.code;
       const rawMessage =
         err instanceof Error
           ? err.message
           : 'Could not complete checkout right now. Please try again.';
-      const isEmailVerify =
-        errCode === 'EMAIL_NOT_VERIFIED' ||
-        rawMessage.toLowerCase().includes('verify your email');
       const isSessionErr =
         rawMessage.toLowerCase().includes('expired') ||
         rawMessage.toLowerCase().includes('token') ||
         rawMessage.toLowerCase().includes('unauthorized');
-      const friendlyMessage = isEmailVerify
-        ? 'Verify your email with the 6-digit OTP on Sign In before claiming your free first gift.'
-        : isSessionErr
-          ? 'Your sign-in session expired. Please sign in again to continue publishing.'
-          : rawMessage;
-      setNeedsEmailVerifyRecovery(isEmailVerify || isSessionErr);
+      const friendlyMessage = isSessionErr
+        ? 'Your sign-in session expired. Please sign in again to continue publishing.'
+        : rawMessage;
+      setNeedsSessionRecovery(isSessionErr);
       setPaymentError(friendlyMessage);
       logPaymentError(err, { slug: project.id, stage: 'finalise_checkout_modal' });
       onSaveStatusChange?.('local', friendlyMessage, 'network_error');
@@ -612,13 +554,9 @@ export function StudioShareModal({
     supabaseReady,
     pricing.isValid,
     pricing.validationError,
-    pricing.isFreeTrial,
     pricing.isPremiumPass,
     hasActivePremium,
-    buyerFirstname,
     buyerEmail,
-    buyerPhone,
-    onFreeGiftUsedChange,
     onPremiumPassChange,
     onUpdateProject,
     onSaveStatusChange,
@@ -631,13 +569,11 @@ export function StudioShareModal({
     try {
       const effectiveEmail = (buyerEmail || user?.email || '').trim();
       const effectiveFirstname =
-        buyerFirstname.trim() ||
-        (effectiveEmail ? effectiveEmail.split('@')[0] : '') ||
-        'Creator';
+        (effectiveEmail ? effectiveEmail.split('@')[0] : '') || 'Creator';
       const initiateRes = await requestInitiatePremiumPassPayment({
         firstname: effectiveFirstname,
         email: effectiveEmail,
-        phone: buyerPhone.trim(),
+        phone: '',
         accessToken: session.access_token,
       });
       submitPayuHostedCheckoutForm(initiateRes.actionUrl, initiateRes.params);
@@ -656,7 +592,7 @@ export function StudioShareModal({
       setCopied(false);
       setFailedMedia([]);
       setPaymentError(null);
-      setNeedsEmailVerifyRecovery(false);
+      setNeedsSessionRecovery(false);
       setCheckoutPhase('');
       setBuyingPremium(false);
       return;
@@ -664,19 +600,6 @@ export function StudioShareModal({
     setSharedSlug(project.id);
     if (!buyerEmail && isSignedInAccount && user?.email) {
       setBuyerEmail(user.email);
-    }
-    if (!buyerFirstname) {
-      const letterChapter = project.chapters.find((ch) => ch.type === 'letter');
-      const letterSig =
-        letterChapter?.type === 'letter'
-          ? letterChapter.data.signature?.trim()
-          : '';
-      const emailPrefix =
-        isSignedInAccount && user?.email ? user.email.split('@')[0] : '';
-      const senderPrefill = letterSig || emailPrefix || '';
-      if (senderPrefill) {
-        setBuyerFirstname(senderPrefill.slice(0, 60));
-      }
     }
     if (isGiftFinalised(project)) {
       if (supabaseReady && user) {
@@ -798,49 +721,43 @@ export function StudioShareModal({
                 {/* Feature Breakdown & Exact Tier Price Summary */}
                 <div
                   data-testid="share-pricing-breakdown"
-                  className="mt-4 rounded-2xl border border-[#D8C39E] bg-[#FAF7F0] p-4 text-xs text-ink"
+                  className="mt-4 rounded-2xl border border-[#D8C39E] bg-[#FAF7F0] p-4 text-xs text-ink sm:text-sm"
                 >
                   <div className="flex items-center justify-between gap-2 border-b border-hairline/80 pb-2.5">
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
-                        Included Features ({pricing.featureCount})
+                      <p className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+                        Included Items ({pricing.featureCount})
                       </p>
-                      <p className="mt-0.5 text-[11px] text-ink-muted">
-                        {pricing.isFreeTrial
-                          ? 'First gift free — all 5 features included (₹0)'
-                          : pricing.isPremiumPass
-                            ? `Adorelet Premium active · ${
-                                premiumPass?.giftsRemaining ?? PREMIUM_PASS_GIFTS
-                              } of ${premiumPass?.giftsTotal ?? PREMIUM_PASS_GIFTS} gifts left`
-                            : 'One-time INR fee via PayU Hosted Checkout'}
+                      <p className="mt-0.5 text-xs text-ink-muted">
+                        {pricing.isPremiumPass
+                          ? `Adorelet Premium active · ${
+                              premiumPass?.giftsRemaining ?? PREMIUM_PASS_GIFTS
+                            } of ${premiumPass?.giftsTotal ?? PREMIUM_PASS_GIFTS} gifts left`
+                          : 'One-time INR fee via PayU Hosted Checkout'}
                       </p>
                     </div>
                     <span
                       data-testid="share-modal-price-label"
-                      className={`inline-flex shrink-0 items-center rounded-full px-3 py-1 text-xs font-bold tabular-nums ${
+                      className={`inline-flex shrink-0 items-center rounded-full px-3 py-1 text-xs font-bold tabular-nums sm:text-sm ${
                         !pricing.isValid
                           ? 'bg-rose-soft text-crimson-deep'
-                          : pricing.isFreeTrial || pricing.isPremiumPass
+                          : pricing.isPremiumPass
                             ? 'bg-teal-soft/80 text-teal-dark'
                             : 'bg-[#233529] text-[#FAF7F0]'
                       }`}
                     >
                       {!pricing.isValid
                         ? pricing.priceLabel
-                        : pricing.isFreeTrial
-                          ? '₹0 · 1st Gift Free'
-                          : pricing.isPremiumPass
-                            ? '₹0 · Premium'
-                            : pricing.priceLabel}
+                        : pricing.isPremiumPass
+                          ? '₹0 · Premium'
+                          : pricing.priceLabel}
                     </span>
                   </div>
 
-                  {pricing.isValid && (pricing.isFreeTrial || pricing.isPremiumPass) && (
-                    <div className="mt-2.5 flex items-center justify-between rounded-xl border border-teal/25 bg-teal-soft/35 px-3 py-2 text-[11px] font-semibold text-teal-dark">
+                  {pricing.isValid && pricing.isPremiumPass && (
+                    <div className="mt-2.5 flex items-center justify-between rounded-xl border border-teal/25 bg-teal-soft/35 px-3 py-2 text-xs font-semibold text-teal-dark">
                       <span>
-                        {pricing.isPremiumPass
-                          ? `Covered by Adorelet Premium (${pricing.featureCount}/5 features)`
-                          : `Total due today (${pricing.featureCount}/5 features)`}
+                        Covered by Adorelet Premium ({pricing.featureCount} items)
                       </span>
                       <span className="tabular-nums">₹0</span>
                     </div>
@@ -850,7 +767,7 @@ export function StudioShareModal({
                     <div
                       role="alert"
                       data-testid="share-pricing-validation-error"
-                      className="mt-2.5 flex items-start gap-2 rounded-xl border border-crimson/35 bg-rose-soft/60 px-3 py-2 text-[11px] font-medium text-crimson-deep"
+                      className="mt-2.5 flex items-start gap-2 rounded-xl border border-crimson/35 bg-rose-soft/60 px-3 py-2 text-xs font-medium text-crimson-deep"
                     >
                       <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>{pricing.validationError}</span>
@@ -862,7 +779,7 @@ export function StudioShareModal({
                       {pricing.features.map((feat) => (
                         <li
                           key={feat.id}
-                          className="rounded-full border border-hairline bg-ivory px-2.5 py-0.5 text-[11px] font-medium text-ink"
+                          className="rounded-full border border-hairline bg-ivory px-2.5 py-0.5 text-xs font-medium text-ink"
                         >
                           {feat.label}
                         </li>
@@ -870,75 +787,33 @@ export function StudioShareModal({
                     </ul>
                   )}
 
-                  {!pricing.isFreeTrial && !pricing.isPremiumPass && (
-                    <div className="mt-3 space-y-2.5 border-t border-hairline/80 pt-3">
-                      <div>
-                        <label
-                          htmlFor="payu-buyer-email"
-                          className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-ink-subtle"
-                        >
-                          <Mail className="h-3 w-3 text-teal" aria-hidden="true" />
-                          <span>Email for Gift Link &amp; Receipt *</span>
-                        </label>
-                        <input
-                          id="payu-buyer-email"
-                          data-testid="payu-buyer-email"
-                          type="email"
-                          required
-                          value={buyerEmail}
-                          disabled={saving || buyingPremium}
-                          onChange={(e) => setBuyerEmail(e.target.value)}
-                          placeholder="you@example.com"
-                          className="mt-1 min-h-[44px] w-full rounded-xl border border-hairline bg-ivory px-3 py-1.5 text-xs text-ink focus:border-teal focus:outline-none sm:min-h-[38px]"
-                        />
-                        <p className="mt-1 text-[10px] text-ink-muted">
-                          We&rsquo;ll email your live gift link and PayU receipt right after payment.
-                        </p>
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <div>
-                          <label
-                            htmlFor="payu-buyer-firstname"
-                            className="block text-[10px] font-semibold uppercase tracking-wider text-ink-subtle"
-                          >
-                            Your Name
-                          </label>
-                          <input
-                            id="payu-buyer-firstname"
-                            data-testid="payu-buyer-firstname"
-                            type="text"
-                            value={buyerFirstname}
-                            disabled={saving || buyingPremium}
-                            onChange={(e) => setBuyerFirstname(e.target.value)}
-                            placeholder="Creator"
-                            className="mt-1 min-h-[44px] w-full rounded-xl border border-hairline bg-ivory px-3 py-1.5 text-xs text-ink focus:border-teal focus:outline-none sm:min-h-[38px]"
-                          />
-                        </div>
-                        <div>
-                          <label
-                            htmlFor="payu-buyer-phone"
-                            className="block text-[10px] font-semibold uppercase tracking-wider text-ink-subtle"
-                          >
-                            Phone (Optional)
-                          </label>
-                          <input
-                            id="payu-buyer-phone"
-                            data-testid="payu-buyer-phone"
-                            type="tel"
-                            inputMode="tel"
-                            value={buyerPhone}
-                            disabled={saving || buyingPremium}
-                            onChange={(e) => setBuyerPhone(e.target.value)}
-                            placeholder="10-digit mobile"
-                            className="mt-1 min-h-[44px] w-full rounded-xl border border-hairline bg-ivory px-3 py-1.5 text-xs text-ink focus:border-teal focus:outline-none sm:min-h-[38px]"
-                          />
-                        </div>
-                      </div>
+                  {!pricing.isPremiumPass && (
+                    <div className="mt-3 border-t border-hairline/80 pt-3">
+                      <label
+                        htmlFor="payu-buyer-email"
+                        className="flex items-center gap-1.5 text-xs font-semibold text-ink"
+                      >
+                        <Mail className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
+                        <span>Email for gift link &amp; receipt *</span>
+                      </label>
+                      <input
+                        id="payu-buyer-email"
+                        data-testid="payu-buyer-email"
+                        type="email"
+                        required
+                        value={buyerEmail}
+                        disabled={saving || buyingPremium}
+                        onChange={(e) => setBuyerEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-hairline bg-ivory px-3.5 py-2 text-sm text-ink focus:border-teal focus:outline-none"
+                      />
+                      <p className="mt-1 text-xs text-ink-muted">
+                        We&rsquo;ll email your live gift link and PayU receipt right after payment.
+                      </p>
                     </div>
                   )}
 
-                  <div className="mt-3 space-y-2 border-t border-hairline/80 pt-2.5 text-[11px] text-ink-muted">
+                  <div className="mt-3 space-y-2 border-t border-hairline/80 pt-2.5 text-xs text-ink-muted">
                     <div className="flex items-start gap-2">
                       <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
                       <span>
@@ -964,21 +839,21 @@ export function StudioShareModal({
                   <div
                     role="alert"
                     data-testid="share-payment-error"
-                    className="mt-3.5 space-y-2 rounded-2xl border border-crimson/40 bg-rose-soft/65 px-3.5 py-2.5 text-xs text-crimson-deep"
+                    className="mt-3.5 space-y-2 rounded-2xl border border-crimson/40 bg-rose-soft/65 px-3.5 py-2.5 text-xs text-crimson-deep sm:text-sm"
                   >
                     <div className="flex items-start gap-2">
                       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>{paymentError}</span>
                     </div>
-                    {needsEmailVerifyRecovery && (
+                    {needsSessionRecovery && (
                       <div>
                         <Link
                           to={loginReturnHref}
                           onClick={onClose}
-                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-crimson px-3.5 py-1 text-[11px] font-semibold text-ivory transition-colors hover:bg-crimson-deep"
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-crimson px-3.5 py-1 text-xs font-semibold text-ivory transition-colors hover:bg-crimson-deep"
                         >
-                          <LogIn className="h-3 w-3" aria-hidden="true" />
-                          <span>Verify Email / Sign In</span>
+                          <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Sign In</span>
                         </Link>
                       </div>
                     )}
@@ -994,13 +869,13 @@ export function StudioShareModal({
                 {supabaseReady && !isSignedInAccount && (
                   <div
                     data-testid="share-guest-checkout-note"
-                    className="mt-3.5 rounded-2xl border border-gold/65 bg-gold-soft/45 p-3.5 text-xs text-gold-deep"
+                    className="mt-3.5 rounded-2xl border border-gold/65 bg-gold-soft/45 p-3.5 text-xs text-gold-deep sm:text-sm"
                   >
                     <p className="font-semibold text-ink">
                       Guest checkout ready &middot; No account needed
                     </p>
                     <p className="mt-1 leading-relaxed text-ink-muted">
-                      Enter your email above to pay via PayU and get your 90-day link &amp; QR right away. Want your 1st gift free or Adorelet Premium ({PREMIUM_PASS_GIFTS} gifts for ₹{PREMIUM_PASS_PRICE_INR})?{' '}
+                      Enter your email above to pay via PayU and get your 90-day link &amp; QR right away. Want Adorelet Premium ({PREMIUM_PASS_GIFTS} gifts in {PREMIUM_PASS_DAYS} days for ₹{PREMIUM_PASS_PRICE_INR})?{' '}
                       <Link
                         to={loginReturnHref}
                         onClick={onClose}
@@ -1015,11 +890,10 @@ export function StudioShareModal({
 
                 {supabaseReady &&
                   isSignedInAccount &&
-                  !pricing.isFreeTrial &&
                   !hasActivePremium && (
                     <div
                       data-testid="share-premium-upsell"
-                      className="mt-3.5 flex flex-col gap-2 rounded-2xl border border-[#C4A468]/65 bg-[#F5ECDC]/65 p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between"
+                      className="mt-3.5 flex flex-col gap-2 rounded-2xl border border-[#C4A468]/65 bg-[#F5ECDC]/65 p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between sm:text-sm"
                     >
                       <div className="flex items-start gap-2">
                         <Crown
@@ -1031,8 +905,8 @@ export function StudioShareModal({
                             Adorelet Premium &middot; ₹{PREMIUM_PASS_PRICE_INR} for{' '}
                             {PREMIUM_PASS_GIFTS} gifts
                           </p>
-                          <p className="mt-0.5 text-[11px] leading-snug text-ink-muted">
-                            Publish up to {PREMIUM_PASS_GIFTS} keepsakes over {PREMIUM_PASS_DAYS} days with one PayU pass.
+                          <p className="mt-0.5 text-xs leading-snug text-ink-muted">
+                            {PREMIUM_PASS_GIFTS} gifts in {PREMIUM_PASS_DAYS} days with one PayU pass.
                           </p>
                         </div>
                       </div>
@@ -1041,7 +915,7 @@ export function StudioShareModal({
                         data-testid="share-buy-premium-btn"
                         disabled={saving || buyingPremium}
                         onClick={() => void handleBuyPremiumPass()}
-                        className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-full border border-[#8E6F3A]/60 bg-[#233529] px-3.5 py-1 text-[11px] font-semibold text-[#FAF7F0] transition-colors hover:bg-[#19271E] disabled:opacity-60 whitespace-nowrap"
+                        className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full border border-[#8E6F3A]/60 bg-[#233529] px-3.5 py-1 text-xs font-semibold text-[#FAF7F0] transition-colors hover:bg-[#19271E] disabled:opacity-60 whitespace-nowrap"
                       >
                         {buyingPremium ? 'Opening PayU…' : `Get Pass · ₹${PREMIUM_PASS_PRICE_INR}`}
                       </button>
@@ -1168,11 +1042,6 @@ export function StudioShareModal({
                         <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Retry failed uploads first</span>
                       </>
-                    ) : pricing.isFreeTrial ? (
-                      <>
-                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Claim &amp; Publish Free Gift</span>
-                      </>
                     ) : pricing.isPremiumPass ? (
                       <>
                         <Crown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1181,7 +1050,7 @@ export function StudioShareModal({
                     ) : (
                       <>
                         <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Pay {pricing.priceLabel} &amp; Publish</span>
+                        <span>Pay {pricing.priceLabel} &amp; get link</span>
                       </>
                     )}
                   </button>

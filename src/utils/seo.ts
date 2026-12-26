@@ -4,7 +4,7 @@ export const DEFAULT_SITE_URL = 'https://adorelet.vercel.app';
 export const DEFAULT_PAGE_TITLE =
   'Adorelet — Handcrafted Digital Keepsakes, Bouquets & Letters';
 export const DEFAULT_PAGE_DESCRIPTION =
-  'Craft a tactile digital keepsake—seal a letter, wrap a watercolor bouquet, arrange framed Polaroids, and send a private link they unwrap by hand.';
+  'Craft a personal digital keepsake—write a letter, tie a flower bouquet, add favorite photos, and send a private link they unwrap step by step.';
 
 export interface RouteSeoMeta {
   title: string;
@@ -69,7 +69,7 @@ export function buildGiftSeoMeta(
     return {
       title: 'Expired Keepsake — Adorelet',
       description:
-        'This keepsake has expired after 90 days. Craft your own digital letter, watercolor bouquet, and Polaroid keepsake on Adorelet.',
+        'This keepsake has expired after 90 days. Craft your own digital letter, flower bouquet, and photo keepsake on Adorelet.',
       robots: 'noindex, nofollow',
       canonicalUrl,
     };
@@ -130,7 +130,7 @@ export function getRouteSeoMeta(
     return {
       title: 'Craft Studio — Adorelet',
       description:
-        'Compose a handwritten letter, arrange a 3-layer watercolor bouquet, frame Polaroids, and seal your private digital keepsake.',
+        'Compose a letter, arrange a flower bouquet, add favorite photos, and seal your private digital keepsake.',
       robots: 'noindex, nofollow',
       canonicalUrl: `${cleanOrigin}/create`,
     };

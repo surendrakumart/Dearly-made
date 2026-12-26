@@ -215,7 +215,7 @@ test('prepareGiftPayloadForCloud preserves full GiftProject state and strips tem
   const row = buildGiftSupabaseRow(fullProject, '2026-12-13T00:00:00.000Z');
   assert.equal(row.slug, fullProject.id);
   assert.equal(row.title, 'Anniversary Keepsake');
-  assert.equal(row.recipient_name, 'My Dearest');
+  assert.equal(row.recipient_name, 'Someone Special');
   assert.equal(row.updated_at, '2026-12-13T00:00:00.000Z');
 });
 

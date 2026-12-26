@@ -39,7 +39,7 @@ export function TermsPage() {
               Terms of Service
             </h1>
             <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-ink-muted">
-              By creating, publishing, or paying for a digital keepsake on {SITE_NAME}, you agree to these clear terms covering free trials, INR pricing, finalisation locks, 90-day expiry, refunds, and acceptable use.
+              By creating, publishing, or paying for a digital keepsake on {SITE_NAME}, you agree to these clear terms covering INR pricing, finalisation locks, 90-day expiry, refunds, and acceptable use.
             </p>
           </header>
 
@@ -49,10 +49,10 @@ export function TermsPage() {
                 id="terms-pricing"
                 className="font-serif text-2xl font-semibold text-[#233329]"
               >
-                1. Free 1st Gift Trial &amp; Per-Gift INR Pricing
+                1. Per-Gift INR Pricing &amp; Adorelet Premium
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
-                Browsing templates and drafting keepsakes inside Studio is free and local-first. Paid keepsakes can be published without an account via guest checkout (your gift link and receipt are emailed to the address you provide at PayU checkout), or by signing in to claim your free 1st gift or use Adorelet Premium. Pricing applies in Indian Rupees (INR):
+                Browsing examples and drafting keepsakes inside Studio is free and local-first. Paid keepsakes can be published without an account via guest checkout (your gift link and receipt are emailed to the address you provide at PayU checkout), or by signing in to use Adorelet Premium. Pricing applies in Indian Rupees (INR):
               </p>
               <div className="mt-3.5 overflow-hidden rounded-2xl border border-[#D8C39E]/85 bg-ivory text-xs">
                 <table className="w-full border-collapse text-left">
@@ -64,34 +64,26 @@ export function TermsPage() {
                   </thead>
                   <tbody className="divide-y divide-hairline/75 text-ink">
                     <tr>
-                      <td className="px-4 py-2.5 font-medium">
-                        1st Published Gift (Verified Accounts &middot; up to 5 features)
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-semibold text-teal-dark">
-                        Free
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2.5">1 Feature (e.g., Letter only)</td>
+                      <td className="px-4 py-2.5">1&ndash;2 Keepsake Items</td>
                       <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
                         ₹10
                       </td>
                     </tr>
                     <tr>
-                      <td className="px-4 py-2.5">2&ndash;3 Features</td>
-                      <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
-                        ₹15
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2.5">4&ndash;5 Features (Maximum 5 per keepsake)</td>
+                      <td className="px-4 py-2.5">3&ndash;4 Keepsake Items</td>
                       <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
                         ₹20
                       </td>
                     </tr>
+                    <tr>
+                      <td className="px-4 py-2.5">5+ Keepsake Items (Unlimited features included)</td>
+                      <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
+                        ₹25
+                      </td>
+                    </tr>
                     <tr className="bg-[#FAF5EB]">
                       <td className="px-4 py-2.5 font-medium">
-                        Adorelet Premium Pass (Signed-In Accounts &middot; 30 gifts over 30 days)
+                        Adorelet Premium Pass (Signed-In Accounts &middot; 30 gifts in 30 days)
                       </td>
                       <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-[#233329]">
                         ₹150
@@ -102,16 +94,12 @@ export function TermsPage() {
               </div>
               <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-muted">
                 <li>
-                  <strong className="font-semibold text-[#233329]">Guest checkout vs. verified accounts:</strong>{' '}
-                  You may pay for and publish individual keepsakes without logging in by providing a valid delivery email address before PayU checkout. Your free first gift and Adorelet Premium passes require signing in with a verified email address (6-digit Email OTP or Google authentication).
-                </li>
-                <li>
-                  <strong className="font-semibold text-[#233329]">One free trial per verified account:</strong>{' '}
-                  Your first published keepsake on a verified non-anonymous account is free (₹0, including up to all 5 features). Once claimed, the free trial remains used for your account even if you later delete that first keepsake.
+                  <strong className="font-semibold text-[#233329]">Guest checkout vs. signed-in accounts:</strong>{' '}
+                  You may pay for and publish individual keepsakes without logging in by providing a valid delivery email address at PayU checkout. Adorelet Premium passes require signing in with a verified email address (6-digit Email OTP or Google authentication).
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">Adorelet Premium 30-day pass:</strong>{' '}
-                  A one-time ₹150 PayU payment grants signed-in accounts up to 30 published keepsakes (1&ndash;5 features each) valid for 30 days from activation. Unused gift credits expire when the 30-day window ends and do not roll over.
+                  A one-time ₹150 PayU payment grants signed-in accounts up to 30 published keepsakes (with unlimited features per gift) valid for 30 days from activation. Unused gift credits expire when the 30-day window ends and do not roll over.
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">Server-side payment verification:</strong>{' '}
@@ -159,7 +147,7 @@ export function TermsPage() {
                 </li>
                 <li>
                   <strong className="font-semibold text-[#233329]">Creator deletion:</strong>{' '}
-                  You may delete your own drafts or published keepsakes at any time from My Gifts. Deleting a published keepsake immediately disables its link and does not restore a used free trial or trigger a refund.
+                  You may delete your own drafts or published keepsakes at any time from My Gifts. Deleting a published keepsake immediately disables its link and does not trigger a refund.
                 </li>
               </ul>
             </section>

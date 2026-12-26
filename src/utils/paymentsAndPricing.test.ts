@@ -3,16 +3,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  MAX_FEATURES_PER_GIFT,
   PREMIUM_PASS_DAYS,
   PREMIUM_PASS_GIFTS,
   PREMIUM_PASS_PRICE_INR,
   PREMIUM_PASS_PRICE_PAISE,
+  PRICING_TIERS,
   PRICING_TIER_PAISE,
   calculateGiftPricing,
   computePaidAmountPaise,
   extractActiveGiftFeatures,
   formatInrFromPaise,
+  getTierUpgradeNotice,
 } from './giftPricing';
 import {
   createProjectFromScratch,
@@ -829,15 +830,26 @@ function createInMemoryPayuBackend(options?: {
   };
 }
 
-describe('Pricing Tiers & Client/Server Parity (₹10 / ₹15 / ₹20, 1..5 features)', () => {
-  it('computes exact INR amounts per distinct feature count (1→₹10, 2–3→₹15, 4–5→₹20) across TS and server JS', () => {
+describe('Pricing Tiers & Client/Server Parity (₹10 / ₹20 / ₹25, unlimited items)', () => {
+  it('computes exact INR amounts per distinct feature count (1–2→₹10, 3–4→₹20, 5+→₹25) across TS and server JS', () => {
+    assert.equal(PRICING_TIERS.length, 3);
+    assert.deepEqual(
+      PRICING_TIERS.map((t) => [t.priceLabel, t.itemRangeLabel]),
+      [
+        ['₹10', '1–2 gifts'],
+        ['₹20', '3–4 gifts'],
+        ['₹25', '5+ gifts (unlimited)'],
+      ]
+    );
+
     const scenarios: Array<{ chapters: ChapterType[]; expectedPaise: number; expectedCount: number }> = [
-      { chapters: ['letter'], expectedPaise: PRICING_TIER_PAISE.ONE_FEATURE, expectedCount: 1 },
-      { chapters: ['letter', 'letter'], expectedPaise: PRICING_TIER_PAISE.ONE_FEATURE, expectedCount: 1 },
-      { chapters: ['letter', 'bouquet'], expectedPaise: PRICING_TIER_PAISE.TWO_TO_THREE_FEATURES, expectedCount: 2 },
-      { chapters: ['letter', 'bouquet', 'polaroids'], expectedPaise: PRICING_TIER_PAISE.TWO_TO_THREE_FEATURES, expectedCount: 3 },
-      { chapters: ['letter', 'bouquet', 'polaroids', 'balloons'], expectedPaise: PRICING_TIER_PAISE.FOUR_TO_FIVE_FEATURES, expectedCount: 4 },
-      { chapters: ['letter', 'bouquet', 'polaroids', 'balloons', 'scratch_card'], expectedPaise: PRICING_TIER_PAISE.FOUR_TO_FIVE_FEATURES, expectedCount: 5 },
+      { chapters: ['letter'], expectedPaise: PRICING_TIER_PAISE.ONE_TO_TWO_FEATURES, expectedCount: 1 },
+      { chapters: ['letter', 'letter'], expectedPaise: PRICING_TIER_PAISE.ONE_TO_TWO_FEATURES, expectedCount: 1 },
+      { chapters: ['letter', 'bouquet'], expectedPaise: PRICING_TIER_PAISE.ONE_TO_TWO_FEATURES, expectedCount: 2 },
+      { chapters: ['letter', 'bouquet', 'polaroids'], expectedPaise: PRICING_TIER_PAISE.THREE_TO_FOUR_FEATURES, expectedCount: 3 },
+      { chapters: ['letter', 'bouquet', 'polaroids', 'balloons'], expectedPaise: PRICING_TIER_PAISE.THREE_TO_FOUR_FEATURES, expectedCount: 4 },
+      { chapters: ['letter', 'bouquet', 'polaroids', 'balloons', 'scratch_card'], expectedPaise: PRICING_TIER_PAISE.FIVE_PLUS_FEATURES, expectedCount: 5 },
+      { chapters: ['letter', 'bouquet', 'polaroids', 'balloons', 'scratch_card', 'spotify_songs', 'drawing'], expectedPaise: PRICING_TIER_PAISE.FIVE_PLUS_FEATURES, expectedCount: 7 },
     ];
 
     for (const s of scenarios) {
@@ -846,12 +858,11 @@ describe('Pricing Tiers & Client/Server Parity (₹10 / ₹15 / ₹20, 1..5 feat
       const clientPaise = computePaidAmountPaise(clientFeatures.length);
       const serverCount = payuExtractActiveGiftFeatureCount(gift);
       const serverPaise = payuComputePaidAmountPaise(serverCount);
-      const serverQuote = computeServerGiftQuote(gift, { isFreeTrial: false }) as {
+      const serverQuote = computeServerGiftQuote(gift) as {
         ok: boolean;
         amountPaise?: number;
       };
 
-      assert.equal(MAX_FEATURES_PER_GIFT, 5);
       assert.equal(clientFeatures.length, s.expectedCount);
       assert.equal(serverCount, clientFeatures.length);
       assert.equal(clientPaise, s.expectedPaise);
@@ -861,11 +872,17 @@ describe('Pricing Tiers & Client/Server Parity (₹10 / ₹15 / ₹20, 1..5 feat
     }
 
     assert.equal(formatInrFromPaise(1000), '₹10');
-    assert.equal(formatInrFromPaise(1500), '₹15');
     assert.equal(formatInrFromPaise(2000), '₹20');
+    assert.equal(formatInrFromPaise(2500), '₹25');
+
+    // Tier upgrade helper triggers cleanly when items exceed chosen tier
+    assert.equal(getTierUpgradeNotice('tier_10', 2), null);
+    assert.match(getTierUpgradeNotice('tier_10', 3) ?? '', /₹20/);
+    assert.match(getTierUpgradeNotice('tier_10', 6) ?? '', /₹25/);
+    assert.equal(getTierUpgradeNotice('tier_25', 8), null);
   });
 
-  it('rejects 0 features, >5 features, and unknown feature IDs with HTTP 400 server-side and invalid quote client-side', () => {
+  it('rejects 0 features and unknown feature IDs with HTTP 400 server-side while allowing 6+ items client-side and server-side', () => {
     const zeroGift = makeProjectWithChapters([]);
     const sixGift = makeProjectWithChapters([
       'letter',
@@ -877,11 +894,12 @@ describe('Pricing Tiers & Client/Server Parity (₹10 / ₹15 / ₹20, 1..5 feat
     ]);
     const unknownGift = makeProjectWithChapters(['unknown_widget' as ChapterType]);
 
-    assert.equal(calculateGiftPricing(zeroGift, { freeGiftUsed: true }).isValid, false);
-    assert.equal(calculateGiftPricing(sixGift, { freeGiftUsed: true }).isValid, false);
-    assert.equal(calculateGiftPricing(sixGift, { freeGiftUsed: false }).isValid, false);
+    assert.equal(calculateGiftPricing(zeroGift).isValid, false);
+    const sixPricing = calculateGiftPricing(sixGift);
+    assert.equal(sixPricing.isValid, true);
+    assert.equal(sixPricing.amountPaise, 2500);
 
-    const qZero = computeServerGiftQuote(zeroGift, { isFreeTrial: false }) as {
+    const qZero = computeServerGiftQuote(zeroGift) as {
       ok: boolean;
       statusCode?: number;
       code?: string;
@@ -890,16 +908,16 @@ describe('Pricing Tiers & Client/Server Parity (₹10 / ₹15 / ₹20, 1..5 feat
     assert.equal(qZero.statusCode, 400);
     assert.equal(qZero.code, 'NO_FEATURES');
 
-    const qSix = computeServerGiftQuote(sixGift, { isFreeTrial: true }) as {
+    const qSix = computeServerGiftQuote(sixGift) as {
       ok: boolean;
-      statusCode?: number;
-      code?: string;
+      amountPaise?: number;
+      featureCount?: number;
     };
-    assert.equal(qSix.ok, false);
-    assert.equal(qSix.statusCode, 400);
-    assert.equal(qSix.code, 'TOO_MANY_FEATURES');
+    assert.equal(qSix.ok, true);
+    assert.equal(qSix.featureCount, 6);
+    assert.equal(qSix.amountPaise, 2500);
 
-    const qUnknown = computeServerGiftQuote(unknownGift, { isFreeTrial: false }) as {
+    const qUnknown = computeServerGiftQuote(unknownGift) as {
       ok: boolean;
       statusCode?: number;
       code?: string;
@@ -909,17 +927,13 @@ describe('Pricing Tiers & Client/Server Parity (₹10 / ₹15 / ₹20, 1..5 feat
     assert.equal(qUnknown.code, 'UNKNOWN_FEATURE');
   });
 
-  it('marks 1st gift free for new users and paid after free_gift_used=true', () => {
+  it('charges standard ₹10/₹20/₹25 rates for all individual gifts unless Adorelet Premium pass is active', () => {
     const project = makeProjectWithChapters(['letter', 'bouquet', 'polaroids']);
-    const freeQuote = calculateGiftPricing(project, { freeGiftUsed: false });
-    assert.equal(freeQuote.isFreeTrial, true);
-    assert.equal(freeQuote.isValid, true);
-    assert.equal(freeQuote.amountPaise, 0);
-
-    const paidQuote = calculateGiftPricing(project, { freeGiftUsed: true });
-    assert.equal(paidQuote.isFreeTrial, false);
-    assert.equal(paidQuote.isValid, true);
-    assert.equal(paidQuote.amountPaise, 1500);
+    const standardQuote = calculateGiftPricing(project);
+    assert.equal(standardQuote.isPremiumPass, false);
+    assert.equal(standardQuote.isValid, true);
+    assert.equal(standardQuote.amountPaise, 2000);
+    assert.equal(standardQuote.priceLabel, '₹20');
   });
 });
 
@@ -1062,8 +1076,8 @@ describe('PayU Crypto, Endpoints & Body Parsing', () => {
   });
 });
 
-describe('Free Gift Claim & PayU Endpoints Integration', () => {
-  it('enforces 1 free gift per verified user via /api/gifts/claim-free even concurrently or after deleting the 1st keepsake', async () => {
+describe('Retired Free Gift & PayU Endpoints Integration', () => {
+  it('retires /api/gifts/claim-free with 410 and initiates PayU directly for any verified user gift', async () => {
     const env = createInMemoryPayuBackend();
     env.seedGift('alice-first-gift', 'user-alice', [
       'letter',
@@ -1072,9 +1086,15 @@ describe('Free Gift Claim & PayU Endpoints Integration', () => {
       'balloons',
       'scratch_card',
     ]);
-    env.seedGift('alice-concurrent-gift', 'user-alice', ['letter']);
 
-    // Direct /api/payu/initiate must reject free-eligible user until claimed via /api/gifts/claim-free
+    const unauthClaim = await handleClaimFreeGift({ authHeader: '' });
+    assert.equal(unauthClaim.status, 401);
+
+    const retiredClaim = await handleClaimFreeGift({ authHeader: 'Bearer token-alice' });
+    assert.equal(retiredClaim.status, 410);
+    assert.equal(retiredClaim.body.code, 'FREE_GIFT_RETIRED');
+
+    // Direct /api/payu/initiate proceeds cleanly with ₹25.00 for 5 features (never blocked by FREE_GIFT_AVAILABLE)
     const directPayuRes = await handlePayuInitiate(
       {
         authHeader: 'Bearer token-alice',
@@ -1082,73 +1102,24 @@ describe('Free Gift Claim & PayU Endpoints Integration', () => {
       },
       env.deps
     );
-    assert.equal(directPayuRes.status, 409);
-    assert.equal(directPayuRes.body.code, 'FREE_GIFT_AVAILABLE');
+    assert.equal(directPayuRes.status, 200);
+    assert.equal(directPayuRes.body.free, false);
+    assert.equal(directPayuRes.body.amount, '25.00');
 
-    // Unauthorized and non-owner free claim must fail cleanly
-    const unauthClaim = await handleClaimFreeGift(
-      { authHeader: '', body: { orderId: 'alice-first-gift' } },
-      env.deps
-    );
-    assert.equal(unauthClaim.status, 401);
-
-    const crossOwnerClaim = await handleClaimFreeGift(
-      { authHeader: 'Bearer token-bob', body: { orderId: 'alice-first-gift' } },
-      env.deps
-    );
-    assert.equal(crossOwnerClaim.status, 403);
-
-    // Valid first claim succeeds & records permanent ₹0 free_first_gift audit payment row
-    const firstRes = await handleClaimFreeGift(
+    env.seedGift('alice-two-item-gift', 'user-alice', ['letter', 'bouquet']);
+    const twoItemRes = await handlePayuInitiate(
       {
         authHeader: 'Bearer token-alice',
-        body: { orderId: 'alice-first-gift' },
+        body: { orderId: 'alice-two-item-gift' },
       },
       env.deps
     );
-    assert.equal(firstRes.status, 200);
-    assert.equal(firstRes.body.free, true);
-    assert.equal(firstRes.body.gift?.status, 'finalised');
-    assert.ok(env.freeRedemptions.has('user-alice'));
-    assert.equal(env.sentEmails.length, 1);
-
-    // Double-claim attempt is blocked with 409
-    const doubleClaim = await handleClaimFreeGift(
-      {
-        authHeader: 'Bearer token-alice',
-        body: { orderId: 'alice-concurrent-gift' },
-      },
-      env.deps
-    );
-    assert.equal(doubleClaim.status, 409);
-    assert.equal(doubleClaim.body.code, 'FREE_GIFT_ALREADY_CLAIMED');
-
-    // Delete 1st keepsake — free trial must STILL remain consumed
-    env.deleteGift('alice-first-gift');
-    env.seedGift('alice-second-gift', 'user-alice', ['letter', 'bouquet']);
-
-    const postDeleteClaim = await handleClaimFreeGift(
-      {
-        authHeader: 'Bearer token-alice',
-        body: { orderId: 'alice-second-gift' },
-      },
-      env.deps
-    );
-    assert.equal(postDeleteClaim.status, 409);
-
-    const secondRes = await handlePayuInitiate(
-      {
-        authHeader: 'Bearer token-alice',
-        body: { orderId: 'alice-second-gift' },
-      },
-      env.deps
-    );
-    assert.equal(secondRes.status, 200);
-    assert.equal(secondRes.body.free, false);
-    assert.equal(secondRes.body.amount, '15.00');
+    assert.equal(twoItemRes.status, 200);
+    assert.equal(twoItemRes.body.free, false);
+    assert.equal(twoItemRes.body.amount, '10.00');
   });
 
-  it('ignores tampered client pricing, charges ₹20 for 5 features, rejects 0/>5 features, snapshots purchased_features, and uses APP_BASE_URL/api/payu/callback', async () => {
+  it('ignores tampered client pricing, charges ₹25 for 5+ features (unlimited), rejects 0 features, snapshots purchased_features, and uses APP_BASE_URL/api/payu/callback', async () => {
     const env = createInMemoryPayuBackend();
     env.seedGift('bob-5-features', 'user-bob', [
       'letter',
@@ -1167,15 +1138,16 @@ describe('Free Gift Claim & PayU Endpoints Integration', () => {
     ]);
     env.seedGift('bob-0-features', 'user-bob', []);
 
-    const sixErr = await handlePayuInitiate(
+    const sixOk = await handlePayuInitiate(
       {
         authHeader: 'Bearer token-bob',
         body: { orderId: 'bob-6-features' },
       },
       env.deps
     );
-    assert.equal(sixErr.status, 400);
-    assert.equal(sixErr.body.code, 'TOO_MANY_FEATURES');
+    assert.equal(sixOk.status, 200);
+    assert.equal(sixOk.body.amount, '25.00');
+    assert.equal(sixOk.body.featureCount, 6);
 
     const zeroErr = await handlePayuInitiate(
       {
@@ -1193,9 +1165,7 @@ describe('Free Gift Claim & PayU Endpoints Integration', () => {
         body: {
           orderId: 'bob-5-features',
           amount: '1.00', // Malicious override attempt
-          firstname: 'Bob',
           email: 'bob@example.com',
-          phone: '9876543210',
         },
       },
       env.deps
@@ -1204,8 +1174,8 @@ describe('Free Gift Claim & PayU Endpoints Integration', () => {
     assert.equal(initRes.status, 200);
     assert.equal(initRes.body.free, false);
     assert.equal(initRes.body.actionUrl, 'https://test.payu.in/_payment');
-    assert.equal(initRes.body.amount, '20.00');
-    assert.equal(initRes.body.params?.amount, '20.00');
+    assert.equal(initRes.body.amount, '25.00');
+    assert.equal(initRes.body.params?.amount, '25.00');
     assert.equal(
       initRes.body.params?.surl,
       `${env.appBaseUrl}/api/payu/callback`
@@ -1218,7 +1188,7 @@ describe('Free Gift Claim & PayU Endpoints Integration', () => {
     const pendingRow = env.paymentsByTxn.get(String(initRes.body.txnid));
     assert.ok(pendingRow);
     assert.equal(pendingRow.payment_status, 'pending');
-    assert.equal(pendingRow.amount_paise, 2000);
+    assert.equal(pendingRow.amount_paise, 2500);
     assert.equal(pendingRow.payment_provider, 'payu');
     assert.deepEqual(pendingRow.purchased_features, [
       'balloons',
@@ -1570,15 +1540,8 @@ describe('PayU Database Migration 003 Contract', () => {
     assert.doesNotMatch(sql, /DROP COLUMN/i);
   });
 
-  it('rejects unverified email accounts from claiming free 1st gift and exposes /api/gifts/eligibility', async () => {
+  it('marks /api/gifts/eligibility free gift as retired (eligible=false) and rejects /api/gifts/claim-free with 410', async () => {
     const env = createInMemoryPayuBackend();
-    env.seedGift('unverified-gift', 'user-unverified', [
-      'letter',
-      'bouquet',
-      'polaroids',
-      'balloons',
-      'scratch_card',
-    ]);
 
     const eligUnverified = await handleCheckFreeGiftEligibility(
       { authHeader: 'Bearer token-unverified' },
@@ -1588,20 +1551,17 @@ describe('PayU Database Migration 003 Contract', () => {
     assert.equal(eligUnverified.body.emailVerified, false);
     assert.equal(eligUnverified.body.eligible, false);
 
-    const claimBlocked = await handleClaimFreeGift(
-      { authHeader: 'Bearer token-unverified', body: { orderId: 'unverified-gift' } },
-      env.deps
-    );
-    assert.equal(claimBlocked.status, 403);
-    assert.equal(claimBlocked.body.code, 'EMAIL_NOT_VERIFIED');
+    const claimRetired = await handleClaimFreeGift({ authHeader: 'Bearer token-alice' });
+    assert.equal(claimRetired.status, 410);
+    assert.equal(claimRetired.body.code, 'FREE_GIFT_RETIRED');
 
     const eligAlice = await handleCheckFreeGiftEligibility(
       { authHeader: 'Bearer token-alice' },
       env.deps
     );
     assert.equal(eligAlice.status, 200);
-    assert.equal(eligAlice.body.eligible, true);
-    assert.equal(eligAlice.body.freeGiftUsed, false);
+    assert.equal(eligAlice.body.eligible, false);
+    assert.equal(eligAlice.body.freeGiftUsed, true);
   });
 
   it('Migration 005 hardens free_gift_redemptions with gift_id ON DELETE SET NULL and 10-arg search_path="" atomic RPC', () => {
@@ -1621,7 +1581,7 @@ describe('PayU Database Migration 003 Contract', () => {
     assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.claim_free_first_gift[\s\S]*TO service_role/i);
   });
 
-  it('QR cards are strictly read-only on gift status and never call saveGiftToCloudOrLocal or publish drafts client-side', () => {
+  it('QR cards are strictly read-only on gift status, never publish client-side, and render nothing pre-payment', () => {
     for (const rel of [
       'src/components/studio/VisualQrCodeCard.tsx',
       'src/components/studio/QrCodeStudioCard.tsx',
@@ -1630,7 +1590,7 @@ describe('PayU Database Migration 003 Contract', () => {
       assert.doesNotMatch(code, /saveGiftToCloudOrLocal/);
       assert.doesNotMatch(code, /syncLocalMediaToCloudinary/);
       assert.doesNotMatch(code, /status:\s*['"]finalised['"]/);
-      assert.match(code, /Publish your gift to generate its shareable QR code/i);
+      assert.match(code, /if\s*\(\s*!isPublished\s*\)\s*\{\s*return\s+null;/);
     }
   });
 });
@@ -1649,12 +1609,9 @@ describe('Anonymous Guest Paid Checkout & Adorelet Premium (₹150 · 30 Gifts �
     assert.equal(anonElig.body.eligible, false);
     assert.equal(anonElig.body.isAnonymous, true);
 
-    const anonFreeBlocked = await handleClaimFreeGift(
-      { authHeader: 'Bearer token-anon-guest', body: { orderId: 'anon-paid-gift' } },
-      env.deps
-    );
-    assert.equal(anonFreeBlocked.status, 403);
-    assert.equal(anonFreeBlocked.body.code, 'ANONYMOUS_NOT_ELIGIBLE');
+    const anonFreeBlocked = await handleClaimFreeGift({ authHeader: 'Bearer token-anon-guest' });
+    assert.equal(anonFreeBlocked.status, 410);
+    assert.equal(anonFreeBlocked.body.code, 'FREE_GIFT_RETIRED');
 
     // Missing buyer email on anonymous PayU checkout fails with 400
     const missingEmailRes = await handlePayuInitiate(
@@ -1666,20 +1623,19 @@ describe('Anonymous Guest Paid Checkout & Adorelet Premium (₹150 · 30 Gifts �
     );
     assert.equal(missingEmailRes.status, 400);
 
-    // Valid buyer email succeeds (NEVER blocked with FREE_GIFT_AVAILABLE)
+    // Valid buyer email succeeds (NEVER blocked with FREE_GIFT_AVAILABLE) and charges ₹10.00 for 2 items
     const initRes = await handlePayuInitiate(
       {
         authHeader: 'Bearer token-anon-guest',
         body: {
           orderId: 'anon-paid-gift',
           email: 'guest.buyer@example.com',
-          firstname: 'Guest',
         },
       },
       env.deps
     );
     assert.equal(initRes.status, 200);
-    assert.equal(initRes.body.amount, '15.00');
+    assert.equal(initRes.body.amount, '10.00');
     assert.equal(initRes.body.params?.email, 'guest.buyer@example.com');
 
     const params = initRes.body.params as Record<string, string>;
@@ -1843,7 +1799,6 @@ describe('Anonymous Guest Paid Checkout & Adorelet Premium (₹150 · 30 Gifts �
       'scratch_card',
     ]);
     const premClientQuote = calculateGiftPricing(draftForQuote, {
-      freeGiftUsed: true,
       hasActivePremiumPass: true,
       premiumGiftsRemaining: 30,
     });

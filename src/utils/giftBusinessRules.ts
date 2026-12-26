@@ -145,11 +145,11 @@ export type RecipientUnwrapStep =
   | 'curtain_opening'
   | 'chapters'
   | 'universe'
-  | 'finale';
+  | 'ending';
 
 /**
  * Builds the mandatory recipient progression order for a keepsake:
- * Popup -> Lock -> Curtain Intro / Opening -> Keepsake Chapters -> Locked Final Memory Universe -> Finale.
+ * Popup -> Lock -> Curtain Intro / Opening -> Keepsake Chapters -> Locked Final Memory Universe -> Optional Closing Card.
  */
 export function buildMandatoryUnwrapSequence(
   project: GiftProject
@@ -178,10 +178,9 @@ export function buildMandatoryUnwrapSequence(
 
   steps.push('curtain_opening');
 
-  const { regularChapters, finaleChapters, universeChapter } =
+  const { regularChapters, universeChapter } =
     partitionChaptersWithUniverse(project.chapters);
-  const hasFinale =
-    finaleChapters.length > 0 || Boolean(project.ending?.enabled);
+  const hasEnding = Boolean(project.ending?.enabled);
 
   if (regularChapters.length > 0) {
     steps.push('chapters');
@@ -189,8 +188,8 @@ export function buildMandatoryUnwrapSequence(
   if (universeChapter) {
     steps.push('universe');
   }
-  if (hasFinale) {
-    steps.push('finale');
+  if (hasEnding) {
+    steps.push('ending');
   }
 
   return steps;
@@ -199,7 +198,7 @@ export function buildMandatoryUnwrapSequence(
 /**
  * Enforces strictly sequential progression through the recipient unwrapping flow
  * so recipients cannot skip past Popup, Passcode Lock, Curtain Intro, Chapters,
- * or Memory Universe directly to the Finale.
+ * or Memory Universe directly to the Closing Card.
  */
 export function canAdvanceUnwrapStep(
   sequence: RecipientUnwrapStep[],

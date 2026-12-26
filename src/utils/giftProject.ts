@@ -447,14 +447,8 @@ export const CHAPTER_CATALOG: ChapterTypeMeta[] = [
   {
     type: 'love_notes',
     label: 'Little Notes',
-    description: '3D flip cards of things you love about them.',
+    description: '3D flip cards with notes from you.',
     enabled: true,
-  },
-  {
-    type: 'finale',
-    label: 'Finale',
-    description: 'Confetti wish card & closing surprise.',
-    enabled: false,
   },
 ];
 
@@ -745,10 +739,9 @@ export function createDefaultLetterData(
   overrides: Partial<LetterChapterData> = {}
 ): LetterChapterData {
   return {
-    recipientName: 'My Dearest',
-    message:
-      'I wanted to send you a small keepsake you can open whenever you need a reminder of how much you mean to me.\n\nThank you for every quiet laugh, warm memory, and ordinary day you make brighter.',
-    signature: 'With all my love',
+    recipientName: '',
+    message: '',
+    signature: '',
     paperStyle: 'classic-cream',
     font: 'cormorant',
     inkColor: 'espresso',
@@ -1075,8 +1068,9 @@ export function addChapterToProject(
   }
 
   const nextChapter = createLetterChapter({
-    recipientName: `Chapter ${project.chapters.length + 1}`,
-    message: 'Write the next part of your keepsake here...',
+    recipientName: '',
+    message: '',
+    signature: '',
   });
 
   return {
@@ -1607,98 +1601,93 @@ export function normalizeGiftProject(raw: GiftProject): GiftProject {
   const revealFlow = normalizeRevealFlow(raw.revealFlow);
 
   const normalizedChapters: GiftChapter[] = Array.isArray(raw.chapters)
-    ? raw.chapters.map((ch) => {
-        if (ch.type === 'letter') {
-          const mode = resolveLetterMode(ch.data);
-          return {
-            id: ch.id,
-            type: 'letter',
-            data: {
-              ...ch.data,
-              message:
-                typeof ch.data?.message === 'string' ? ch.data.message : '',
-              letterMode: mode,
-              ruledPaperTypewriter:
-                mode === 'typewriter' || Boolean(ch.data?.ruledPaperTypewriter),
-              ...(ch.data?.openWhen
-                ? { openWhen: normalizeOpenWhenData(ch.data.openWhen) }
-                : {}),
-            },
-          };
-        }
-        if (ch.type === 'bouquet') {
-          return {
-            id: ch.id,
-            type: 'bouquet',
-            data: normalizeBouquetData(ch.data),
-          };
-        }
-        if (ch.type === 'polaroids') {
-          const pol = normalizePolaroidsData(ch.data);
-          if (wasLegacyMemoryUniverse && pol.photos.length > 0) {
+    ? raw.chapters
+        .filter((ch) => Boolean(ch && ch.type !== 'finale'))
+        .map((ch) => {
+          if (ch.type === 'letter') {
+            const mode = resolveLetterMode(ch.data);
+            return {
+              id: ch.id,
+              type: 'letter',
+              data: {
+                ...ch.data,
+                message:
+                  typeof ch.data?.message === 'string' ? ch.data.message : '',
+                letterMode: mode,
+                ruledPaperTypewriter:
+                  mode === 'typewriter' || Boolean(ch.data?.ruledPaperTypewriter),
+                ...(ch.data?.openWhen
+                  ? { openWhen: normalizeOpenWhenData(ch.data.openWhen) }
+                  : {}),
+              },
+            };
+          }
+          if (ch.type === 'bouquet') {
+            return {
+              id: ch.id,
+              type: 'bouquet',
+              data: normalizeBouquetData(ch.data),
+            };
+          }
+          if (ch.type === 'polaroids') {
+            const pol = normalizePolaroidsData(ch.data);
+            if (wasLegacyMemoryUniverse && pol.photos.length > 0) {
+              return {
+                id: ch.id,
+                type: 'polaroids',
+                data: { ...pol, layoutStyle: 'memory_universe' },
+              };
+            }
             return {
               id: ch.id,
               type: 'polaroids',
-              data: { ...pol, layoutStyle: 'memory_universe' },
+              data: pol,
             };
           }
-          return {
-            id: ch.id,
-            type: 'polaroids',
-            data: pol,
-          };
-        }
-        if (ch.type === 'spotify_songs') {
-          return {
-            id: ch.id,
-            type: 'spotify_songs',
-            data: normalizeMusicData(ch.data),
-          };
-        }
-        if (ch.type === 'finale') {
-          return {
-            id: ch.id,
-            type: 'finale',
-            data: normalizeFinaleData(ch.data),
-          };
-        }
-        if (ch.type === 'drawing') {
-          return {
-            id: ch.id,
-            type: 'drawing',
-            data: normalizeDrawingData(ch.data),
-          };
-        }
-        if (ch.type === 'balloons') {
-          return {
-            id: ch.id,
-            type: 'balloons',
-            data: normalizeBalloonsData(ch.data),
-          };
-        }
-        if (ch.type === 'love_notes') {
-          return {
-            id: ch.id,
-            type: 'love_notes',
-            data: normalizeLoveNotesData(ch.data),
-          };
-        }
-        if (ch.type === 'scratch_card') {
-          return {
-            id: ch.id,
-            type: 'scratch_card',
-            data: normalizeScratchCardData(ch.data),
-          };
-        }
-        if (ch.type === 'open_when') {
-          return {
-            id: ch.id,
-            type: 'open_when',
-            data: normalizeOpenWhenData(ch.data),
-          };
-        }
-        return ch;
-      })
+          if (ch.type === 'spotify_songs') {
+            return {
+              id: ch.id,
+              type: 'spotify_songs',
+              data: normalizeMusicData(ch.data),
+            };
+          }
+          if (ch.type === 'drawing') {
+            return {
+              id: ch.id,
+              type: 'drawing',
+              data: normalizeDrawingData(ch.data),
+            };
+          }
+          if (ch.type === 'balloons') {
+            return {
+              id: ch.id,
+              type: 'balloons',
+              data: normalizeBalloonsData(ch.data),
+            };
+          }
+          if (ch.type === 'love_notes') {
+            return {
+              id: ch.id,
+              type: 'love_notes',
+              data: normalizeLoveNotesData(ch.data),
+            };
+          }
+          if (ch.type === 'scratch_card') {
+            return {
+              id: ch.id,
+              type: 'scratch_card',
+              data: normalizeScratchCardData(ch.data),
+            };
+          }
+          if (ch.type === 'open_when') {
+            return {
+              id: ch.id,
+              type: 'open_when',
+              data: normalizeOpenWhenData(ch.data),
+            };
+          }
+          return ch;
+        })
     : [];
 
   const finalChapters = enforceLockedLastUniverseChapters(normalizedChapters);

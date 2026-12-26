@@ -9,18 +9,18 @@ import { useSavedGiftsCount } from '../../hooks/useSavedGiftsCount';
 const CRAFT_STEPS = [
   {
     number: '01',
-    title: 'Choose contents & style',
-    detail: 'Pick what goes inside, choose an unwrapping vessel, and set the mood.',
+    title: 'Pick what goes inside',
+    detail: 'Choose letters, bouquets, photos, music, or fun surprises—for a friend, partner, or family.',
   },
   {
     number: '02',
-    title: 'Craft live on your desk',
-    detail: 'Personalise each page directly on the canvas with instant local autosave.',
+    title: 'Personalise every page',
+    detail: 'Write your own words, upload favorite photos, and see live updates as you craft.',
   },
   {
     number: '03',
-    title: 'Seal & send one link',
-    detail: 'Publish a 90-day private link or custom QR code they unwrap on any screen.',
+    title: 'Wrap & send one link',
+    detail: 'Pick a box, add an optional passcode, and share a 90-day private link they unwrap anywhere.',
   },
 ] as const;
 
@@ -37,24 +37,24 @@ export function StartingPathsSection() {
         <div className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:items-end">
           <div>
             <p className="font-hand text-2xl font-medium text-ink">
-              How it works
+              3 easy steps
             </p>
             <h2
               id="how-it-works-heading"
               className="mt-0.5 font-serif text-3xl font-semibold tracking-tight text-ink text-balance sm:text-4xl"
             >
-              Three quiet steps from desk to unwrap
+              Three easy steps from idea to unwrap
             </h2>
           </div>
-          <p className="max-w-md text-sm leading-relaxed text-ink/85">
-            Draft freely in your browser, preview the full unwrapping sequence, and seal when ready.
+          <p className="max-w-md text-sm leading-relaxed text-ink/85 sm:text-base">
+            Draft freely in your browser, preview every tap, and get a private link when ready.
           </p>
         </div>
 
         {/* Merged Scannable 3-Step Flow */}
         <ol
           data-testid="home-micro-guide"
-          aria-label="Three steps to craft a keepsake"
+          aria-label="Three easy steps to craft a keepsake"
           className="card-paper mt-10 grid grid-cols-1 divide-y divide-hairline/80 rounded-2xl border border-[#D8C39E]/80 shadow-[var(--shadow-card)] md:grid-cols-3 md:divide-x md:divide-y-0"
         >
           {CRAFT_STEPS.map((step) => (
@@ -64,7 +64,7 @@ export function StartingPathsSection() {
             >
               <span
                 aria-hidden="true"
-                className="font-serif text-xl font-semibold leading-none text-gold-deep tabular-nums pt-0.5"
+                className="pt-0.5 font-serif text-xl font-semibold leading-none text-gold-deep tabular-nums"
               >
                 {step.number}.
               </span>
@@ -95,11 +95,11 @@ export function StartingPathsSection() {
                 <Layers className="h-4 w-4" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink group-hover:text-teal-dark">
+                <p className="truncate text-base font-semibold text-ink group-hover:text-teal-dark sm:text-sm">
                   Build From Scratch
                 </p>
-                <p className="truncate text-xs text-ink-muted">
-                  Open the custom gift picker
+                <p className="truncate text-sm text-ink-muted sm:text-xs">
+                  Choose a plan &amp; pick your items
                 </p>
               </div>
             </div>
@@ -119,15 +119,15 @@ export function StartingPathsSection() {
                 <FolderHeart className="h-4 w-4" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink group-hover:text-teal-dark">
+                <p className="truncate text-base font-semibold text-ink group-hover:text-teal-dark sm:text-sm">
                   My Gifts
                   {savedCount > 0 ? (
-                    <span className="ml-1.5 text-xs font-medium text-ink-subtle tabular-nums">
+                    <span className="ml-1.5 text-sm font-medium text-ink-subtle tabular-nums sm:text-xs">
                       ({savedCount})
                     </span>
                   ) : null}
                 </p>
-                <p className="truncate text-xs text-ink-muted">
+                <p className="truncate text-sm text-ink-muted sm:text-xs">
                   Resume drafts &amp; sealed links
                 </p>
               </div>

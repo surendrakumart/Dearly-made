@@ -88,7 +88,7 @@ export function GiftGallerySection() {
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => setSelectedFilter(occasion)}
-                className={`min-h-[42px] rounded-full border px-4 py-2 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 sm:min-h-[44px] sm:px-4.5 sm:text-sm ${
+                className={`min-h-[42px] rounded-full border px-4 py-2 text-sm font-semibold transition-all duration-150 whitespace-nowrap shrink-0 sm:min-h-[44px] sm:px-4.5 ${
                   isSelected
                     ? 'border-teal bg-teal text-ivory shadow-xs'
                     : 'border-hairline bg-ivory text-ink hover:border-gold/80 hover:bg-gold-soft/45'
@@ -133,7 +133,7 @@ export function GiftGallerySection() {
                 <div>
                   <TemplateArt templateId={template.id} />
 
-                  <div className="mt-4 flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink-subtle">
+                  <div className="mt-4 flex flex-wrap items-center gap-1.5 text-sm font-medium text-ink-subtle sm:text-xs">
                     <span>{accent.categoryLabel}</span>
                     <span aria-hidden="true">&middot;</span>
                     <span>{template.subtitle}</span>
@@ -152,10 +152,10 @@ export function GiftGallerySection() {
                   <Link
                     to={`/create?template=${template.id}`}
                     aria-label={`Create This — ${template.title}`}
-                    className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${accent.createBtn}`}
+                    className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition-colors whitespace-nowrap ${accent.createBtn}`}
                   >
                     <span>Create This</span>
-                    <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                   </Link>
                 </div>
               </article>
@@ -165,12 +165,12 @@ export function GiftGallerySection() {
 
         {/* Quiet Closing Prompt */}
         <div className="mt-14 flex flex-col items-center justify-center gap-3.5 text-center sm:flex-row">
-          <p className="text-sm text-ink/85">
-            Want to build your own combination from a blank craft desk?
+          <p className="text-sm text-ink/85 sm:text-base">
+            Want to build your own gift from scratch?
           </p>
           <Link
             to="/create"
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-teal px-6 py-2.5 text-xs font-semibold text-ivory shadow-xs transition-colors hover:bg-teal-dark whitespace-nowrap sm:text-sm"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-teal px-6 py-2.5 text-sm font-semibold text-ivory shadow-xs transition-colors hover:bg-teal-dark whitespace-nowrap"
           >
             <span>Start a Gift</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />

@@ -56,7 +56,8 @@ interface MusicDockPopoverProps {
   onStatusNoticeChange: (notice: string | null) => void;
   onUploadErrorChange: (err: string | null) => void;
   onUpdateMusic: (updater: (prev: MusicChapterData) => MusicChapterData) => void;
-  onClose: () => void;
+  onClose?: () => void;
+  inline?: boolean;
 }
 
 export function MusicDockPopover({
@@ -71,6 +72,7 @@ export function MusicDockPopover({
   onUploadErrorChange,
   onUpdateMusic,
   onClose,
+  inline = false,
 }: MusicDockPopoverProps) {
   const [subTab, setSubTab] = useState<MusicSubTab>('spotify');
   const [requestingMic, setRequestingMic] = useState(false);
@@ -415,14 +417,16 @@ export function MusicDockPopover({
           })}
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close Music settings"
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-parchment hover:text-ink sm:h-9 sm:w-9"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+        {!inline && onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Music settings"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-parchment hover:text-ink sm:h-9 sm:w-9"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       {/* SECTION 1: VOICE NOTE & AUDIO UPLOAD */}

@@ -47,7 +47,7 @@ test('exposes curated sketchbook palette, 4 brushes, 4 sizes, 4 stamps, and 3 pa
 test('normalizes drawing chapter data with safe defaults for legacy or partial payloads', () => {
   const def = createDefaultDrawingData();
   assert.equal(def.imageUrl, '');
-  assert.equal(def.caption, 'Drew this for you ♥');
+  assert.equal(def.caption, '');
   assert.equal(def.pageStyle, 'cream-sketch');
 
   const normalized = normalizeDrawingData({

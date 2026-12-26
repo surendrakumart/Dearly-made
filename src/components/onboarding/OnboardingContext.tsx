@@ -315,44 +315,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     createBridgeRef.current = bridge;
   }, []);
 
-  // Auto-trigger first-visit Welcome Modal on / (never on excluded or ?payment= routes)
-  useEffect(() => {
-    if (excluded) return;
-    if (location.pathname !== '/') return;
-    if (state.welcomeSeen || autoTriggeredWelcomeRef.current || activeTour) return;
-
-    autoTriggeredWelcomeRef.current = true;
-    const timer = window.setTimeout(() => {
-      setWelcomeOpen(true);
-    }, 280);
-    return () => window.clearTimeout(timer);
-  }, [excluded, location.pathname, state.welcomeSeen, activeTour]);
-
-  // Auto-trigger Studio Tour on first Studio visit
-  useEffect(() => {
-    if (excluded) return;
-    if (location.pathname !== '/create') return;
-    if (state.studioCompleted || autoTriggeredStudioRef.current || activeTour) return;
-
-    autoTriggeredStudioRef.current = true;
-    const timer = window.setTimeout(() => {
-      activateStepWithFallback('studio', 0, 1);
-    }, 320);
-    return () => window.clearTimeout(timer);
-  }, [excluded, location.pathname, state.studioCompleted, activeTour, activateStepWithFallback]);
-
-  // Auto-trigger Dashboard Tour on first Dashboard visit
-  useEffect(() => {
-    if (excluded) return;
-    if (location.pathname !== '/dashboard') return;
-    if (state.dashboardCompleted || autoTriggeredDashboardRef.current || activeTour) return;
-
-    autoTriggeredDashboardRef.current = true;
-    const timer = window.setTimeout(() => {
-      activateStepWithFallback('dashboard', 0, 1);
-    }, 380);
-    return () => window.clearTimeout(timer);
-  }, [excluded, location.pathname, state.dashboardCompleted, activeTour, activateStepWithFallback]);
+  // Welcome modal and spotlight tours are disabled so creators land directly in the builder without popups.
 
   // Cancel any active tour if user navigates away from the tour's page manually
   useEffect(() => {

@@ -8,7 +8,6 @@ import {
   Leaf,
   Link2,
   Loader2,
-  Lock,
   QrCode,
   Sparkles,
   Tag,
@@ -223,29 +222,7 @@ export function QrCodeStudioCard({ project }: QrCodeStudioCardProps) {
   const normalizedPreviewCustom = normalizeCustomQrUrl(customUrlInput);
 
   if (!isPublished) {
-    return (
-      <section
-        id="qr-code-studio"
-        data-testid="qr-code-studio-card"
-        className="relative rounded-3xl border border-[#D8C39E] bg-[#FAF7F0] p-5 shadow-[var(--shadow-card)] sm:p-6"
-      >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-2.5 rounded-[20px] border border-[#D8C39E]/45"
-        />
-        <div className="relative z-10 flex flex-col items-center px-2 py-5 text-center">
-          <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-[#D8C39E] bg-[#F2ECDF] text-ink">
-            <Lock className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <h2 className="mt-3 font-serif text-2xl font-semibold text-ink">
-            Create QR Code
-          </h2>
-          <p className="mt-1.5 max-w-md text-sm font-medium text-ink">
-            Publish your gift to generate its shareable QR code
-          </p>
-        </div>
-      </section>
-    );
+    return null;
   }
 
   return (
@@ -264,8 +241,8 @@ export function QrCodeStudioCard({ project }: QrCodeStudioCardProps) {
         {/* Header + Quick Copy Link Action side-by-side */}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gold-deep">
-              4. Share &amp; Printable Keepsake Tag
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-gold-deep">
+              Printable Keepsake Tag
             </p>
             <h2 className="mt-1 flex items-center gap-2 font-serif text-2xl font-semibold text-ink">
               <QrCode className="h-5 w-5 text-teal" aria-hidden="true" />

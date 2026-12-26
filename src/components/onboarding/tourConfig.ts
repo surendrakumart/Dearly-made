@@ -35,9 +35,9 @@ export const STUDIO_TOUR_STEPS: TourStepConfig[] = [
   {
     id: 'studio-feature-limit',
     selector: '[data-tour="studio-feature-limit"]',
-    title: 'Your 1st gift is free (all 5 features)',
+    title: 'Clear per-gift pricing tiers',
     description:
-      'Include up to 5 keepsake features for ₹0 on your first published gift. Later gifts start at ₹10 for 1 feature, ₹15 for 2–3, and ₹20 for 4–5.',
+      'Pick ₹10 for 1–2 items, ₹20 for 3–4 items, or ₹25 for 5+ items (unlimited)—and add or remove chapters anytime.',
     placement: 'bottom',
     requiredView: 'studio',
   },
@@ -53,9 +53,9 @@ export const STUDIO_TOUR_STEPS: TourStepConfig[] = [
   {
     id: 'studio-preview',
     selector: '[data-tour="studio-preview"]',
-    title: 'Preview before sealing',
+    title: 'Preview before sending',
     description:
-      'Open the full-screen recipient view anytime to test your pacing, music, and interactions before you seal.',
+      'Open the full-screen recipient view anytime to test your pacing, music, and interactions before you send.',
     placement: 'bottom',
     requiredView: 'studio',
   },
@@ -64,16 +64,16 @@ export const STUDIO_TOUR_STEPS: TourStepConfig[] = [
     selector: '[data-tour="studio-wrap"]',
     title: 'Wrap, music & secret lock',
     description:
-      'Move into Wrap & Style to customize ribbon ties, parting floral curtains, background music, and an optional passcode.',
+      'Move into Wrap to pick your box, surprise options, mood & music, and send.',
     placement: 'bottom',
     requiredView: 'studio',
   },
   {
     id: 'studio-publish',
     selector: '[data-tour="studio-publish"]',
-    title: 'Seal, pay & get your link + QR',
+    title: 'Pay & get your link + QR',
     description:
-      'Email-verified accounts get 1 free gift, or publish any paid keepsake as a guest (email receipt) or with Adorelet Premium via PayU.',
+      'Complete quick PayU checkout with just your email, or use Adorelet Premium (₹150 for 30 gifts in 30 days) once signed in.',
     placement: 'bottom',
     requiredView: 'wrap_step_3',
   },
@@ -125,7 +125,7 @@ export const DASHBOARD_TOUR_STEPS: TourStepConfig[] = [
     selector: '[data-tour="dashboard-payment-history"]',
     title: 'Receipts & billing history',
     description:
-      'Inspect every ₹0 first-gift claim and verified PayU transaction, and open printable itemized receipts.',
+      'Inspect every verified PayU transaction and open printable itemized receipts.',
     placement: 'top',
   },
   {
@@ -154,13 +154,13 @@ export const CONTEXTUAL_HINTS: Record<
 > = {
   'studio-chapters': {
     id: 'studio-chapters',
-    title: 'Studio Dock',
-    body: 'Switch chapters along the bottom bar or tap + Add to mix up to 5 keepsakes. Everything saves locally as you create.',
+    title: 'Studio Navigation',
+    body: 'Use Back and Next at the bottom or tap + Add to mix more keepsake items. Everything saves locally as you create.',
   },
   'studio-feature-limit': {
     id: 'studio-feature-limit',
-    title: 'Pricing & 5-Feature Limit',
-    body: 'Each gift holds up to 5 features. Your 1st published gift includes all 5 features for ₹0; future gifts cost ₹10 (1), ₹15 (2–3), or ₹20 (4–5) via PayU.',
+    title: 'Simple Tier Pricing',
+    body: '₹10 covers 1–2 items, ₹20 covers 3–4 items, and ₹25 covers 5+ items with no limit via PayU.',
   },
   'wrap-locks': {
     id: 'wrap-locks',
@@ -169,8 +169,8 @@ export const CONTEXTUAL_HINTS: Record<
   },
   'qr-publish-lock': {
     id: 'qr-publish-lock',
-    title: 'Why QR codes wait for publishing',
-    body: 'QR codes always encode a verified, sealed /gift/ link. Finish Finalise & Share Link above (₹0 for your 1st gift) to unlock instant PNG downloads.',
+    title: 'QR codes unlock after payment',
+    body: 'QR codes always encode a verified, sealed /gift/ link and unlock automatically as soon as payment completes.',
   },
   'dashboard-readonly-expiry': {
     id: 'dashboard-readonly-expiry',
@@ -187,16 +187,10 @@ export interface HelpFaqItem {
 
 export const HELP_FAQS: HelpFaqItem[] = [
   {
-    id: 'free-first-gift',
-    question: 'Is my first keepsake really free with all features?',
-    answer:
-      'Yes. Once per verified email account, your first published gift is ₹0 and includes all 5 keepsake features for the full 90-day live window.',
-  },
-  {
     id: 'pricing-tiers',
     question: 'How much do gifts cost, and can guests pay without signing in?',
     answer:
-      'Paid keepsakes scale by feature count: ₹10 (1 feature), ₹15 (2–3), or ₹20 (4–5) via PayU Hosted Checkout—no login required (we email your link & receipt). Signed-in creators can also unlock Adorelet Premium (₹150 one-time for 30 gifts over 30 days).',
+      'Gifts scale by item count: ₹10 (1–2 gifts), ₹20 (3–4 gifts), or ₹25 (5+ gifts, unlimited) via PayU Hosted Checkout—no login required (we email your link & receipt). Signed-in creators can also unlock Adorelet Premium (₹150 for 30 gifts in 30 days).',
   },
   {
     id: 'passcode-edit',

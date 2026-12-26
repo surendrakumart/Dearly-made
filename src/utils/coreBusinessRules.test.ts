@@ -14,7 +14,6 @@ import {
 import {
   cloneGiftAsNewDraft,
   createBouquetChapter,
-  createFinaleChapter,
   createPolaroidsChapter,
   createProjectFromScratch,
   isGiftExpired,
@@ -39,6 +38,7 @@ import {
   resolveStudioSaveStatusMeta,
 } from './studioSaveStatus';
 import { buildGiftSeoMeta } from './seo';
+import { DEFAULT_GIFT_ENDING } from './scrapbookStationery';
 
 function createMemoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -438,7 +438,7 @@ test('Rule 7: If Supabase deletion fails, the gift remains in localStorage and D
 });
 
 // 8. Mandatory recipient unwrapping sequence
-test('Rule 8: Recipients follow Popup -> Lock -> Curtain Intro -> Chapters -> Locked Final Memory Universe -> Finale and cannot skip to Finale', () => {
+test('Rule 8: Recipients follow Popup -> Lock -> Curtain Intro -> Chapters -> Locked Final Memory Universe -> Closing Card and cannot skip to Closing Card', () => {
   const base = createProjectFromScratch();
   const bouquet = createBouquetChapter();
   const universe = createPolaroidsChapter({
@@ -457,7 +457,6 @@ test('Rule 8: Recipients follow Popup -> Lock -> Curtain Intro -> Chapters -> Lo
       },
     ],
   });
-  const finale = createFinaleChapter();
 
   let project: GiftProject = {
     ...base,
@@ -475,7 +474,11 @@ test('Rule 8: Recipients follow Popup -> Lock -> Curtain Intro -> Chapters -> Lo
       placement: 'before_open',
     },
     openingEffect: 'flowers',
-    chapters: [universe, base.chapters[0], bouquet, finale],
+    ending: {
+      ...DEFAULT_GIFT_ENDING,
+      enabled: true,
+    },
+    chapters: [universe, base.chapters[0], bouquet],
   };
 
   // Attempting to reorder Memory Universe earlier keeps it locked last after regular chapters
@@ -488,14 +491,14 @@ test('Rule 8: Recipients follow Popup -> Lock -> Curtain Intro -> Chapters -> Lo
     'curtain_opening',
     'chapters',
     'universe',
-    'finale',
+    'ending',
   ]);
 
-  // Cannot skip directly to Finale from any earlier step
-  assert.equal(canAdvanceUnwrapStep(sequence, 'yesno', 'finale'), false);
-  assert.equal(canAdvanceUnwrapStep(sequence, 'locked', 'finale'), false);
-  assert.equal(canAdvanceUnwrapStep(sequence, 'curtain_opening', 'finale'), false);
-  assert.equal(canAdvanceUnwrapStep(sequence, 'chapters', 'finale'), false);
+  // Cannot skip directly to Closing Card from any earlier step
+  assert.equal(canAdvanceUnwrapStep(sequence, 'yesno', 'ending'), false);
+  assert.equal(canAdvanceUnwrapStep(sequence, 'locked', 'ending'), false);
+  assert.equal(canAdvanceUnwrapStep(sequence, 'curtain_opening', 'ending'), false);
+  assert.equal(canAdvanceUnwrapStep(sequence, 'chapters', 'ending'), false);
 
   // Cannot skip Lock from Popup
   assert.equal(canAdvanceUnwrapStep(sequence, 'yesno', 'curtain_opening'), false);
@@ -505,5 +508,5 @@ test('Rule 8: Recipients follow Popup -> Lock -> Curtain Intro -> Chapters -> Lo
   assert.equal(canAdvanceUnwrapStep(sequence, 'locked', 'curtain_opening'), true);
   assert.equal(canAdvanceUnwrapStep(sequence, 'curtain_opening', 'chapters'), true);
   assert.equal(canAdvanceUnwrapStep(sequence, 'chapters', 'universe'), true);
-  assert.equal(canAdvanceUnwrapStep(sequence, 'universe', 'finale'), true);
+  assert.equal(canAdvanceUnwrapStep(sequence, 'universe', 'ending'), true);
 });

@@ -15,7 +15,6 @@ import {
   Eye,
   FilePenLine,
   Flower2,
-  Gift,
   Heart,
   HelpCircle,
   Loader2,
@@ -81,7 +80,6 @@ import {
   formatInrFromPaise,
   type PremiumPassSummary,
 } from '../utils/giftPricing';
-import { ContextualHintBanner } from '../components/onboarding/ContextualHint';
 
 const CHAPTER_ICON_META: Record<
   ChapterType,
@@ -90,13 +88,13 @@ const CHAPTER_ICON_META: Record<
   letter: { label: 'Letter', icon: Mail },
   open_when: { label: 'Open When', icon: MailOpen },
   bouquet: { label: 'Bouquet', icon: Flower2 },
-  polaroids: { label: 'Polaroids', icon: Camera },
+  polaroids: { label: 'Photos', icon: Camera },
   spotify_songs: { label: 'Music', icon: Music2 },
   drawing: { label: 'Doodles', icon: Pencil },
   balloons: { label: 'Pop Balloons', icon: Sparkles },
   love_notes: { label: 'Little Notes', icon: StickyNote },
   scratch_card: { label: 'Scratch Card', icon: Ticket },
-  finale: { label: 'Finale', icon: Heart },
+  finale: { label: 'Closing Card', icon: Heart },
 };
 
 function formatVesselBadgeLabel(variant: GiftProject['openingVariant']): string {
@@ -150,7 +148,6 @@ export function DashboardPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [previewGift, setPreviewGift] = useState<GiftProject | null>(null);
   const [qrRecord, setQrRecord] = useState<UnifiedGiftRecord | null>(null);
-  const [freeGiftUsed, setFreeGiftUsed] = useState(false);
   const [premiumPass, setPremiumPass] = useState<PremiumPassSummary | null>(null);
   const [buyingPremium, setBuyingPremium] = useState(false);
   const [payments, setPayments] = useState<UserPaymentRecord[]>([]);
@@ -193,7 +190,6 @@ export function DashboardPage() {
     let active = true;
     void fetchUserBillingSummary(userId, { isAnonymous }).then((summary) => {
       if (!active) return;
-      setFreeGiftUsed(summary.freeGiftUsed);
       setPremiumPass(summary.premiumPass);
       setPayments(summary.payments);
       setBillingLoaded(summary.loaded);
@@ -386,23 +382,6 @@ export function DashboardPage() {
               </Link>
             ) : null}
 
-            {billingLoaded && isSignedInAccount && (
-              <span
-                data-testid="dashboard-free-gift-badge"
-                data-free-gift-used={freeGiftUsed ? 'true' : 'false'}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-                  freeGiftUsed
-                    ? 'border-[#D8C39E] bg-[#F5F0E6] text-ink-muted'
-                    : 'border-teal/40 bg-teal-soft/75 text-teal-dark'
-                }`}
-              >
-                <Gift className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>
-                  {freeGiftUsed ? '1st Free Gift Used' : '1st Gift Free Available'}
-                </span>
-              </span>
-            )}
-
             {billingLoaded && hasActivePremiumPass && premiumPass && (
               <span
                 data-testid="dashboard-premium-badge"
@@ -417,8 +396,8 @@ export function DashboardPage() {
           </div>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#233329]/85">
             {isSignedInAccount
-              ? 'Keep editing drafts until you seal them. Published keepsakes stay read-only for 90 days with quick links, QR codes, and one-tap duplication.'
-              : 'Drafts you create as a guest stay private in this browser, or publish paid gifts anytime without logging in. Sign in to sync across devices, claim your free 1st gift, or unlock Adorelet Premium.'}
+              ? 'Keep editing drafts until you publish them. Sent gifts stay active for 90 days with quick links, QR codes, and one-tap duplication.'
+              : 'Drafts you create as a guest stay private in this browser, or send paid gifts anytime without logging in. Sign in to sync across devices or unlock Adorelet Premium.'}
           </p>
         </div>
 
@@ -466,8 +445,8 @@ export function DashboardPage() {
                     {premiumPass.giftsRemaining} of {premiumPass.giftsTotal} gifts left
                   </span>
                 </div>
-                <p className="mt-0.5 text-xs text-ink-muted">
-                  Publish keepsakes with 1–5 features at ₹0 extra{premiumExpiryLabel ? ` · Valid until ${premiumExpiryLabel}` : ''}.
+                <p className="mt-0.5 text-sm text-ink-muted sm:text-xs">
+                  Publish gifts with unlimited features at ₹0 extra{premiumExpiryLabel ? ` · Valid until ${premiumExpiryLabel}` : ''}.
                 </p>
                 <div className="mt-2 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-[#EAE2D2]">
                   <div
@@ -491,7 +470,7 @@ export function DashboardPage() {
             </div>
             <Link
               to="/create"
-              className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#233529] px-5 py-2 text-xs font-semibold text-[#FAF7F0] transition-colors hover:bg-[#19271E] whitespace-nowrap"
+              className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#233529] px-5 py-2 text-sm font-semibold text-[#FAF7F0] transition-colors hover:bg-[#19271E] whitespace-nowrap sm:text-xs"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Craft a Gift</span>
@@ -505,10 +484,10 @@ export function DashboardPage() {
               </span>
               <div>
                 <p className="font-serif text-lg font-semibold text-ink sm:text-xl">
-                  Adorelet Premium &middot; ₹{PREMIUM_PASS_PRICE_INR} for {PREMIUM_PASS_GIFTS} gifts
+                  Adorelet Premium &middot; ₹{PREMIUM_PASS_PRICE_INR} for {PREMIUM_PASS_GIFTS} gifts in {PREMIUM_PASS_DAYS} days
                 </p>
-                <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
-                  One-time PayU payment for a {PREMIUM_PASS_DAYS}-day pass with up to {PREMIUM_PASS_GIFTS} keepsakes (1–5 features each).{' '}
+                <p className="mt-0.5 text-sm leading-relaxed text-ink-muted sm:text-xs">
+                  One-time PayU payment for a {PREMIUM_PASS_DAYS}-day pass with up to {PREMIUM_PASS_GIFTS} keepsakes (unlimited features each).{' '}
                   {isSignedInAccount
                     ? 'Ready whenever you send multiple gifts.'
                     : 'Sign in with your account to activate.'}
@@ -575,7 +554,7 @@ export function DashboardPage() {
                         : undefined
                   }
                   onClick={() => setActiveFilter(tab.id)}
-                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-4 py-1 text-xs font-semibold transition-all sm:text-sm ${
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-4 py-1 text-sm font-semibold transition-all ${
                     active
                       ? 'bg-[#233529] text-[#FAF7F0] shadow-xs'
                       : 'text-ink-muted hover:text-ink'
@@ -583,7 +562,7 @@ export function DashboardPage() {
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                    className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
                       active
                         ? 'bg-[#FAF7F0]/18 text-[#FAF7F0]'
                         : 'bg-[#ECE6D9] text-ink-muted'
@@ -596,7 +575,7 @@ export function DashboardPage() {
             })}
           </div>
 
-          <p className="text-xs text-[#233329]/75">
+          <p className="text-sm text-[#233329]/75 sm:text-xs">
             {activeFilter === 'drafts'
               ? 'Drafts remain private until finalised in the Wrap flow.'
               : activeFilter === 'published'
@@ -605,8 +584,6 @@ export function DashboardPage() {
           </p>
         </div>
       )}
-
-      <ContextualHintBanner hintId="dashboard-readonly-expiry" className="mt-5" />
 
       {/* Loading Skeleton vs Empty State vs Saved Gifts Grid */}
       {syncingCloud && records.length === 0 ? (
@@ -685,7 +662,7 @@ export function DashboardPage() {
             No keepsakes crafted yet
           </h2>
           <p className="mt-2 max-w-md text-sm leading-relaxed text-ink-muted">
-            Seal a handwritten letter, wrap a watercolor bouquet, or arrange framed Polaroids before sharing your link.
+            Seal a handwritten letter, wrap a flower bouquet, or add favorite photos before sharing your link.
           </p>
 
           <div className="mt-7 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
@@ -695,7 +672,7 @@ export function DashboardPage() {
               className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-teal px-6 py-2.5 text-sm font-semibold text-ivory shadow-xs transition-colors hover:bg-teal-dark whitespace-nowrap"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Create Your First Gift</span>
+              <span>Create a Gift</span>
             </Link>
           </div>
         </section>
@@ -766,7 +743,7 @@ export function DashboardPage() {
                 >
                   <div>
                     {/* Top Row: Opening Vessel badge & Draft / Published / Expired status */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
                       <span
                         data-testid={`dashboard-vessel-${slug}`}
                         className="rounded-full border border-[#D8C39E]/80 bg-[#F5F0E6] px-2.5 py-0.5 text-ink"
@@ -832,7 +809,7 @@ export function DashboardPage() {
                         {!expiryReminder.isExpiringSoon && (
                           <span
                             data-testid={`dashboard-expiry-${slug}`}
-                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                               isExpired
                                 ? 'bg-rose-soft/70 text-crimson-deep'
                                 : 'bg-teal-soft/55 text-teal-dark'
@@ -863,7 +840,7 @@ export function DashboardPage() {
                               ? `First opened ${openedStatus.firstOpenedLabel}`
                               : 'Waiting for recipient to unwrap'
                           }
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                             openedStatus.opened
                               ? 'border-[#C5D1C6] bg-[#EEF4EF] text-[#233529]'
                               : 'border-[#DFD4C0] bg-[#F7F3EA] text-ink-muted'
@@ -880,7 +857,7 @@ export function DashboardPage() {
                         {openedStatus.opened && openedStatus.firstOpenedLabel && (
                           <span
                             data-testid={`dashboard-first-opened-${slug}`}
-                            className="w-full text-[11px] font-medium text-ink-subtle"
+                            className="w-full text-xs font-medium text-ink-subtle"
                           >
                             First opened {openedStatus.firstOpenedLabel}
                           </span>
@@ -889,7 +866,7 @@ export function DashboardPage() {
                     ) : (
                       <p
                         data-testid={`dashboard-draft-hint-${slug}`}
-                        className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#F5F0E6] px-2.5 py-0.5 text-[11px] font-medium text-ink-muted"
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#F5F0E6] px-2.5 py-0.5 text-xs font-medium text-ink-muted"
                       >
                         <Lock className="h-3 w-3 shrink-0 text-gold-deep" aria-hidden="true" />
                         <span>Private draft · Finalise to share</span>
@@ -920,7 +897,7 @@ export function DashboardPage() {
 
                       <span
                         title={formatLastUpdatedDate(gift.updatedAt)}
-                        className="text-[11px] font-medium text-ink-subtle tabular-nums"
+                        className="text-xs font-medium text-ink-subtle tabular-nums"
                       >
                         {formatRelativeEditedTime(gift.updatedAt)}
                       </span>
@@ -1124,7 +1101,7 @@ export function DashboardPage() {
 
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#233329]/80">
             <span className="rounded-full border border-[#D8C39E]/85 bg-[#FAF7F0] px-3 py-1 font-medium">
-              1st Gift Free &middot; ₹10 (1) &middot; ₹15 (2–3) &middot; ₹20 (4–5) &middot; Premium ₹150 (30 gifts / 30d)
+              ₹10 (1–2 gifts) &middot; ₹20 (3–4 gifts) &middot; ₹25 (5+ unlimited) &middot; Premium ₹150 (30 gifts / 30d)
             </span>
           </div>
         </div>
@@ -1139,10 +1116,8 @@ export function DashboardPage() {
                 <p className="text-sm font-semibold text-ink">
                   No paid keepsake receipts yet
                 </p>
-                <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
-                  {freeGiftUsed
-                    ? 'Your verified PayU and Adorelet Premium receipts will appear here whenever you publish a gift or activate a pass.'
-                    : 'Signed-in verified accounts get their 1st gift free (up to 5 features). Paid gifts (₹10–₹20) and Adorelet Premium passes (₹150) will show printable receipts here.'}
+                <p className="mt-0.5 text-sm leading-relaxed text-ink-muted sm:text-xs">
+                  Your verified PayU and Adorelet Premium receipts will appear here whenever you publish a gift (₹10–₹25) or activate a ₹150 Premium pass.
                 </p>
               </div>
             </div>
@@ -1158,7 +1133,7 @@ export function DashboardPage() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[680px] border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-hairline bg-[#F5F0E6]/75 text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
+                  <tr className="border-b border-hairline bg-[#F5F0E6]/75 text-xs font-semibold uppercase tracking-wider text-ink-subtle">
                     <th className="px-4 py-3">Date</th>
                     <th className="px-4 py-3">Item / Keepsake</th>
                     <th className="px-4 py-3">Details</th>
@@ -1190,7 +1165,7 @@ export function DashboardPage() {
                         {isPremiumPurchase
                           ? '30 gifts · 30 days'
                           : `${payment.feature_count} ${
-                              payment.feature_count === 1 ? 'feature' : 'features'
+                              payment.feature_count === 1 ? 'item' : 'items'
                             }`}
                       </td>
                       <td className="px-4 py-3.5 font-semibold text-ink whitespace-nowrap tabular-nums">
@@ -1201,10 +1176,10 @@ export function DashboardPage() {
                           (payment.payment_provider === 'adorelet_premium'
                             ? 'Adorelet Premium'
                             : payment.payment_provider === 'free_first_gift'
-                              ? 'Free 1st Gift'
+                              ? 'Complimentary Gift'
                               : 'PayU')}
                       </td>
-                      <td className="px-4 py-3.5 font-mono text-[11px] text-ink-muted whitespace-nowrap">
+                      <td className="px-4 py-3.5 font-mono text-xs text-ink-muted whitespace-nowrap">
                         {payment.payu_mihpayid || payment.txnid || 'Pending'}
                       </td>
                       <td className="px-4 py-3.5 text-right whitespace-nowrap">

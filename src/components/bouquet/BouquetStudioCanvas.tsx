@@ -31,26 +31,29 @@ import { scheduleBouquetAssetPreload } from '../../utils/preloadAssets';
 import { BouquetStage } from './BouquetStage';
 import { BotanicalImage } from './BotanicalWatercolorSvg';
 import { PhotoPetalBouquetView } from './PhotoPetalBouquetView';
+import { BouquetDockPopover } from './BouquetDockPopover';
 import { AdvancedOptionsAccordion } from '../studio/AdvancedOptionsAccordion';
 
 interface BouquetStudioCanvasProps {
   data: BouquetChapterData;
   manifest: FlowersManifest | null;
+  flowersLoading: boolean;
   selectedStemUid: string | null;
   lastAddedTick: number;
   onSelectStemUid: (uid: string | null) => void;
   onUpdateBouquet: (updater: (prev: BouquetChapterData) => BouquetChapterData) => void;
-  onOpenFlowersPicker: () => void;
+  onStemAdded: () => void;
 }
 
 export function BouquetStudioCanvas({
   data,
   manifest,
+  flowersLoading,
   selectedStemUid,
   lastAddedTick,
   onSelectStemUid,
   onUpdateBouquet,
-  onOpenFlowersPicker,
+  onStemAdded,
 }: BouquetStudioCanvasProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const [uploadingPetals, setUploadingPetals] = useState(false);
@@ -380,19 +383,6 @@ export function BouquetStudioCanvas({
             }
           }}
         />
-
-        {/* Quick-access trigger when empty */}
-        {data.items.length === 0 && (
-          <div className="mt-2 flex justify-center">
-            <button
-              type="button"
-              onClick={onOpenFlowersPicker}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-teal px-5 py-2 text-xs font-semibold text-ivory shadow-xs transition-colors hover:bg-teal-dark whitespace-nowrap"
-            >
-              <span>Browse Flowers & Fillers</span>
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Inline Memory Note Editor when a bloom is tapped directly on the live bouquet */}
@@ -545,6 +535,24 @@ export function BouquetStudioCanvas({
           </div>
         </AdvancedOptionsAccordion>
       </div>
+
+      {/* Inline Bouquet Controls directly below the live preview */}
+      <section
+        aria-label="Customize bouquet"
+        data-testid="bouquet-inline-controls"
+        className="mt-6 w-full max-w-2xl rounded-3xl border border-[#D8C39E] bg-[#FAF7F0] p-4 shadow-[var(--shadow-card)] sm:p-5"
+      >
+        <BouquetDockPopover
+          inline
+          data={data}
+          manifest={manifest}
+          loading={flowersLoading}
+          selectedStemUid={selectedStemUid}
+          onSelectStemUid={onSelectStemUid}
+          onUpdateBouquet={onUpdateBouquet}
+          onStemAdded={onStemAdded}
+        />
+      </section>
         </>
       )}
     </div>

@@ -108,11 +108,6 @@ const RecipientOpenWhenChapter = lazy(() =>
     default: m.RecipientOpenWhenChapter,
   }))
 );
-const FinaleStage = lazy(() =>
-  import('../finale/FinaleStage').then((m) => ({
-    default: m.FinaleStage,
-  }))
-);
 const InteractiveKeepsakeEnding = lazy(() =>
   import('../ending/InteractiveKeepsakeEnding').then((m) => ({
     default: m.InteractiveKeepsakeEnding,
@@ -238,8 +233,8 @@ export function GiftExperience({
   // Wrapped Keepsake Table (gift_box_hub) state
   const [hubActiveIndex, setHubActiveIndex] = useState<number | null>(null);
   const [hubOpenedIndices, setHubOpenedIndices] = useState<number[]>([]);
-  // Explicit keepsake progression: keepsake chapters -> (optional) Memory Universe -> Finale
-  const [revealedSubstage, setRevealedSubstage] = useState<'chapters' | 'universe' | 'finale'>('chapters');
+  // Explicit keepsake progression: keepsake chapters -> (optional) Memory Universe -> optional Closing Card
+  const [revealedSubstage, setRevealedSubstage] = useState<'chapters' | 'universe' | 'ending'>('chapters');
   const [reportModalOpen, setReportModalOpen] = useState(false);
 
   // Invisible instrumental background music (persists across book page turns, stack swipes & hub parcels)
@@ -448,7 +443,7 @@ export function GiftExperience({
     }
   };
 
-  const { regularChapters, finaleChapters, universeChapter } =
+  const { regularChapters, universeChapter } =
     partitionChaptersWithUniverse(project.chapters);
   const pagedChapters = expandChaptersForPagedDisplay(regularChapters, 420);
 
@@ -470,24 +465,23 @@ export function GiftExperience({
     stage,
     isMidGiftLocked: showMidGiftPadlock,
   });
-  const hasFinaleContent =
-    endingConfig.enabled || finaleChapters.length > 0 || mode === 'standalone';
-  const effectiveSubstage: 'chapters' | 'universe' | 'finale' =
+  const hasEndingContent = endingConfig.enabled;
+  const effectiveSubstage: 'chapters' | 'universe' | 'ending' =
     revealedSubstage === 'chapters' && regularChapters.length === 0
       ? universeChapter
         ? 'universe'
-        : hasFinaleContent
-          ? 'finale'
+        : hasEndingContent
+          ? 'ending'
           : 'chapters'
       : revealedSubstage;
 
-  const afterChaptersTarget: 'universe' | 'finale' = universeChapter
+  const afterChaptersTarget: 'universe' | 'ending' = universeChapter
     ? 'universe'
-    : 'finale';
+    : 'ending';
   const afterChaptersLabel = universeChapter
     ? 'Enter Memory Universe →'
-    : 'Continue to Final Surprise →';
-  const canAdvanceAfterChapters = Boolean(universeChapter || hasFinaleContent);
+    : 'Continue to Closing Card →';
+  const canAdvanceAfterChapters = Boolean(universeChapter || hasEndingContent);
 
   const storyScreens = isStoryChapters
     ? buildStoryChapterScreens({
@@ -589,16 +583,8 @@ export function GiftExperience({
             compact={compact}
           />
         );
-      case 'finale':
-        return (
-          <FinaleStage
-            data={chapter.data}
-            mood={project.mood}
-            mode="recipient"
-            replaySeed={replaySeed}
-            onReplayGift={handleReplay}
-          />
-        );
+      default:
+        return null;
     }
   };
 
@@ -658,7 +644,7 @@ export function GiftExperience({
                 : undefined
             }
             onContinueToFinale={
-              hasFinaleContent ? () => setRevealedSubstage('finale') : undefined
+              hasEndingContent ? () => setRevealedSubstage('ending') : undefined
             }
           />
         </Suspense>
@@ -913,14 +899,14 @@ export function GiftExperience({
                     onUnlocked={() => setMidGiftUnlocked(true)}
                   />
                 </div>
-              ) : effectiveSubstage === 'finale' ? (
-                /* === FINALE STAGE (ONLY SHOWN AFTER ALL KEEPSAKES COMPLETE) === */
-                <div data-testid="gift-finale-substage" className="space-y-8">
+              ) : effectiveSubstage === 'ending' ? (
+                /* === CLOSING KEEPSAKE CARD (ONLY WHEN ENABLED IN MORE OPTIONS) === */
+                <div data-testid="gift-ending-substage" className="space-y-8">
                   {(regularChapters.length > 0 || Boolean(universeChapter)) && (
                     <div className="flex justify-start">
                       <button
                         type="button"
-                        data-testid="finale-back-to-keepsakes-btn"
+                        data-testid="ending-back-to-keepsakes-btn"
                         onClick={() =>
                           setRevealedSubstage(universeChapter ? 'universe' : 'chapters')
                         }
@@ -933,12 +919,6 @@ export function GiftExperience({
                       </button>
                     </div>
                   )}
-
-                  {finaleChapters.map((chapter, idx) => (
-                    <div key={chapter.id} data-testid="revealed-chapter-finale">
-                      {renderChapterBody(chapter, idx, false)}
-                    </div>
-                  ))}
 
                   {endingConfig.enabled && (
                     <Suspense fallback={null}>
@@ -954,7 +934,6 @@ export function GiftExperience({
                     </Suspense>
                   )}
 
-                  {/* Style 4: Closing Deckled-Edge Keepsake Card (ONLY on /gift/:slug, strictly on Finale) */}
                   {mode === 'standalone' && (
                     <ClosingKeepsakeCtaCard isDarkSurface={darkSurface} />
                   )}
@@ -1143,6 +1122,11 @@ export function GiftExperience({
                           </button>
                         </div>
                       )}
+                    </div>
+                  )}
+                  {mode === 'standalone' && !hasEndingContent && (
+                    <div className="mt-8">
+                      <ClosingKeepsakeCtaCard isDarkSurface={darkSurface} />
                     </div>
                   )}
                 </>

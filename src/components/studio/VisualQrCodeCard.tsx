@@ -4,7 +4,6 @@ import {
   Heart,
   ImagePlus,
   Loader2,
-  Lock,
   QrCode,
   Sparkles,
 } from 'lucide-react';
@@ -28,7 +27,6 @@ import {
   renderHeartQrToCanvas,
   type HeartQrPaletteId,
 } from '../../utils/heartQr';
-import { ContextualHintPopoverButton } from '../onboarding/ContextualHint';
 
 interface VisualQrCodeCardProps {
   project: GiftProject;
@@ -227,43 +225,7 @@ export function VisualQrCodeCard({ project }: VisualQrCodeCardProps) {
   const isCleanLinenSelected = !activePhotoUrl;
 
   if (!isPublished) {
-    return (
-      <section
-        id="stage3-qr-studio"
-        aria-labelledby="visual-qr-studio-heading"
-        data-testid="visual-qr-studio-card"
-        className="relative overflow-hidden rounded-3xl border border-[#D8C39E] bg-[#FAF7F0] p-5 shadow-[var(--shadow-card)] sm:p-6"
-      >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-2.5 rounded-[18px] border border-[#D8C39E]/45"
-        />
-
-        <div
-          data-testid="visual-qr-locked-state"
-          className="relative z-10 flex flex-col items-center px-2 py-5 text-center"
-        >
-          <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-[#D8C39E] bg-[#F2ECDF] text-ink">
-            <Lock className="h-5 w-5" aria-hidden="true" />
-          </span>
-
-          <h2
-            id="visual-qr-studio-heading"
-            className="mt-3.5 font-serif text-2xl font-semibold text-ink"
-          >
-            4. Keepsake QR Code
-          </h2>
-
-          <p className="mt-1.5 max-w-md text-sm font-medium text-ink">
-            Publish your gift to generate its shareable QR code
-          </p>
-          <p className="mt-1 max-w-md text-xs leading-relaxed text-ink-muted">
-            Once your keepsake is sealed and published above, you can customise a 900×900 Visual Photo QR or Heart QR Code linked directly to your gift.
-          </p>
-          <ContextualHintPopoverButton hintId="qr-publish-lock" className="mt-2.5" />
-        </div>
-      </section>
-    );
+    return null;
   }
 
   return (
@@ -290,7 +252,7 @@ export function VisualQrCodeCard({ project }: VisualQrCodeCardProps) {
               id="visual-qr-studio-heading"
               className="font-serif text-2xl font-semibold text-ink"
             >
-              4. Keepsake QR Code
+              Keepsake QR Code
             </h2>
           </div>
 

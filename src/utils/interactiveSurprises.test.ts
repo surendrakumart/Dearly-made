@@ -51,7 +51,8 @@ test('splitMessageIntoBalloonChunks always produces 4 to 8 balanced chunks', () 
 test('normalizeBalloonsData preserves valid values and repairs missing fields', () => {
   const defaults = createDefaultBalloonsData();
   assert.equal(defaults.palette, 'blush_gold');
-  assert.ok(defaults.hiddenMessage.length > 0);
+  assert.equal(defaults.heading, '');
+  assert.equal(defaults.hiddenMessage, '');
 
   const repaired = normalizeBalloonsData({
     heading: '',
@@ -59,8 +60,8 @@ test('normalizeBalloonsData preserves valid values and repairs missing fields', 
     hiddenMessage: '',
   });
   assert.equal(repaired.palette, 'blush_gold');
-  assert.equal(repaired.heading, defaults.heading);
-  assert.equal(repaired.hiddenMessage, defaults.hiddenMessage);
+  assert.equal(repaired.heading, '');
+  assert.equal(repaired.hiddenMessage, '');
 });
 
 test('love notes starter data and CRUD enforce min 3 and max 9 notes', () => {

@@ -2,7 +2,6 @@ import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import {
   CURRENCY_INR,
-  MAX_FEATURES_PER_GIFT,
   PREMIUM_PASS_DAYS,
   PREMIUM_PASS_GIFTS,
   PREMIUM_PASS_PRICE_INR_2DEC,
@@ -17,7 +16,6 @@ import {
 
 export {
   CURRENCY_INR,
-  MAX_FEATURES_PER_GIFT,
   PREMIUM_PASS_DAYS,
   PREMIUM_PASS_GIFTS,
   PREMIUM_PASS_PRICE_INR_2DEC,

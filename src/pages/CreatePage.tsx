@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -26,7 +26,6 @@ import {
   updateBalloonsChapterInProject,
   updateBouquetChapterInProject,
   updateDrawingChapterInProject,
-  updateFinaleChapterInProject,
   updateLetterChapterInProject,
   updateLoveNotesChapterInProject,
   updateMemoryUniverseInProject,
@@ -41,7 +40,6 @@ import {
 } from '../utils/giftProject';
 import type { BouquetChapterData } from '../utils/bouquet';
 import type {
-  FinaleChapterData,
   MusicChapterData,
   PolaroidsChapterData,
 } from '../utils/chaptersMedia';
@@ -94,73 +92,18 @@ import {
   FloatingStudioDock,
   type OpenPopoverId,
 } from '../components/studio/FloatingStudioDock';
-
-const BouquetStudioCanvas = lazy(() =>
-  import('../components/bouquet/BouquetStudioCanvas').then((m) => ({
-    default: m.BouquetStudioCanvas,
-  }))
-);
-const PolaroidsStudioCanvas = lazy(() =>
-  import('../components/polaroids/PolaroidsStudioCanvas').then((m) => ({
-    default: m.PolaroidsStudioCanvas,
-  }))
-);
-const MusicStudioCanvas = lazy(() =>
-  import('../components/music/MusicStudioCanvas').then((m) => ({
-    default: m.MusicStudioCanvas,
-  }))
-);
-const DrawingStudioCanvas = lazy(() =>
-  import('../components/drawing/DrawingStudioCanvas').then((m) => ({
-    default: m.DrawingStudioCanvas,
-  }))
-);
-const BalloonsStudioCanvas = lazy(() =>
-  import('../components/balloons/BalloonsStudioCanvas').then((m) => ({
-    default: m.BalloonsStudioCanvas,
-  }))
-);
-const LoveNotesStudioCanvas = lazy(() =>
-  import('../components/loveNotes/LoveNotesStudioCanvas').then((m) => ({
-    default: m.LoveNotesStudioCanvas,
-  }))
-);
-const ScratchCardStudioCanvas = lazy(() =>
-  import('../components/scratch/ScratchCardStudioCanvas').then((m) => ({
-    default: m.ScratchCardStudioCanvas,
-  }))
-);
-const FinaleStage = lazy(() =>
-  import('../components/finale/FinaleStage').then((m) => ({
-    default: m.FinaleStage,
-  }))
-);
-const WrapAndFlowStage = lazy(() =>
-  import('../components/studio/WrapAndFlowStage').then((m) => ({
-    default: m.WrapAndFlowStage,
-  }))
-);
-const StudioPreviewOverlay = lazy(() =>
-  import('../components/studio/StudioOverlays').then((m) => ({
-    default: m.StudioPreviewOverlay,
-  }))
-);
-const StudioShareModal = lazy(() =>
-  import('../components/studio/StudioOverlays').then((m) => ({
-    default: m.StudioShareModal,
-  }))
-);
-
-function StudioChunkFallback() {
-  return (
-    <div className="flex min-h-[260px] w-full items-center justify-center px-4 py-12">
-      <div className="flex items-center gap-2.5 rounded-full border border-[#D8C39E]/85 bg-[#FAF7F0] px-5 py-2.5 text-xs font-medium text-ink shadow-xs">
-        <Loader2 className="h-4 w-4 animate-spin text-teal" aria-hidden="true" />
-        <span>Preparing your studio table&hellip;</span>
-      </div>
-    </div>
-  );
-}
+import { BouquetStudioCanvas } from '../components/bouquet/BouquetStudioCanvas';
+import { PolaroidsStudioCanvas } from '../components/polaroids/PolaroidsStudioCanvas';
+import { MusicStudioCanvas } from '../components/music/MusicStudioCanvas';
+import { DrawingStudioCanvas } from '../components/drawing/DrawingStudioCanvas';
+import { BalloonsStudioCanvas } from '../components/balloons/BalloonsStudioCanvas';
+import { LoveNotesStudioCanvas } from '../components/loveNotes/LoveNotesStudioCanvas';
+import { ScratchCardStudioCanvas } from '../components/scratch/ScratchCardStudioCanvas';
+import { WrapAndFlowStage } from '../components/studio/WrapAndFlowStage';
+import {
+  StudioPreviewOverlay,
+  StudioShareModal,
+} from '../components/studio/StudioOverlays';
 import type { GiftSaveErrorCode, GiftSaveSource } from '../lib/giftStorage';
 import { useAuth } from '../lib/auth';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -168,12 +111,9 @@ import { fetchUserBillingSummary } from '../lib/payments';
 import {
   calculateGiftPricing,
   type PremiumPassSummary,
+  type PricingTierId,
 } from '../utils/giftPricing';
 import { useOnboarding } from '../components/onboarding/OnboardingContext';
-import {
-  ContextualHintBanner,
-  ContextualHintPopoverButton,
-} from '../components/onboarding/ContextualHint';
 
 export function CreatePage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -181,6 +121,7 @@ export function CreatePage() {
   const presetParam = searchParams.get('preset');
   const draftParam = searchParams.get('draft');
   const checkoutParam = searchParams.get('checkout');
+  const tierParam = searchParams.get('tier');
 
   const initialResolution = resolveInitialStudioRoute(
     templateParam,
@@ -198,6 +139,13 @@ export function CreatePage() {
     ? loadStudioItemsForProject(initialDraftFromParam.id) ??
       deriveItemsFromProject(initialDraftFromParam)
     : initialResolution.items;
+
+  const [chosenTier, setChosenTier] = useState<PricingTierId | null>(() => {
+    if (tierParam === 'tier_10' || tierParam === 'tier_20' || tierParam === 'tier_25') {
+      return tierParam;
+    }
+    return null;
+  });
 
   const [stage, setStage] = useState<CreateStage>(() =>
     checkoutParam === '1' &&
@@ -242,10 +190,9 @@ export function CreatePage() {
     }));
   const { user, isAnonymous } = useAuth();
   const { registerCreateTourBridge } = useOnboarding();
-  const [freeGiftUsed, setFreeGiftUsed] = useState(false);
   const [premiumPass, setPremiumPass] = useState<PremiumPassSummary | null>(null);
   const [requestedWrapStep, setRequestedWrapStep] = useState<{
-    step: 1 | 2 | 3;
+    step: 1 | 2 | 3 | 4;
     seq: number;
   } | null>(null);
   const [shareOpen, setShareOpen] = useState(
@@ -303,7 +250,7 @@ export function CreatePage() {
           setStage('studio');
         } else if (view === 'wrap_step_3') {
           ensureTourStudioReady();
-          setRequestedWrapStep({ step: 3, seq: Date.now() });
+          setRequestedWrapStep({ step: 4, seq: Date.now() });
           setStage('wrap_flow');
         }
       },
@@ -314,12 +261,11 @@ export function CreatePage() {
   // Scope wrap asset preloading strictly to /create mount
   useEffect(() => scheduleWrapAssetPreload(), []);
 
-  // Load account free-gift eligibility & Adorelet Premium balance for live Studio & Wrap pricing badges
+  // Load Adorelet Premium balance for live Studio & Wrap pricing badges
   useEffect(() => {
     let cancelled = false;
     void fetchUserBillingSummary(user?.id ?? null, { isAnonymous }).then((summary) => {
       if (!cancelled) {
-        setFreeGiftUsed(summary.freeGiftUsed);
         setPremiumPass(summary.premiumPass);
       }
     });
@@ -328,10 +274,9 @@ export function CreatePage() {
     };
   }, [user?.id, isAnonymous]);
 
-  // Load /flowers/manifest.json only when the Bouquet editor or Bouquet dock popover is opened
+  // Load /flowers/manifest.json whenever Bouquet canvas is active in Studio
   const shouldLoadBouquetManifest =
-    stage === 'studio' &&
-    (activeCanvasTab === 'bouquet' || openPopover === 'bouquet');
+    stage === 'studio' && activeCanvasTab === 'bouquet';
 
   const { manifest: flowersManifest, loading: flowersLoading } =
     useFlowersManifest(shouldLoadBouquetManifest);
@@ -504,21 +449,6 @@ export function CreatePage() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
-  const handleResumeSavedDraft = () => {
-    const saved = loadDraftFromStorage();
-    if (!saved) return;
-    const migrated = migrateLegacyOpenWhenChapters(saved);
-    const restoredItems =
-      loadStudioItemsForProject(migrated.id) ?? deriveItemsFromProject(migrated);
-    const synced = applySelectedItemsToProject(migrated, restoredItems);
-    setProject(synced);
-    setSelectedItems(restoredItems);
-    setActiveCanvasTab(firstAvailableCanvasTab(restoredItems));
-    setOpenPopover(null);
-    setStage('studio');
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  };
-
   const handleReopenPicker = () => {
     setOpenPopover(null);
     setSelectedStemUid(null);
@@ -552,24 +482,9 @@ export function CreatePage() {
     if (tabId !== 'bouquet') {
       setSelectedStemUid(null);
     }
-    // Doodles, Balloons, Little Notes, and Scratch Card edit directly on canvas without a floating popover
-    if (
-      tabId === 'drawing' ||
-      tabId === 'balloons' ||
-      tabId === 'love_notes' ||
-      tabId === 'scratch_card'
-    ) {
-      setActiveCanvasTab(tabId);
-      setOpenPopover(null);
-      return;
-    }
-    if (activeCanvasTab !== tabId) {
-      setActiveCanvasTab(tabId);
-      // Finale edits directly on canvas, so keep popover closed on initial focus
-      setOpenPopover(tabId === 'finale' ? null : tabId);
-    } else {
-      setOpenPopover((prev) => (prev === tabId ? null : tabId));
-    }
+    // Every studio tab opens directly on canvas (Bouquet, Photos, Music edit inline below preview; Letter has explicit Style button)
+    setActiveCanvasTab(tabId);
+    setOpenPopover(null);
   };
 
   const handleToggleStudioItem = (itemId: SelectableStudioItemId) => {
@@ -588,7 +503,6 @@ export function CreatePage() {
   const loveNotesChapter = project.chapters.find((ch) => ch.type === 'love_notes') ?? null;
   const scratchCardChapter =
     project.chapters.find((ch) => ch.type === 'scratch_card') ?? null;
-  const finaleChapter = project.chapters.find((ch) => ch.type === 'finale') ?? null;
 
   const handleUpdateLetter = (patch: Partial<LetterChapterData>) => {
     if (!letterChapter) return;
@@ -670,15 +584,6 @@ export function CreatePage() {
     );
   };
 
-  const handleUpdateFinale = (
-    updater: (prev: FinaleChapterData) => FinaleChapterData
-  ) => {
-    if (!finaleChapter) return;
-    setProject((prev) =>
-      updateFinaleChapterInProject(prev, finaleChapter.id, updater)
-    );
-  };
-
   const handleResumeRecoverySnapshot = () => {
     if (!recoverySnapshot) return;
     const restoredProject = migrateLegacyOpenWhenChapters(recoverySnapshot.project);
@@ -712,7 +617,7 @@ export function CreatePage() {
     setRecoverySnapshot(null);
   };
 
-  // === STAGE 1: PRE-STUDIO GIFT PICKER ===
+  // === STAGE 1: PRE-STUDIO TIER & GIFT PICKER ===
   if (stage === 'picker') {
     return (
       <div className="paper-texture min-h-screen">
@@ -725,6 +630,8 @@ export function CreatePage() {
           />
         )}
         <GiftPickerStage
+          chosenTier={chosenTier}
+          onSelectTier={setChosenTier}
           selectedItems={selectedItems}
           presentation={pickerPresentation}
           onToggleItem={handleTogglePickerItem}
@@ -732,8 +639,6 @@ export function CreatePage() {
             setPickerPresentation((prev) => ({ ...prev, ...patch }))
           }
           onOpenStudio={handleOpenStudioFromPicker}
-          hasExistingDraft={Boolean(initialSavedDraft)}
-          onResumeDraft={handleResumeSavedDraft}
         />
       </div>
     );
@@ -774,12 +679,6 @@ export function CreatePage() {
 
   const supabaseConfigured = isSupabaseConfigured();
   const isSignedInAccount = Boolean(user && !isAnonymous);
-  const emailVerified = isSignedInAccount
-    ? Boolean(user?.email_confirmed_at)
-    : !supabaseConfigured;
-  const effectiveFreeGiftUsed = supabaseConfigured
-    ? !isSignedInAccount || !emailVerified || freeGiftUsed
-    : freeGiftUsed;
   const activePremiumPass =
     supabaseConfigured && isSignedInAccount ? premiumPass : null;
   const hasActivePremiumPass = Boolean(
@@ -787,7 +686,6 @@ export function CreatePage() {
   );
 
   const pricing = calculateGiftPricing(project, {
-    freeGiftUsed: effectiveFreeGiftUsed,
     hasActivePremiumPass,
     premiumGiftsRemaining: activePremiumPass?.giftsRemaining,
   });
@@ -797,45 +695,35 @@ export function CreatePage() {
     return (
       <>
         {finalisedBanner}
-        <Suspense fallback={<StudioChunkFallback />}>
-          <WrapAndFlowStage
-            project={project}
-            freeGiftUsed={effectiveFreeGiftUsed}
-            premiumPass={activePremiumPass}
-            requestedWrapStep={requestedWrapStep}
-            onUpdateProject={setProject}
-            onBackToStudio={handleBackToStudioFromWrap}
-            onTestFullUnwrap={() => setPreviewOverlayMode('unwrap')}
-            onOpenShare={() => setShareOpen(true)}
-          />
-        </Suspense>
+        <WrapAndFlowStage
+          project={project}
+          premiumPass={activePremiumPass}
+          requestedWrapStep={requestedWrapStep}
+          onUpdateProject={setProject}
+          onBackToStudio={handleBackToStudioFromWrap}
+          onTestFullUnwrap={() => setPreviewOverlayMode('unwrap')}
+          onOpenShare={() => setShareOpen(true)}
+        />
 
         {previewOverlayMode !== null && (
-          <Suspense fallback={null}>
-            <StudioPreviewOverlay
-              open={true}
-              mode={previewOverlayMode}
-              project={project}
-              onClose={() => setPreviewOverlayMode(null)}
-            />
-          </Suspense>
+          <StudioPreviewOverlay
+            open={true}
+            mode={previewOverlayMode}
+            project={project}
+            onClose={() => setPreviewOverlayMode(null)}
+          />
         )}
 
         {shareOpen && (
-          <Suspense fallback={null}>
-            <StudioShareModal
-              open={true}
-              project={project}
-              freeGiftUsed={effectiveFreeGiftUsed}
-              emailVerified={emailVerified}
-              premiumPass={activePremiumPass}
-              onFreeGiftUsedChange={() => setFreeGiftUsed(true)}
-              onPremiumPassChange={setPremiumPass}
-              onUpdateProject={setProject}
-              onSaveStatusChange={handlePublishStatusChange}
-              onClose={() => setShareOpen(false)}
-            />
-          </Suspense>
+          <StudioShareModal
+            open={true}
+            project={project}
+            premiumPass={activePremiumPass}
+            onPremiumPassChange={setPremiumPass}
+            onUpdateProject={setProject}
+            onSaveStatusChange={handlePublishStatusChange}
+            onClose={() => setShareOpen(false)}
+          />
         )}
       </>
     );
@@ -901,9 +789,9 @@ export function CreatePage() {
                 data-save-state={saveStatusMeta.state}
                 title={saveStatusMeta.title}
                 onClick={handleRetrySave}
-                className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-full border border-rose-deep/45 bg-rose-soft/85 px-2 py-1 text-[10px] font-semibold text-crimson-deep transition-colors hover:bg-rose-soft whitespace-nowrap sm:min-h-[32px] sm:gap-1.5 sm:px-3 sm:text-xs"
+                className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-full border border-rose-deep/45 bg-rose-soft/85 px-2.5 py-1 text-xs font-semibold text-crimson-deep transition-colors hover:bg-rose-soft whitespace-nowrap sm:min-h-[32px] sm:gap-1.5 sm:px-3"
               >
-                <AlertCircle className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="hidden sm:inline">{saveStatusMeta.label}</span>
                 <span className="sm:hidden">Retry</span>
                 <RefreshCw className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -916,18 +804,18 @@ export function CreatePage() {
                 data-save-source={saveSource}
                 data-save-state={saveStatusMeta.state}
                 title={saveStatusMeta.title}
-                className={`inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold whitespace-nowrap sm:min-h-[30px] sm:gap-1.5 sm:px-3 sm:text-xs ${
+                className={`inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold whitespace-nowrap sm:gap-1.5 sm:px-3 ${
                   saveStatusMeta.tone === 'cloud'
                     ? 'border-teal/35 bg-teal-soft/65 text-teal-dark'
                     : 'border-[#D8C39E]/80 bg-parchment/85 text-ink-muted'
                 }`}
               >
                 {saveStatusMeta.state === 'saving_locally' ? (
-                  <Loader2 className="h-3 w-3 shrink-0 animate-spin text-teal sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-teal" aria-hidden="true" />
                 ) : saveStatusMeta.state === 'published_to_cloud' ? (
-                  <Cloud className="h-3 w-3 shrink-0 text-teal sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                  <Cloud className="h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
                 ) : (
-                  <Check className="h-3 w-3 shrink-0 text-teal sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                  <Check className="h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
                 )}
                 <span className="hidden sm:inline">{saveStatusMeta.label}</span>
                 <span className="sm:hidden">
@@ -949,21 +837,18 @@ export function CreatePage() {
                 data-feature-count={pricing.featureCount}
                 data-amount-paise={pricing.amountPaise}
                 title={pricing.tierDescription}
-                className={`inline-flex min-h-[28px] min-w-0 truncate items-center rounded-full border px-2 py-1 text-[10px] font-semibold whitespace-nowrap tabular-nums sm:min-h-[30px] sm:shrink-0 sm:px-3 sm:text-xs ${
-                  pricing.isFreeTrial
+                className={`inline-flex min-h-[30px] min-w-0 truncate items-center rounded-full border px-2.5 py-1 text-xs font-semibold whitespace-nowrap tabular-nums sm:shrink-0 sm:px-3 ${
+                  pricing.isPremiumPass
                     ? 'border-teal/40 bg-teal-soft/75 text-teal-dark'
                     : 'border-[#D8C39E] bg-[#FAF7F0] text-ink'
                 }`}
               >
                 {pricing.badgeLabel}
               </span>
-              <span className="hidden sm:inline-flex">
-                <ContextualHintPopoverButton hintId="studio-feature-limit" />
-              </span>
             </div>
           </div>
 
-          {/* Right: Preview + Next: Wrap & Style -> */}
+          {/* Right: Preview + Wrap -> */}
           <div className="flex items-center gap-1.5 shrink-0 sm:gap-2">
             <button
               type="button"
@@ -973,7 +858,7 @@ export function CreatePage() {
                 setOpenPopover(null);
                 setPreviewOverlayMode('fullscreen');
               }}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-2.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-gold/80 hover:bg-parchment whitespace-nowrap shrink-0 sm:px-4 sm:text-sm"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-2 text-xs font-semibold text-ink transition-colors hover:border-gold/80 hover:bg-parchment whitespace-nowrap shrink-0 sm:px-4 sm:text-sm"
             >
               <Eye className="h-4 w-4 text-ink-muted" aria-hidden="true" />
               <span className="hidden sm:inline">Preview</span>
@@ -997,22 +882,15 @@ export function CreatePage() {
 
       {/* Full-Bleed Muted Sage Linen Studio Canvas */}
       <div className="relative flex flex-1 flex-col overflow-x-hidden pb-[calc(8rem+env(safe-area-inset-bottom))] pt-5 sm:pb-36 sm:pt-8">
-        <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
-          <ContextualHintBanner
-            hintId="studio-chapters"
-            className="mb-3 max-w-xl"
-          />
-        </div>
-
-        {/* Floating Top-Right Play Unwrap ▶ Button */}
-        <div className="mx-auto flex w-full max-w-6xl justify-end px-4 sm:px-6">
+        {/* Top-Left Play Unwrap ▶ Button (kept away from top-right ? Help trigger) */}
+        <div className="mx-auto mb-3 flex w-full max-w-6xl justify-start px-4 sm:px-6">
           <button
             type="button"
             onClick={() => {
               setOpenPopover(null);
               setPreviewOverlayMode('unwrap');
             }}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-rose/55 bg-ivory/95 px-4 py-2 text-xs font-semibold text-ink shadow-sm transition-all hover:border-rose-deep hover:bg-rose-soft/60 whitespace-nowrap"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-rose/55 bg-ivory/95 px-4 py-2 text-xs font-semibold text-ink shadow-sm transition-all hover:border-rose-deep hover:bg-rose-soft/60 whitespace-nowrap sm:text-sm"
           >
             <Play className="h-3.5 w-3.5 fill-rose-deep text-rose-deep" aria-hidden="true" />
             <span>Play Unwrap</span>
@@ -1021,7 +899,6 @@ export function CreatePage() {
 
         {/* Center Stage: Adaptive Active Chapter Canvas */}
         <div data-tour="studio-customize" className="w-full">
-        <Suspense fallback={<StudioChunkFallback />}>
         {activeCanvasTab === 'letter' && letterChapter ? (
           <DirectLetterCanvas
             data={letterChapter.data}
@@ -1037,11 +914,12 @@ export function CreatePage() {
           <BouquetStudioCanvas
             data={bouquetChapter.data}
             manifest={flowersManifest}
+            flowersLoading={flowersLoading}
             selectedStemUid={selectedStemUid}
             lastAddedTick={lastAddedTick}
             onSelectStemUid={setSelectedStemUid}
             onUpdateBouquet={handleUpdateBouquet}
-            onOpenFlowersPicker={() => setOpenPopover('bouquet')}
+            onStemAdded={() => setLastAddedTick((t) => t + 1)}
           />
         ) : activeCanvasTab === 'polaroids' && polaroidsChapter ? (
           <PolaroidsStudioCanvas
@@ -1051,7 +929,6 @@ export function CreatePage() {
               setProject((prev) => updateMemoryUniverseInProject(prev, updater))
             }
             onUpdatePolaroids={handleUpdatePolaroids}
-            onOpenPolaroidsPicker={() => setOpenPopover('polaroids')}
             onAdjustingChange={handlePhotoAdjustingChange}
           />
         ) : activeCanvasTab === 'music' && musicChapter ? (
@@ -1059,7 +936,6 @@ export function CreatePage() {
             data={musicChapter.data}
             mood={project.mood}
             onUpdateMusic={handleUpdateMusic}
-            onOpenMusicPicker={() => setOpenPopover('music')}
           />
         ) : activeCanvasTab === 'drawing' && drawingChapter ? (
           <DrawingStudioCanvas
@@ -1081,47 +957,26 @@ export function CreatePage() {
             data={scratchCardChapter.data}
             onUpdateScratchCard={handleUpdateScratchCard}
           />
-        ) : activeCanvasTab === 'finale' && finaleChapter ? (
-          <div className="mx-auto w-full max-w-5xl px-4 py-3 sm:px-6">
-            <FinaleStage
-              data={finaleChapter.data}
-              mood={project.mood}
-              mode="studio"
-              onUpdateFinale={handleUpdateFinale}
-            />
-          </div>
         ) : null}
-        </Suspense>
         </div>
       </div>
 
-      {/* Adaptive Floating Bottom Pill Dock — Content Tabs + '+' Only (yields space during photo adjust) */}
+      {/* Adaptive Floating Bottom Dock — Back · Active Item · Add · Next (yields space during photo adjust) */}
       {!isAdjustingPhoto && (
         <FloatingStudioDock
-          project={project}
           selectedItems={selectedItems}
           activeCanvasTab={activeCanvasTab}
           openPopover={openPopover}
           activeLetterData={letterChapter?.data ?? null}
-          activeBouquetData={bouquetChapter?.data ?? null}
-          activePolaroidsData={polaroidsChapter?.data ?? null}
-          activeMusicData={musicChapter?.data ?? null}
-          activeFinaleData={finaleChapter?.data ?? null}
-          flowersManifest={flowersManifest}
-          flowersLoading={flowersLoading}
-          selectedStemUid={selectedStemUid}
-          onSelectStemUid={setSelectedStemUid}
           onSelectDockTab={handleSelectDockTab}
+          onToggleLetterPopover={() =>
+            setOpenPopover((prev) => (prev === 'letter' ? null : 'letter'))
+          }
           onToggleAddPopover={() =>
             setOpenPopover((prev) => (prev === 'add' ? null : 'add'))
           }
           onClosePopover={() => setOpenPopover(null)}
           onUpdateLetter={handleUpdateLetter}
-          onUpdateBouquet={handleUpdateBouquet}
-          onUpdatePolaroids={handleUpdatePolaroids}
-          onUpdateMusic={handleUpdateMusic}
-          onUpdateFinale={handleUpdateFinale}
-          onStemAdded={() => setLastAddedTick((t) => t + 1)}
           onReplayTypewriter={() => setTypewriterReplaySeed((s) => s + 1)}
           onToggleStudioItem={handleToggleStudioItem}
           onReopenPicker={handleReopenPicker}
@@ -1131,32 +986,25 @@ export function CreatePage() {
 
       {/* In-Studio Play Unwrap & Full-Screen Recipient Preview Overlay */}
       {previewOverlayMode !== null && (
-        <Suspense fallback={null}>
-          <StudioPreviewOverlay
-            open={true}
-            mode={previewOverlayMode}
-            project={project}
-            onClose={() => setPreviewOverlayMode(null)}
-          />
-        </Suspense>
+        <StudioPreviewOverlay
+          open={true}
+          mode={previewOverlayMode}
+          project={project}
+          onClose={() => setPreviewOverlayMode(null)}
+        />
       )}
 
       {/* Share Modal with Copyable /gift/:id Link */}
       {shareOpen && (
-        <Suspense fallback={null}>
-          <StudioShareModal
-            open={true}
-            project={project}
-            freeGiftUsed={effectiveFreeGiftUsed}
-            emailVerified={emailVerified}
-            premiumPass={activePremiumPass}
-            onFreeGiftUsedChange={() => setFreeGiftUsed(true)}
-            onPremiumPassChange={setPremiumPass}
-            onUpdateProject={setProject}
-            onSaveStatusChange={handlePublishStatusChange}
-            onClose={() => setShareOpen(false)}
-          />
-        </Suspense>
+        <StudioShareModal
+          open={true}
+          project={project}
+          premiumPass={activePremiumPass}
+          onPremiumPassChange={setPremiumPass}
+          onUpdateProject={setProject}
+          onSaveStatusChange={handlePublishStatusChange}
+          onClose={() => setShareOpen(false)}
+        />
       )}
     </div>
   );

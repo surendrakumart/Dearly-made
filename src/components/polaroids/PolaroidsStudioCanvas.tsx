@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
   Camera,
@@ -14,6 +14,7 @@ import {
   MAX_PHOTO_ZOOM,
   MIN_PHOTO_ZOOM,
   POLAROID_FRAME_OPTIONS,
+  addPolaroidPhoto,
   applyFrameStyleToAllPhotos,
   clampPhotoCrop,
   getClotheslineSwaySpec,
@@ -28,6 +29,7 @@ import {
   type PolaroidsChapterData,
   type PolaroidWashiTone,
 } from '../../utils/chaptersMedia';
+import { prepareLocalImageMedia } from '../../lib/mediaUpload';
 import { KeepsakeGoldLocket } from './KeepsakeGoldLocket';
 import {
   ClotheslineStrandSegment,
@@ -38,6 +40,7 @@ import {
   isDarkPhotoFrame,
 } from './PolaroidFrameParts';
 import { PolaroidLayoutSelector } from './PolaroidLayoutSelector';
+import { PolaroidsDockPopover } from './PolaroidsDockPopover';
 import { PhotoBoothFilmStrip } from './PhotoBoothFilmStrip';
 import { CutoutScrapbookTitle } from '../stationery/CutoutScrapbookTitle';
 import { MemoryUniverseStudioPanel } from '../studio/MemoryUniverseStudioPanel';
@@ -55,7 +58,6 @@ interface PolaroidsStudioCanvasProps {
   onUpdatePolaroids: (
     updater: (prev: PolaroidsChapterData) => PolaroidsChapterData
   ) => void;
-  onOpenPolaroidsPicker: () => void;
   onAdjustingChange?: (adjusting: boolean) => void;
 }
 
@@ -71,7 +73,6 @@ export function PolaroidsStudioCanvas({
   memoryUniverse,
   onUpdateMemoryUniverse,
   onUpdatePolaroids,
-  onOpenPolaroidsPicker,
   onAdjustingChange,
 }: PolaroidsStudioCanvasProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
@@ -82,7 +83,70 @@ export function PolaroidsStudioCanvas({
   );
   const [adjustingPhotoId, setAdjustingPhotoId] = useState<string | null>(null);
   const [applyToAllFrames, setApplyToAllFrames] = useState(false);
+  const [polaroidUploading, setPolaroidUploading] = useState(false);
+  const [polaroidStatusNotice, setPolaroidStatusNotice] = useState<string | null>(null);
+  const [polaroidError, setPolaroidError] = useState<string | null>(null);
   const adjustToolbarRef = useRef<HTMLDivElement | null>(null);
+
+  const handlePolaroidFilesChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const fileList = event.target.files;
+    if (!fileList || fileList.length === 0) return;
+
+    const remaining = Math.max(0, MAX_POLAROIDS - data.photos.length);
+    const files = Array.from(fileList).slice(0, remaining);
+    if (files.length === 0) {
+      event.target.value = '';
+      return;
+    }
+
+    setPolaroidError(null);
+    setPolaroidUploading(true);
+    try {
+      for (const file of files) {
+        const result = await prepareLocalImageMedia(file);
+        onUpdatePolaroids((prev) =>
+          addPolaroidPhoto(prev, result.url, {
+            uploadMode: result.mode,
+          })
+        );
+      }
+      setPolaroidStatusNotice(null);
+    } catch (err) {
+      setPolaroidError(
+        err instanceof Error ? err.message : 'Could not process that photo.'
+      );
+    } finally {
+      setPolaroidUploading(false);
+      event.target.value = '';
+    }
+  };
+
+  const handleLocketFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setPolaroidError(null);
+    setPolaroidUploading(true);
+    try {
+      const result = await prepareLocalImageMedia(file);
+      onUpdatePolaroids((prev) => ({
+        ...prev,
+        locket: {
+          ...prev.locket,
+          enabled: true,
+          photoUrl: result.url,
+        },
+      }));
+      setPolaroidStatusNotice(null);
+    } catch (err) {
+      setPolaroidError(
+        err instanceof Error ? err.message : 'Could not load locket photo.'
+      );
+    } finally {
+      setPolaroidUploading(false);
+      event.target.value = '';
+    }
+  };
 
   // Sync adjusting state to parent (so floating studio dock yields clean space while adjusting)
   useEffect(() => {
@@ -327,9 +391,9 @@ export function PolaroidsStudioCanvas({
       <div className="mb-5 flex w-full flex-col items-center gap-3 text-center">
         <div>
           <p className="font-hand text-2xl font-medium text-rose-deep">
-            Polaroid Memory Wall
+            Photos
           </p>
-          <p className="mt-0.5 text-xs text-ink-muted">
+          <p className="mt-0.5 text-sm text-ink-muted">
             {data.photos.length} of {MAX_POLAROIDS} snapshots &middot; Select a photo to style its frame or adjust framing
           </p>
         </div>
@@ -457,26 +521,17 @@ export function PolaroidsStudioCanvas({
       {data.photos.length === 0 ? (
         <div
           data-testid="polaroids-empty-state"
-          className="card-paper my-4 flex w-full max-w-md flex-col items-center rounded-3xl border border-dashed border-hairline px-6 py-11 text-center"
+          className="card-paper my-4 flex w-full max-w-md flex-col items-center rounded-3xl border border-dashed border-hairline px-6 py-8 text-center"
         >
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gold-soft/75 text-gold-deep">
             <Camera className="h-7 w-7" aria-hidden="true" />
           </div>
           <h2 className="mt-4 font-serif text-2xl font-semibold text-ink">
-            Pin your favorite snapshots
+            Pin your favorite photos
           </h2>
-          <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-ink-muted sm:text-sm">
-            Upload 1–8 photos to display them with pastel washi tape, on a fairy-light clothesline, or on a vintage gallery wall.
+          <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-ink-muted">
+            Add 1–8 photos below to display them with pastel washi tape, on a clothesline, a gallery wall, or 3D galaxy.
           </p>
-          <button
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={onOpenPolaroidsPicker}
-            className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-teal px-5 py-2.5 text-xs font-semibold text-ivory shadow-xs transition-colors hover:bg-teal-dark sm:text-sm"
-          >
-            <Camera className="h-4 w-4" aria-hidden="true" />
-            <span>Upload Photos</span>
-          </button>
         </div>
       ) : layoutStyle === 'memory_universe' ? (
         /* LAYOUT: MEMORY UNIVERSE (3D GALAXY) INSIDE IMAGES */
@@ -494,18 +549,9 @@ export function PolaroidsStudioCanvas({
 
           <div className="rounded-3xl border border-hairline/85 bg-ivory/88 p-4 shadow-2xs sm:p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-ink-muted">
+              <p className="text-sm font-semibold text-ink-muted">
                 Galaxy Photo Orbs ({data.photos.length}) &middot; Edit captions &amp; dates shown when tapped
               </p>
-              <button
-                type="button"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={onOpenPolaroidsPicker}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-teal/40 bg-teal-soft/45 px-3 py-1 text-xs font-semibold text-teal-dark hover:bg-teal hover:text-ivory"
-              >
-                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Manage Photos</span>
-              </button>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
@@ -924,7 +970,7 @@ export function PolaroidsStudioCanvas({
 
       {/* Optional Keepsake Gold Locket Live Preview */}
       {data.locket.enabled && (
-        <div className="mt-10 flex w-full max-w-md flex-col items-center rounded-3xl border border-gold/50 bg-ivory/90 px-6 py-6 text-center shadow-xs">
+        <div className="mt-8 flex w-full max-w-md flex-col items-center rounded-3xl border border-gold/50 bg-ivory/90 px-6 py-6 text-center shadow-xs">
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold-deep">
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Keepsake Gold Locket Included</span>
@@ -932,6 +978,24 @@ export function PolaroidsStudioCanvas({
           <KeepsakeGoldLocket locket={data.locket} />
         </div>
       )}
+
+      {/* Inline Photo Upload, Reorder & Gold Locket Controls directly below preview */}
+      <section
+        aria-label="Manage photos and locket"
+        data-testid="polaroids-inline-controls"
+        className="mt-6 w-full max-w-2xl rounded-3xl border border-[#D8C39E] bg-[#FAF7F0] p-4 shadow-[var(--shadow-card)] sm:p-5"
+      >
+        <PolaroidsDockPopover
+          inline
+          data={data}
+          uploading={polaroidUploading}
+          statusNotice={polaroidStatusNotice}
+          errorMsg={polaroidError}
+          onPolaroidFilesChange={handlePolaroidFilesChange}
+          onLocketFileChange={handleLocketFileChange}
+          onUpdatePolaroids={onUpdatePolaroids}
+        />
+      </section>
     </div>
   );
 }

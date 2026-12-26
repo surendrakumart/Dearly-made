@@ -8,16 +8,15 @@ Drafts stay private and local-first in the browser while you craft. When you sea
 
 ## Pricing & Feature Rules
 
-All pricing and feature-lock enforcement happens strictly on the server (`api/_pricing.js`, `api/payu/*`, `api/gifts/claim-free.js`, `api/gifts/use-premium.js`):
+All pricing and feature-lock enforcement happens strictly on the server (`api/_pricing.js`, `api/payu/*`, `api/gifts/use-premium.js`):
 
-- **1st Gift Free (All 5 Features Included):** Email-verified, non-anonymous accounts get **1 free keepsake worth ₹0** with up to **all 5 features** included, enforced atomically by the `claim_free_first_gift` Supabase RPC and `public.free_gift_redemptions` (`UNIQUE(user_id)`), even if a gift is later deleted.
 - **Paid Keepsake Tiers (INR, No Login Required):**
-  - **1 feature:** ₹10
-  - **2–3 features:** ₹15
-  - **4–5 features:** ₹20
+  - **1–2 items:** ₹10
+  - **3–4 items:** ₹20
+  - **5+ items (unlimited):** ₹25
   - Guests can pay via PayU without signing in (powered by Supabase anonymous auth + email receipt & gift-link delivery via Brevo).
-- **Adorelet Premium (₹150 One-Time, Login Required):** Unlocks a **30-day pass with 30 keepsake gifts** (1–5 features per gift), stored in `public.premium_passes` and deducted atomically server-side via `consume_adorelet_premium_gift`.
-- **Hard Feature Cap:** Keepsakes support **1 to 5 features** maximum; 0 or >5 features are rejected server-side (`400`).
+- **Adorelet Premium (₹150 One-Time, Login Required):** Unlocks a **30-day pass with 30 keepsake gifts** (unlimited features per gift), stored in `public.premium_passes` and deducted atomically server-side via `consume_adorelet_premium_gift`.
+- **No Item Cap:** Creators can include any number of features/items per gift without a 5-item cap. (The legacy `/api/gifts/claim-free` route returns `410 Gone` as the free first gift trial has been retired.)
 
 ---
 

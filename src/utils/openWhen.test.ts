@@ -26,7 +26,7 @@ test('Open When starter library includes all 5 expected envelopes with distinct 
       "Open when you're sad",
       "Open when you're happy",
       'Open when you need a hug',
-      'Open when we fight',
+      'Open when we need peace',
     ]
   );
   assert.equal(OPEN_WHEN_MOOD_OPTIONS.length, 5);

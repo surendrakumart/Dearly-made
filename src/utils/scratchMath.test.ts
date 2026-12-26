@@ -43,13 +43,14 @@ test('hasReachedScratchThreshold triggers at 55% cleared', () => {
   assert.equal(hasReachedScratchThreshold(SCRATCH_REVEAL_THRESHOLD - 0.01), false);
 });
 
-test('scratch card data clamps secret message to 220 chars and preserves default cover prompt', () => {
+test('scratch card data clamps secret message to 220 chars and preserves default cover prompt fallback', () => {
   const longText = 'A'.repeat(260);
   assert.equal(clampScratchMessage(longText).length, SCRATCH_MESSAGE_MAX_CHARS);
 
   const defaults = createDefaultScratchCardData();
-  assert.equal(defaults.coverPrompt, DEFAULT_SCRATCH_COVER_PROMPT);
-  assert.ok(defaults.secretMessage.length > 0 && defaults.secretMessage.length <= 220);
+  assert.equal(defaults.coverPrompt, '');
+  assert.equal(defaults.secretMessage, '');
+  assert.equal(resolveScratchDisplayPrompt(defaults.coverPrompt), DEFAULT_SCRATCH_COVER_PROMPT);
 
   const normalized = normalizeScratchCardData({
     secretMessage: longText,

@@ -107,7 +107,7 @@ export function createStarterOpenWhenEnvelopes(): OpenWhenEnvelopeItem[] {
     {
       id: 'ow-starter-miss',
       label: 'Open when you miss me',
-      note: 'Close your eyes for three quiet seconds and picture us laughing together. Even when miles sit between us, a piece of my heart is always right beside you.',
+      note: '',
       mood: 'hugging',
       photoUrl: '',
       photoCaption: '',
@@ -115,7 +115,7 @@ export function createStarterOpenWhenEnvelopes(): OpenWhenEnvelopeItem[] {
     {
       id: 'ow-starter-sad',
       label: "Open when you're sad",
-      note: "Take a deep breath and let your shoulders drop. You don't have to carry today all by yourself—bad days fade, and I am always here to listen, sit with you, and remind you how deeply loved you are.",
+      note: '',
       mood: 'cheering_up',
       photoUrl: '',
       photoCaption: '',
@@ -123,7 +123,7 @@ export function createStarterOpenWhenEnvelopes(): OpenWhenEnvelopeItem[] {
     {
       id: 'ow-starter-happy',
       label: "Open when you're happy",
-      note: 'Yes!! Hold onto this exact feeling and memorize the light in the room right now. I am smiling from ear to ear cheering you on—tell me every single detail as soon as you can.',
+      note: '',
       mood: 'laughing',
       photoUrl: '',
       photoCaption: '',
@@ -131,15 +131,15 @@ export function createStarterOpenWhenEnvelopes(): OpenWhenEnvelopeItem[] {
     {
       id: 'ow-starter-hug',
       label: 'Open when you need a hug',
-      note: 'Consider this envelope wrapped tightly around you like the warmest blanket and a fresh cup of tea. Take a slow breath in—my arms are around you, no rush to let go.',
+      note: '',
       mood: 'cozy',
       photoUrl: '',
       photoCaption: '',
     },
     {
       id: 'ow-starter-fight',
-      label: 'Open when we fight',
-      note: "Even when we're frustrated or stubborn, please remember this: it's always you and me against the problem, never against each other. Let's take a breath, come back gently, and choose each other again.",
+      label: 'Open when we need peace',
+      note: '',
       mood: 'making_up',
       photoUrl: '',
       photoCaption: '',
@@ -212,9 +212,7 @@ export function addOpenWhenEnvelope(
   const nextItem: OpenWhenEnvelopeItem = {
     id: nextEnvelopeId(),
     label: overrides.label ?? 'Open when you want a reminder',
-    note:
-      overrides.note ??
-      'Write a note they can unseal on just the right day…',
+    note: overrides.note ?? '',
     mood: normalizeOpenWhenMood(overrides.mood ?? 'cozy'),
     photoUrl: overrides.photoUrl ?? '',
     photoCaption: overrides.photoCaption ?? '',

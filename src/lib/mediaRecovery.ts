@@ -244,25 +244,25 @@ function markPolaroidFailureInProject(
 function getFileNameForLocation(location: MediaAssetLocation, projectId: string): string {
   switch (location.kind) {
     case 'drawing':
-      return `dearly-sketch-${location.chapterId}.webp`;
+      return `adorelet-sketch-${location.chapterId}.webp`;
     case 'polaroid':
-      return `dearly-photo-${location.photoId}.webp`;
+      return `adorelet-photo-${location.photoId}.webp`;
     case 'locket':
-      return `dearly-locket-${location.chapterId}.webp`;
+      return `adorelet-locket-${location.chapterId}.webp`;
     case 'voice_note':
-      return `dearly-voice-${location.chapterId}.webm`;
+      return `adorelet-voice-${location.chapterId}.webm`;
     case 'open_when':
-      return `dearly-open-when-${location.envelopeId}.webp`;
+      return `adorelet-open-when-${location.envelopeId}.webp`;
     case 'photo_petal':
-      return `dearly-photo-petal-${location.chapterId}-${location.petalIndex}.webp`;
+      return `adorelet-photo-petal-${location.chapterId}-${location.petalIndex}.webp`;
     case 'popup_gif':
-      return `dearly-popup-${projectId}.gif`;
+      return `adorelet-popup-${projectId}.gif`;
     case 'lock_photo':
-      return `dearly-lock-photo-${projectId}.webp`;
+      return `adorelet-lock-photo-${projectId}.webp`;
     case 'digicam_cover':
-      return `dearly-digicam-cover-${projectId}.webp`;
+      return `adorelet-digicam-cover-${projectId}.webp`;
     case 'stamp_avatar':
-      return `dearly-stamp-avatar-${projectId}.webp`;
+      return `adorelet-stamp-avatar-${projectId}.webp`;
   }
 }
 

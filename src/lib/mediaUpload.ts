@@ -682,7 +682,7 @@ export async function uploadImageMedia(
         : 'jpg';
   const baseName = fileName
     ? fileName.replace(/\.[^.]+$/, '')
-    : `dearly-photo-${Date.now()}`;
+    : `adorelet-photo-${Date.now()}`;
 
   const config =
     options.cloudinaryConfig !== undefined
@@ -762,7 +762,7 @@ export function dataUrlToBlob(dataUrl: string): Blob {
  */
 export async function uploadDataUrlImage(
   dataUrl: string,
-  fileName: string = `dearly-sketch-${Date.now()}.png`,
+  fileName: string = `adorelet-sketch-${Date.now()}.png`,
   options: UploadMediaOptions = {}
 ): Promise<MediaUploadResult> {
   const blob = dataUrlToBlob(dataUrl);

@@ -179,21 +179,6 @@ export async function handlePayuInitiate(
     };
   }
 
-  // Free 1st gift applies strictly to email-verified non-anonymous accounts.
-  // Never block anonymous guest users with FREE_GIFT_AVAILABLE.
-  if (!user.is_anonymous && Boolean(user.email_confirmed_at)) {
-    const alreadyUsedFreeGift = await deps.getFreeGiftUsed(user.id);
-    if (!alreadyUsedFreeGift) {
-      return {
-        status: 409,
-        body: {
-          error: 'Your first keepsake is free — use the free claim endpoint to publish it.',
-          code: 'FREE_GIFT_AVAILABLE',
-        },
-      };
-    }
-  }
-
   if (!buyerEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail)) {
     return {
       status: 400,
@@ -203,8 +188,8 @@ export async function handlePayuInitiate(
 
   const giftTitle = resolveGiftDisplayTitle(gift);
 
-  // Always compute price & validate 1..5 features server-side — NEVER trust client price
-  const quote = computeServerGiftQuote(gift.payload, { isFreeTrial: false });
+  // Always compute price & validate features server-side — NEVER trust client price
+  const quote = computeServerGiftQuote(gift.payload);
   if (!quote.ok) {
     return {
       status: quote.statusCode,

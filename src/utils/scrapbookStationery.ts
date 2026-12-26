@@ -452,7 +452,6 @@ export function buildStoryChapterScreens(
       ch.type !== 'open_when' &&
       ch.type !== 'finale'
   );
-  const finaleChapters = project.chapters.filter((ch) => ch.type === 'finale');
 
   if (photoChapters.length > 0) {
     screens.push({
@@ -481,12 +480,12 @@ export function buildStoryChapterScreens(
     });
   }
 
-  if (finaleChapters.length > 0 || project.ending?.enabled) {
+  if (project.ending?.enabled) {
     screens.push({
       id: 'screen-ending',
       kind: 'ending',
-      label: 'Finale',
-      chapters: finaleChapters,
+      label: 'Closing Card',
+      chapters: [],
     });
   }
 

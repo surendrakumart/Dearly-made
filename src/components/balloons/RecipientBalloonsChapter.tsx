@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { RotateCcw, Sparkles } from 'lucide-react';
 import {
@@ -16,16 +15,6 @@ interface RecipientBalloonsChapterProps {
   chapterIndex?: number;
   previewMode?: boolean;
   compact?: boolean;
-}
-
-interface ActiveZoomedNote {
-  idx: number;
-  chunk: string;
-  tone: BalloonPaletteTone;
-  phase: 'zoomed' | 'returning';
-  deltaX: number;
-  deltaY: number;
-  targetScale: number;
 }
 
 const STRING_CURVES = [
@@ -133,29 +122,11 @@ export function RecipientBalloonsChapter({
   );
 
   const [poppedSet, setPoppedSet] = useState<number[]>([]);
-  const [settledSet, setSettledSet] = useState<number[]>([]);
   const [recentBurstIdx, setRecentBurstIdx] = useState<number | null>(null);
-  const [activeZoom, setActiveZoom] = useState<ActiveZoomedNote | null>(null);
-
-  const slotRefs = useRef<Record<number, HTMLDivElement | null>>({});
-  const zoomTimerRef = useRef<number | null>(null);
-  const returnTimerRef = useRef<number | null>(null);
   const burstTimerRef = useRef<number | null>(null);
-
-  const clearAnimationTimers = () => {
-    if (zoomTimerRef.current !== null) {
-      window.clearTimeout(zoomTimerRef.current);
-      zoomTimerRef.current = null;
-    }
-    if (returnTimerRef.current !== null) {
-      window.clearTimeout(returnTimerRef.current);
-      returnTimerRef.current = null;
-    }
-  };
 
   useEffect(() => {
     return () => {
-      clearAnimationTimers();
       if (burstTimerRef.current !== null) {
         window.clearTimeout(burstTimerRef.current);
       }
@@ -165,50 +136,10 @@ export function RecipientBalloonsChapter({
   const validPoppedIndices = poppedSet.filter((idx) => idx < chunks.length);
   const allPopped = chunks.length > 0 && validPoppedIndices.length === chunks.length;
 
-  const beginReturnToSlot = (targetIdx: number) => {
-    clearAnimationTimers();
-    const slotEl = slotRefs.current[targetIdx];
-    const rect = slotEl?.getBoundingClientRect();
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
-    const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
-
-    const deltaX = rect ? rect.left + rect.width / 2 - vw / 2 : 0;
-    const deltaY = rect ? rect.top + rect.height / 2 - vh / 2 : 0;
-    const targetScale = rect
-      ? Math.max(0.28, Math.min(0.45, rect.width / 260))
-      : 0.34;
-
-    setActiveZoom((curr) =>
-      curr && curr.idx === targetIdx
-        ? {
-            ...curr,
-            phase: 'returning',
-            deltaX,
-            deltaY,
-            targetScale,
-          }
-        : curr
-    );
-
-    returnTimerRef.current = window.setTimeout(() => {
-      setSettledSet((prev) =>
-        prev.includes(targetIdx) ? prev : [...prev, targetIdx]
-      );
-      setActiveZoom((curr) => (curr?.idx === targetIdx ? null : curr));
-    }, 430);
-  };
-
   const handlePopBalloon = (idx: number) => {
     if (validPoppedIndices.includes(idx)) return;
     playSoftBalloonPop();
 
-    // If another note is currently zoomed, settle it into its slot immediately
-    if (activeZoom !== null) {
-      const prevIdx = activeZoom.idx;
-      setSettledSet((prev) => (prev.includes(prevIdx) ? prev : [...prev, prevIdx]));
-    }
-
-    clearAnimationTimers();
     if (burstTimerRef.current !== null) {
       window.clearTimeout(burstTimerRef.current);
     }
@@ -218,110 +149,16 @@ export function RecipientBalloonsChapter({
     burstTimerRef.current = window.setTimeout(() => {
       setRecentBurstIdx((curr) => (curr === idx ? null : curr));
     }, 520);
-
-    if (prefersReducedMotion || typeof document === 'undefined') {
-      setSettledSet((prev) => (prev.includes(idx) ? prev : [...prev, idx]));
-      return;
-    }
-
-    const tone = palette.tones[idx % palette.tones.length];
-    setActiveZoom({
-      idx,
-      chunk: chunks[idx] ?? '',
-      tone,
-      phase: 'zoomed',
-      deltaX: 0,
-      deltaY: 0,
-      targetScale: 1,
-    });
-
-    zoomTimerRef.current = window.setTimeout(() => {
-      beginReturnToSlot(idx);
-    }, 1750);
   };
 
   const handleReset = () => {
-    clearAnimationTimers();
+    if (burstTimerRef.current !== null) {
+      window.clearTimeout(burstTimerRef.current);
+      burstTimerRef.current = null;
+    }
     setPoppedSet([]);
-    setSettledSet([]);
     setRecentBurstIdx(null);
-    setActiveZoom(null);
   };
-
-  const portalOverlay =
-    activeZoom && typeof document !== 'undefined'
-      ? createPortal(
-          <div
-            data-testid="balloon-zoom-portal"
-            data-zoom-phase={activeZoom.phase}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (activeZoom.phase === 'zoomed') {
-                beginReturnToSlot(activeZoom.idx);
-              }
-            }}
-            className="fixed inset-0 z-[9998] flex items-center justify-center p-4"
-            style={{
-              pointerEvents: activeZoom.phase === 'zoomed' ? 'auto' : 'none',
-            }}
-          >
-            {/* Soft warm vignette backdrop while zoomed */}
-            <motion.div
-              aria-hidden="true"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: activeZoom.phase === 'zoomed' ? 1 : 0 }}
-              transition={{ duration: activeZoom.phase === 'zoomed' ? 0.24 : 0.35 }}
-              className="absolute inset-0 bg-[#1B1714]/45 backdrop-blur-[2px]"
-            />
-
-            {/* Zoomed heirloom note card that settles cleanly back into its balloon slot */}
-            <motion.div
-              key={`zoomed-card-${activeZoom.idx}`}
-              data-testid="balloon-zoomed-note-card"
-              initial={{ opacity: 0, scale: 0.38, x: 0, y: 18 }}
-              animate={
-                activeZoom.phase === 'zoomed'
-                  ? { opacity: 1, scale: 1, x: 0, y: 0 }
-                  : {
-                      opacity: 0.25,
-                      scale: activeZoom.targetScale,
-                      x: activeZoom.deltaX,
-                      y: activeZoom.deltaY,
-                    }
-              }
-              transition={
-                activeZoom.phase === 'zoomed'
-                  ? { type: 'spring', stiffness: 320, damping: 24 }
-                  : { duration: 0.42, ease: [0.22, 1, 0.36, 1] }
-              }
-              className="relative z-10 flex w-full max-w-[300px] cursor-pointer flex-col items-center justify-center rounded-3xl border-2 px-7 py-8 text-center shadow-[0_28px_64px_rgba(24,18,14,0.34)]"
-              style={{
-                backgroundColor: '#FAF7F0',
-                borderColor: activeZoom.tone.shade,
-              }}
-            >
-              <span
-                className="mb-2 inline-block h-2.5 w-10 rounded-full opacity-75"
-                style={{ backgroundColor: activeZoom.tone.fill }}
-                aria-hidden="true"
-              />
-              <span className="font-hand text-lg text-[#8A515E]">
-                Balloon {activeZoom.idx + 1} of {chunks.length}
-              </span>
-              <p className="mt-1.5 break-words font-serif text-3xl font-semibold leading-snug text-[#233329] sm:text-4xl">
-                {activeZoom.chunk}
-              </p>
-              {activeZoom.phase === 'zoomed' && (
-                <span className="mt-4 text-[11px] font-medium tracking-wide text-[#6B756E]">
-                  Tap card or wait to tuck into place
-                </span>
-              )}
-            </motion.div>
-          </div>,
-          document.body
-        )
-      : null;
 
   const compactGridCols =
     chunks.length <= 4
@@ -341,7 +178,6 @@ export function RecipientBalloonsChapter({
           : `px-4 pt-6 sm:px-7 sm:pt-7 ${previewMode ? 'pb-6' : 'pb-10'}`
       }`}
     >
-      {portalOverlay}
 
       {/* Subtle parchment top wash */}
       <div
@@ -382,7 +218,6 @@ export function RecipientBalloonsChapter({
       >
         {chunks.map((chunk, idx) => {
           const isPopped = validPoppedIndices.includes(idx);
-          const isSettled = settledSet.includes(idx);
           const isBursting = recentBurstIdx === idx;
           const tone = palette.tones[idx % palette.tones.length];
           const baseOffset = compact
@@ -393,9 +228,6 @@ export function RecipientBalloonsChapter({
           return (
             <div
               key={`${idx}-${chunk}`}
-              ref={(el) => {
-                slotRefs.current[idx] = el;
-              }}
               data-testid={`balloon-slot-container-${idx}`}
               className={
                 compact
@@ -404,9 +236,9 @@ export function RecipientBalloonsChapter({
               }
               style={{ transform: `translateY(${baseOffset}px)` }}
             >
-              {/* Layer 1: Hidden message note settled cleanly inside its slot */}
+              {/* Layer 1: Hidden message note revealed immediately in place */}
               <AnimatePresence>
-                {isPopped && isSettled && (
+                {isPopped && (
                   <motion.div
                     key={`revealed-note-${idx}`}
                     data-testid={`balloon-word-slot-${idx}`}
@@ -418,7 +250,7 @@ export function RecipientBalloonsChapter({
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.85 }}
                     transition={{
-                      duration: prefersReducedMotion ? 0 : 0.28,
+                      duration: prefersReducedMotion ? 0 : 0.24,
                       ease: [0.16, 1, 0.3, 1],
                     }}
                     className={`pointer-events-auto absolute inset-0 z-10 m-auto flex h-fit max-h-[96px] min-h-[50px] w-full items-center justify-center rounded-2xl border px-2 py-1.5 text-center transition-colors ${

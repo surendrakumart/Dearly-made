@@ -456,7 +456,7 @@ export async function syncLocalMediaToCloudinary(
       try {
         const res = await uploadDataUrlImage(
           chapter.data.imageUrl,
-          `dearly-sketch-${chapter.id}.webp`
+          `adorelet-sketch-${chapter.id}.webp`
         );
         if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
           trackPublicId(res);
@@ -477,7 +477,7 @@ export async function syncLocalMediaToCloudinary(
         try {
           const res = await uploadDataUrlImage(
             photo.imageUrl,
-            `dearly-photo-${photo.id}.webp`
+            `adorelet-photo-${photo.id}.webp`
           );
           if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
             trackPublicId(res);
@@ -502,7 +502,7 @@ export async function syncLocalMediaToCloudinary(
         try {
           const res = await uploadDataUrlImage(
             chapter.data.locket.photoUrl,
-            `dearly-locket-${chapter.id}.webp`
+            `adorelet-locket-${chapter.id}.webp`
           );
           if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
             trackPublicId(res);
@@ -524,7 +524,7 @@ export async function syncLocalMediaToCloudinary(
     ) {
       try {
         const blob = dataUrlToBlob(chapter.data.voiceNote.audioUrl);
-        const res = await uploadAudioMedia(blob, `dearly-voice-${chapter.id}.webm`);
+        const res = await uploadAudioMedia(blob, `adorelet-voice-${chapter.id}.webm`);
         if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
           trackPublicId(res);
           updated = updateMusicChapterInProject(updated, chapter.id, (prev) =>
@@ -551,7 +551,7 @@ export async function syncLocalMediaToCloudinary(
         try {
           const res = await uploadDataUrlImage(
             envelope.photoUrl,
-            `dearly-open-when-${envelope.id}.webp`
+            `adorelet-open-when-${envelope.id}.webp`
           );
           if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
             trackPublicId(res);
@@ -574,7 +574,7 @@ export async function syncLocalMediaToCloudinary(
         try {
           const res = await uploadDataUrlImage(
             envelope.photoUrl,
-            `dearly-open-when-${envelope.id}.webp`
+            `adorelet-open-when-${envelope.id}.webp`
           );
           if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
             trackPublicId(res);
@@ -608,7 +608,7 @@ export async function syncLocalMediaToCloudinary(
         try {
           const res = await uploadDataUrlImage(
             nextPetals[i],
-            `dearly-photo-petal-${chapter.id}-${i}.webp`
+            `adorelet-photo-petal-${chapter.id}-${i}.webp`
           );
           if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
             trackPublicId(res);
@@ -633,7 +633,7 @@ export async function syncLocalMediaToCloudinary(
     try {
       const res = await uploadDataUrlImage(
         updated.yesNoGate!.customGifUrl!,
-        `dearly-popup-${updated.id}.gif`
+        `adorelet-popup-${updated.id}.gif`
       );
       if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
         trackPublicId(res);
@@ -655,7 +655,7 @@ export async function syncLocalMediaToCloudinary(
     try {
       const res = await uploadDataUrlImage(
         updated.lock.photoUrl!,
-        `dearly-lock-photo-${updated.id}.webp`
+        `adorelet-lock-photo-${updated.id}.webp`
       );
       if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
         trackPublicId(res);
@@ -677,7 +677,7 @@ export async function syncLocalMediaToCloudinary(
     try {
       const res = await uploadDataUrlImage(
         updated.digicamCover!.photoUrl,
-        `dearly-digicam-cover-${updated.id}.webp`
+        `adorelet-digicam-cover-${updated.id}.webp`
       );
       if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
         trackPublicId(res);
@@ -699,7 +699,7 @@ export async function syncLocalMediaToCloudinary(
     try {
       const res = await uploadDataUrlImage(
         updated.ending!.coverAvatarUrl,
-        `dearly-stamp-avatar-${updated.id}.webp`
+        `adorelet-stamp-avatar-${updated.id}.webp`
       );
       if (!res.isLocalFallback && isRemoteHttpUrl(res.url)) {
         trackPublicId(res);
@@ -795,7 +795,7 @@ export async function saveGiftToCloudOrLocal(
   }
 
   // Prevent browser clients from ever directly writing finalised status or expiry fields to Supabase.
-  // Live cloud publishing happens strictly server-side via api/gifts/claim-free.js or api/payu/*.
+  // Live cloud publishing happens strictly server-side via api/gifts/use-premium.js or api/payu/*.
   if (options.client === undefined && row.status === 'finalised') {
     return {
       ok: true,

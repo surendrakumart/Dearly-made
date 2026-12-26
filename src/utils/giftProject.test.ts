@@ -82,7 +82,7 @@ test('defines all 6 studio steps, 7 CSS paper styles, and 4 tactile opening vari
 
   const enabledChapters = CHAPTER_CATALOG.filter((c) => c.enabled).map((c) => c.type);
   assert.deepEqual(enabledChapters, ['letter', 'balloons', 'love_notes']);
-  assert.equal(CHAPTER_CATALOG.length, 8);
+  assert.equal(CHAPTER_CATALOG.length, 7);
 });
 
 test('maps openingMode to valid tactile openingVariant options and migrates legacy IDs', () => {

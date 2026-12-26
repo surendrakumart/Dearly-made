@@ -13,7 +13,6 @@ import {
   BOUQUET_WRAP_STYLES,
   GREENERY_LABELS,
   MAX_PHOTO_PETAL_PHOTOS,
-  createStarterBouquetItems,
   getArrangementMeta,
   getNextArrangement,
   getNextBouquetSeed,
@@ -73,30 +72,6 @@ export function BouquetStudioCanvas({
   const selectedStemAsset = selectedStem
     ? resolveStemAsset(manifest, selectedStem)
     : null;
-
-  // If an older saved Quick Florist draft has no stems yet (and wasn't manually cleared), initialize the balanced 8-stem starter
-  useEffect(() => {
-    if (
-      data.mode === 'quick' &&
-      data.items.length === 0 &&
-      !data.userCleared
-    ) {
-      onUpdateBouquet((prev) => {
-        if (prev.items.length > 0 || prev.userCleared) return prev;
-        return {
-          ...prev,
-          greeneryId: prev.greeneryId === 'none' ? 'eucalyptus' : prev.greeneryId,
-          tie:
-            prev.tie.type === 'none'
-              ? { type: 'bow', id: 'dusty-pink' }
-              : prev.tie,
-          wrapEnabled: true,
-          wrapStyle: prev.wrapStyle ?? 'warm_kraft',
-          items: createStarterBouquetItems(),
-        };
-      });
-    }
-  }, [data.mode, data.items.length, data.userCleared, onUpdateBouquet]);
 
   const handleStyleSwitch = (nextStyle: BouquetStyle) => {
     onUpdateBouquet((prev) => ({
@@ -177,7 +152,7 @@ export function BouquetStudioCanvas({
     <div
       data-testid="bouquet-studio-canvas"
       data-bouquet-style={bouquetStyle}
-      className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center px-3 pb-4 pt-2 sm:px-6"
+      className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center px-3 pb-6 pt-3 sm:px-6"
     >
       {/* Bouquet Style Switcher: 3-Layer Watercolor Bouquet vs Photo-Petal Bouquet */}
       <div
@@ -408,11 +383,11 @@ export function BouquetStudioCanvas({
 
         {/* Quick-access trigger when empty */}
         {data.items.length === 0 && (
-          <div className="-mt-4 flex justify-center">
+          <div className="mt-2 flex justify-center">
             <button
               type="button"
               onClick={onOpenFlowersPicker}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-teal px-5 py-2 text-xs font-semibold text-ivory shadow-xs transition-colors hover:bg-teal-dark whitespace-nowrap"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-teal px-5 py-2 text-xs font-semibold text-ivory shadow-xs transition-colors hover:bg-teal-dark whitespace-nowrap"
             >
               <span>Browse Flowers & Fillers</span>
             </button>

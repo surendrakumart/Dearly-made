@@ -28,7 +28,7 @@ describe('visualQr pipeline', () => {
   });
 
   it('classifies finder+separator, timing, and alignment modules as structural', () => {
-    const matrix = generateVisualQrMatrix('https://dearly-made.vercel.app/gift/sunday-letter');
+    const matrix = generateVisualQrMatrix('https://adorelet.vercel.app/gift/sunday-letter');
     const n = matrix.moduleCount;
 
     // Top-left 7x7 finder + 1-module separator
@@ -91,7 +91,7 @@ describe('visualQr pipeline', () => {
   });
 
   it('renders a 900x900 3x3 center-dot visual QR over a photo pattern that jsQR decodes accurately', () => {
-    const targetUrl = 'https://dearly-made.vercel.app/gift/demo-sunday-letter';
+    const targetUrl = 'https://adorelet.vercel.app/gift/sunday-letter';
     const result = verifyVisualQrPipelineHeadless({
       url: targetUrl,
       settings: DEFAULT_VISUAL_QR_SETTINGS,
@@ -118,7 +118,7 @@ describe('visualQr pipeline', () => {
     assert.equal(clampVisualQrZoomPercent(100), 100);
     assert.equal(clampVisualQrZoomPercent(300), 200);
 
-    const targetUrl = 'https://dearly-made.vercel.app/gift/auto-halftone-1';
+    const targetUrl = 'https://adorelet.vercel.app/gift/auto-halftone-1';
     const result = verifyVisualQrPipelineHeadless({
       url: targetUrl,
       settings: {

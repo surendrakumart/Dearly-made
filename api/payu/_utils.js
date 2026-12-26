@@ -587,7 +587,7 @@ export async function sendBrevoReceiptEmail({
   }
 
   const senderEmail =
-    process.env.BREVO_SENDER_EMAIL?.trim() || 'no-reply@dearlymade.app';
+    process.env.BREVO_SENDER_EMAIL?.trim() || 'no-reply@adorelet.app';
   const senderName = process.env.BREVO_SENDER_NAME?.trim() || 'Adorelet';
 
   const safeName = escapeHtml(toName || 'Creator');

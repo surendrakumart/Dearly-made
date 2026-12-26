@@ -28,7 +28,7 @@ function createMemoryStorage(): Storage {
   };
 }
 
-test('recordGiftViewOnce invokes increment_gift_view RPC at most once per session and skips demos', async () => {
+test('recordGiftViewOnce invokes increment_gift_view RPC at most once per session', async () => {
   const session = createMemoryStorage();
   const rpcCalls: Array<{ fn: string; args: Record<string, unknown> | undefined }> = [];
   const client: SupabaseTelemetryClientLike = {
@@ -37,15 +37,6 @@ test('recordGiftViewOnce invokes increment_gift_view RPC at most once per sessio
       return { data: null, error: null };
     },
   };
-
-  // Demo gifts are skipped
-  const demoResult = await recordGiftViewOnce('demo-sunday-letter', {
-    sessionStorage: session,
-    client,
-  });
-  assert.equal(demoResult.called, false);
-  assert.equal(demoResult.reason, 'demo');
-  assert.equal(rpcCalls.length, 0);
 
   // First real unwrap invokes RPC
   const first = await recordGiftViewOnce('gift-rose-123', {

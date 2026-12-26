@@ -30,7 +30,7 @@ describe('qrStudio utilities', () => {
   });
 
   it('resolves gift link vs custom link destination cleanly', () => {
-    const giftUrl = 'https://dearly-made.vercel.app/gift/sunday-note';
+    const giftUrl = 'https://adorelet.vercel.app/gift/sunday-note';
     assert.equal(
       resolveQrDestinationUrl('gift_link', giftUrl, 'spotify.com/track/1'),
       giftUrl

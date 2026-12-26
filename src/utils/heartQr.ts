@@ -109,7 +109,7 @@ export interface HeartQrMatrix {
 
 export function generateHeartQrMatrix(rawUrl: string): HeartQrMatrix {
   const targetUrl =
-    normalizeCustomQrUrl(rawUrl) || 'https://dearly-made.vercel.app/';
+    normalizeCustomQrUrl(rawUrl) || 'https://adorelet.vercel.app/';
   const qr = qrcode(0, 'H');
   qr.addData(targetUrl);
   qr.make();
@@ -197,7 +197,7 @@ export function renderHeartQrToCanvas(params: {
   const { canvas, url, paletteId } = params;
   const size = params.size ?? HEART_QR_CANVAS_SIZE;
   const targetUrl =
-    normalizeCustomQrUrl(url) || 'https://dearly-made.vercel.app/';
+    normalizeCustomQrUrl(url) || 'https://adorelet.vercel.app/';
   const palette = getHeartQrPalette(paletteId);
   const matrix = generateHeartQrMatrix(targetUrl);
   const geom = computeHeartQrGeometry(size, matrix.moduleCount);
@@ -409,7 +409,7 @@ export function verifyHeartQrPipelineHeadless(params: {
 } {
   const size = params.size ?? HEART_QR_CANVAS_SIZE;
   const targetUrl =
-    normalizeCustomQrUrl(params.url) || 'https://dearly-made.vercel.app/';
+    normalizeCustomQrUrl(params.url) || 'https://adorelet.vercel.app/';
   const palette = getHeartQrPalette(params.paletteId);
   const matrix = generateHeartQrMatrix(targetUrl);
   const geom = computeHeartQrGeometry(size, matrix.moduleCount);

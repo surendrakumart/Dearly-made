@@ -12,4 +12,4 @@ Disallow: /dashboard
 Disallow: /login
 Disallow: /api/
 
-Sitemap: https://dearly-made.vercel.app/sitemap.xml
+Sitemap: https://adorelet.vercel.app/sitemap.xml

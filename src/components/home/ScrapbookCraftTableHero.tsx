@@ -95,7 +95,7 @@ export function ScrapbookCraftTableHero() {
   return (
     <section
       aria-labelledby="craft-table-heading"
-      className="craft-desk-dots relative overflow-x-clip border-b border-hairline/90 pb-14 pt-8 sm:pb-20 sm:pt-12 lg:pb-24 lg:pt-14"
+      className="craft-desk-dots relative overflow-x-clip border-b border-hairline/90 pb-20 pt-10 sm:pb-28 sm:pt-16 lg:pb-32 lg:pt-20"
     >
       {/* Delicate torn-paper corner scraps pinned to the desk */}
       <svg
@@ -148,7 +148,7 @@ export function ScrapbookCraftTableHero() {
 
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Desktop Organic Craft-Desk Composition (lg+) */}
-        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-6">
+        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-9">
           {/* Left Craft Desk Wing (Desktop only) */}
           <div className="hidden lg:col-span-3 lg:flex lg:flex-col lg:gap-7 lg:pt-3">
             <TapedCraftCard
@@ -190,13 +190,13 @@ export function ScrapbookCraftTableHero() {
               {/* Editorial keepsake subtitle */}
               <p
                 data-testid="hero-editorial-subtitle"
-                className="mx-auto mt-5 max-w-lg text-sm leading-relaxed text-[#233329]/85 sm:text-base"
+                className="mx-auto mt-6 max-w-lg text-sm leading-relaxed text-[#233329]/85 sm:text-base"
               >
                 Craft a tactile digital keepsake&mdash;seal a letter, wrap a watercolor bouquet, arrange framed Polaroids, and send a private link they unwrap by hand.
               </p>
 
               {/* Strictly one primary CTA + one secondary CTA */}
-              <div className="mt-7 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+              <div className="mt-9 flex flex-col items-stretch justify-center gap-3.5 sm:flex-row sm:items-center">
                 <Link
                   to="/create"
                   data-testid="hero-primary-cta"
@@ -219,7 +219,7 @@ export function ScrapbookCraftTableHero() {
             </motion.div>
 
             {/* Desktop Bottom-Center Desk Objects */}
-            <div className="mt-11 hidden w-full grid-cols-2 gap-5 lg:grid">
+            <div className="mt-14 hidden w-full grid-cols-2 gap-6 lg:grid">
               <TapedCraftCard
                 item={surprises}
                 prefersReducedMotion={prefersReducedMotion}

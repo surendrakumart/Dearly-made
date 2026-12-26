@@ -253,7 +253,7 @@ export function GiftPickerStage({
       </header>
 
       {/* Main Two-Group Mobile-First Picker */}
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
         <motion.div
           initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
@@ -273,7 +273,7 @@ export function GiftPickerStage({
           aria-labelledby="picker-contents-heading"
           data-testid="picker-contents-section"
           data-tour="studio-gift-type"
-          className="mt-7 sm:mt-9"
+          className="mt-9 sm:mt-11"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
@@ -293,7 +293,7 @@ export function GiftPickerStage({
           </div>
 
           <div
-            className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4"
+            className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5"
             data-testid="picker-cards-grid"
           >
             {contentItems.map((item) => {
@@ -350,7 +350,7 @@ export function GiftPickerStage({
         <section
           aria-labelledby="picker-presentation-heading"
           data-testid="picker-presentation-section"
-          className="mt-9 sm:mt-11"
+          className="mt-12 border-t border-[#B0BFB1]/50 pt-10 sm:mt-14 sm:pt-12"
         >
           <div>
             <h2
@@ -364,9 +364,9 @@ export function GiftPickerStage({
             </p>
           </div>
 
-          <div className="card-paper mt-4 divide-y divide-hairline/80 rounded-3xl border border-[#D8C39E]/85 shadow-[var(--shadow-card)]">
+          <div className="card-paper mt-5 divide-y divide-hairline/80 rounded-3xl border border-[#D8C39E]/85 shadow-[var(--shadow-card)]">
             {/* 2A. Vessel / Book Style (Mandatory Unwrap) */}
-            <div className="p-4 sm:p-5">
+            <div className="p-5 sm:p-7">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="text-xs font-semibold text-ink sm:text-sm">
                   Unwrapping Vessel
@@ -415,7 +415,7 @@ export function GiftPickerStage({
             </div>
 
             {/* 2B. Full-Screen Background Preset */}
-            <div className="p-4 sm:p-5">
+            <div className="p-5 sm:p-7">
               <p className="text-xs font-semibold text-ink sm:text-sm">
                 Full-Screen Background Preset
               </p>
@@ -455,7 +455,7 @@ export function GiftPickerStage({
             </div>
 
             {/* 2C. Curtain Intro + Optional Secret Passcode Lock */}
-            <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-[1fr_auto] sm:items-center sm:p-5">
+            <div className="grid grid-cols-1 gap-5 p-5 sm:grid-cols-[1fr_auto] sm:items-center sm:p-7">
               <div>
                 <p className="text-xs font-semibold text-ink sm:text-sm">
                   Curtain Intro Effect

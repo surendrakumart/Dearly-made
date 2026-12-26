@@ -113,7 +113,7 @@ test('Rule 2: Unpublished local or draft gifts cannot expose a live share link',
   };
 
   assert.equal(canExposeShareLink(draft), false);
-  assert.equal(resolveShareableGiftUrl(draft, 'https://dearly-made.vercel.app'), null);
+  assert.equal(resolveShareableGiftUrl(draft, 'https://adorelet.vercel.app'), null);
 
   const records = mergeLocalAndCloudGifts([draft], []);
   assert.equal(records.length, 1);
@@ -129,8 +129,8 @@ test('Rule 2: Unpublished local or draft gifts cannot expose a live share link',
   };
   assert.equal(canExposeShareLink(activeFinalised), true);
   assert.equal(
-    resolveShareableGiftUrl(activeFinalised, 'https://dearly-made.vercel.app'),
-    'https://dearly-made.vercel.app/gift/gift-private-draft'
+    resolveShareableGiftUrl(activeFinalised, 'https://adorelet.vercel.app'),
+    'https://adorelet.vercel.app/gift/gift-private-draft'
   );
 });
 

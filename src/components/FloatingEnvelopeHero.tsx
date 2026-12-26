@@ -285,11 +285,11 @@ export function FloatingEnvelopeHero() {
               textAnchor="middle"
               fill="#8C672A"
               fontFamily="Plus Jakarta Sans, sans-serif"
-              fontSize="6.5"
+              fontSize="5.2"
               fontWeight="600"
-              letterSpacing="0.8"
+              letterSpacing="0.5"
             >
-              DEARLY
+              ADORELET
             </text>
           </g>
 

@@ -11,7 +11,6 @@ import {
   loadGiftByIdFromStorage,
   type GiftProject,
 } from '../utils/giftProject';
-import { findDemoGiftById } from '../utils/demoGifts';
 import { loadGiftBySlug } from '../lib/giftStorage';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { applyGiftSeoToDocument } from '../utils/seo';
@@ -19,34 +18,20 @@ import { applyGiftSeoToDocument } from '../utils/seo';
 export function GiftPage() {
   const { id } = useParams<{ id: string }>();
 
-  // Built-in demos resolve synchronously with zero flicker
-  const syncDemo = id ? findDemoGiftById(id) : null;
   const syncLocal =
-    !syncDemo && id && !isSupabaseConfigured()
-      ? loadGiftByIdFromStorage(id)
-      : null;
+    id && !isSupabaseConfigured() ? loadGiftByIdFromStorage(id) : null;
 
-  const [loadedGift, setLoadedGift] = useState<GiftProject | null>(
-    syncDemo ?? syncLocal
-  );
+  const [loadedGift, setLoadedGift] = useState<GiftProject | null>(syncLocal);
   const [isExpired, setIsExpired] = useState<boolean>(
     Boolean(syncLocal && isGiftExpired(syncLocal))
   );
   const [loading, setLoading] = useState<boolean>(
-    Boolean(id && !syncDemo && isSupabaseConfigured())
+    Boolean(id && isSupabaseConfigured())
   );
 
   useEffect(() => {
     if (!id) {
       setLoadedGift(null);
-      setIsExpired(false);
-      setLoading(false);
-      return;
-    }
-
-    const demo = findDemoGiftById(id);
-    if (demo) {
-      setLoadedGift(demo);
       setIsExpired(false);
       setLoading(false);
       return;

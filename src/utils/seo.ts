@@ -1,6 +1,6 @@
 import { getRecipientSummary, type GiftProject } from './giftProject';
 
-export const DEFAULT_SITE_URL = 'https://dearly-made.vercel.app';
+export const DEFAULT_SITE_URL = 'https://adorelet.vercel.app';
 export const DEFAULT_PAGE_TITLE =
   'Adorelet — Handcrafted Digital Keepsakes, Bouquets & Letters';
 export const DEFAULT_PAGE_DESCRIPTION =

@@ -30,59 +30,59 @@ describe('seo route helpers', () => {
   });
 
   it('returns proper titles, robots directives, and canonical URLs per route', () => {
-    const home = getRouteSeoMeta('/', 'https://dearly-made.vercel.app');
+    const home = getRouteSeoMeta('/', 'https://adorelet.vercel.app');
     assert.equal(home.title, DEFAULT_PAGE_TITLE);
     assert.equal(home.robots, null);
-    assert.equal(home.canonicalUrl, 'https://dearly-made.vercel.app/');
+    assert.equal(home.canonicalUrl, 'https://adorelet.vercel.app/');
 
-    const gift = getRouteSeoMeta('/gift/sunday-letter', 'https://dearly-made.vercel.app');
+    const gift = getRouteSeoMeta('/gift/sunday-letter', 'https://adorelet.vercel.app');
     assert.equal(gift.robots, 'noindex, nofollow');
-    assert.equal(gift.canonicalUrl, 'https://dearly-made.vercel.app/gift/sunday-letter');
+    assert.equal(gift.canonicalUrl, 'https://adorelet.vercel.app/gift/sunday-letter');
 
-    const preview = getRouteSeoMeta('/preview', 'https://dearly-made.vercel.app');
+    const preview = getRouteSeoMeta('/preview', 'https://adorelet.vercel.app');
     assert.equal(preview.robots, 'noindex, nofollow');
 
-    const create = getRouteSeoMeta('/create', 'https://dearly-made.vercel.app');
+    const create = getRouteSeoMeta('/create', 'https://adorelet.vercel.app');
     assert.equal(create.robots, 'noindex, nofollow');
-    assert.equal(create.canonicalUrl, 'https://dearly-made.vercel.app/create');
+    assert.equal(create.canonicalUrl, 'https://adorelet.vercel.app/create');
 
-    const dashboard = getRouteSeoMeta('/dashboard', 'https://dearly-made.vercel.app');
+    const dashboard = getRouteSeoMeta('/dashboard', 'https://adorelet.vercel.app');
     assert.equal(dashboard.robots, 'noindex, nofollow');
 
-    const login = getRouteSeoMeta('/login', 'https://dearly-made.vercel.app');
+    const login = getRouteSeoMeta('/login', 'https://adorelet.vercel.app');
     assert.equal(login.robots, 'noindex, nofollow');
 
     const paymentReturn = getRouteSeoMeta(
       '/',
-      'https://dearly-made.vercel.app',
+      'https://adorelet.vercel.app',
       '?payment=success&order=abc'
     );
     assert.equal(paymentReturn.robots, 'noindex, nofollow');
 
-    const privacy = getRouteSeoMeta('/privacy', 'https://dearly-made.vercel.app');
+    const privacy = getRouteSeoMeta('/privacy', 'https://adorelet.vercel.app');
     assert.equal(privacy.title, 'Privacy Policy — Adorelet');
     assert.equal(privacy.robots, null);
-    assert.equal(privacy.canonicalUrl, 'https://dearly-made.vercel.app/privacy');
+    assert.equal(privacy.canonicalUrl, 'https://adorelet.vercel.app/privacy');
 
-    const terms = getRouteSeoMeta('/terms', 'https://dearly-made.vercel.app');
+    const terms = getRouteSeoMeta('/terms', 'https://adorelet.vercel.app');
     assert.equal(terms.title, 'Terms of Service — Adorelet');
     assert.equal(terms.robots, null);
-    assert.equal(terms.canonicalUrl, 'https://dearly-made.vercel.app/terms');
+    assert.equal(terms.canonicalUrl, 'https://adorelet.vercel.app/terms');
 
-    const refunds = getRouteSeoMeta('/refunds', 'https://dearly-made.vercel.app');
+    const refunds = getRouteSeoMeta('/refunds', 'https://adorelet.vercel.app');
     assert.equal(refunds.title, 'Refund & Cancellation Policy — Adorelet');
     assert.equal(refunds.robots, null);
-    assert.equal(refunds.canonicalUrl, 'https://dearly-made.vercel.app/refunds');
+    assert.equal(refunds.canonicalUrl, 'https://adorelet.vercel.app/refunds');
 
-    const contact = getRouteSeoMeta('/contact', 'https://dearly-made.vercel.app');
+    const contact = getRouteSeoMeta('/contact', 'https://adorelet.vercel.app');
     assert.equal(contact.title, 'Contact & Support — Adorelet');
     assert.equal(contact.robots, null);
-    assert.equal(contact.canonicalUrl, 'https://dearly-made.vercel.app/contact');
+    assert.equal(contact.canonicalUrl, 'https://adorelet.vercel.app/contact');
 
-    const support = getRouteSeoMeta('/support', 'https://dearly-made.vercel.app');
+    const support = getRouteSeoMeta('/support', 'https://adorelet.vercel.app');
     assert.equal(support.title, 'Contact & Support — Adorelet');
     assert.equal(support.robots, null);
-    assert.equal(support.canonicalUrl, 'https://dearly-made.vercel.app/contact');
+    assert.equal(support.canonicalUrl, 'https://adorelet.vercel.app/contact');
   });
 
   it('builds dynamic per-gift title and description, preserves noindex, and strips emails/phones', () => {
@@ -95,7 +95,7 @@ describe('seo route helpers', () => {
     }
 
     const activeMeta = buildGiftSeoMeta(project, {
-      origin: 'https://dearly-made.vercel.app',
+      origin: 'https://adorelet.vercel.app',
     });
     assert.equal(activeMeta.title, 'A Keepsake For Maya — Adorelet');
     assert.match(activeMeta.description, /birthday/i);
@@ -106,7 +106,7 @@ describe('seo route helpers', () => {
       firstLetter.data.recipientName = 'Maya maya@example.com +91 98765-43210';
     }
     const sanitizedMeta = buildGiftSeoMeta(project, {
-      origin: 'https://dearly-made.vercel.app',
+      origin: 'https://adorelet.vercel.app',
     });
     assert.doesNotMatch(sanitizedMeta.title, /maya@example\.com/);
     assert.doesNotMatch(sanitizedMeta.title, /98765/);
@@ -115,7 +115,7 @@ describe('seo route helpers', () => {
 
     const expiredMeta = buildGiftSeoMeta(project, {
       isExpired: true,
-      origin: 'https://dearly-made.vercel.app',
+      origin: 'https://adorelet.vercel.app',
     });
     assert.equal(expiredMeta.title, 'Expired Keepsake — Adorelet');
     assert.match(expiredMeta.description, /expired after 90 days/i);

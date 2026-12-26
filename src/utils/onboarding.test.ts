@@ -12,6 +12,7 @@ import {
   isOnboardingExcludedRoute,
   loadOnboardingState,
   resolveAvailableStepIndex,
+  resolvePostTutorialRedirectPath,
   saveOnboardingState,
 } from './onboardingState';
 import {
@@ -67,7 +68,7 @@ describe('Phase 4 Onboarding & Tour Engine', () => {
   });
 
   it('strictly excludes recipient /gift/*, /preview*, /login, and PayU ?payment= return routes', () => {
-    assert.equal(isOnboardingExcludedRoute('/gift/demo-sunday-letter', ''), true);
+    assert.equal(isOnboardingExcludedRoute('/gift/sunday-letter-123', ''), true);
     assert.equal(isOnboardingExcludedRoute('/gift', ''), true);
     assert.equal(isOnboardingExcludedRoute('/preview', ''), true);
     assert.equal(isOnboardingExcludedRoute('/preview/abc', ''), true);
@@ -80,6 +81,7 @@ describe('Phase 4 Onboarding & Tour Engine', () => {
     assert.equal(isOnboardingExcludedRoute('/create', ''), false);
     assert.equal(isOnboardingExcludedRoute('/dashboard', ''), false);
     assert.equal(isOnboardingExcludedRoute('/support', ''), false);
+    assert.equal(resolvePostTutorialRedirectPath(), '/');
   });
 
   it('has exact 7-step Studio Tour & Dashboard Tour data-tour configs and skips missing targets cleanly in direction', () => {

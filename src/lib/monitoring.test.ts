@@ -9,11 +9,11 @@ import {
 
 test('sanitizeUrlForTelemetry removes tokens, PayU params, payment/order query params, and hash fragments', () => {
   const cleaned = sanitizeUrlForTelemetry(
-    'https://dearly-made.vercel.app/?payment=success&order=ord_123&txnid=txn_99&hash=abc123&token=secret&utm_source=ig#access_token=jwt'
+    'https://adorelet.vercel.app/?payment=success&order=ord_123&txnid=txn_99&hash=abc123&token=secret&utm_source=ig#access_token=jwt'
   );
   assert.equal(
     cleaned,
-    'https://dearly-made.vercel.app/?utm_source=ig'
+    'https://adorelet.vercel.app/?utm_source=ig'
   );
 
   const relativeCleaned = sanitizeUrlForTelemetry(
@@ -31,7 +31,7 @@ test('sanitizeSentryEvent strips authorization headers, cookies, user PII, secre
       username: 'alice',
     },
     request: {
-      url: 'https://dearly-made.vercel.app/api/payu/callback?txnid=txn_1&hash=deadbeef',
+      url: 'https://adorelet.vercel.app/api/payu/callback?txnid=txn_1&hash=deadbeef',
       query_string: 'txnid=txn_1&hash=deadbeef',
       cookies: 'session=abc',
       headers: {
@@ -57,7 +57,7 @@ test('sanitizeSentryEvent strips authorization headers, cookies, user PII, secre
       {
         category: 'fetch',
         data: {
-          url: 'https://dearly-made.vercel.app/?payment=failure&txnid=t1',
+          url: 'https://adorelet.vercel.app/?payment=failure&txnid=t1',
           authorization: 'Bearer abc',
         },
       },
@@ -69,7 +69,7 @@ test('sanitizeSentryEvent strips authorization headers, cookies, user PII, secre
   assert.equal('ip_address' in scrubbed.user, false);
   assert.equal('username' in scrubbed.user, false);
 
-  assert.equal(scrubbed.request.url, 'https://dearly-made.vercel.app/api/payu/callback');
+  assert.equal(scrubbed.request.url, 'https://adorelet.vercel.app/api/payu/callback');
   assert.equal(scrubbed.request.query_string, '[Filtered]');
   assert.equal('cookies' in scrubbed.request, false);
   assert.equal('Authorization' in scrubbed.request.headers, false);
@@ -89,7 +89,7 @@ test('sanitizeSentryEvent strips authorization headers, cookies, user PII, secre
 
   assert.equal(
     scrubbed.breadcrumbs[0].data.url,
-    'https://dearly-made.vercel.app/'
+    'https://adorelet.vercel.app/'
   );
   assert.equal(scrubbed.breadcrumbs[0].data.authorization, '[Filtered]');
 });
@@ -97,9 +97,9 @@ test('sanitizeSentryEvent strips authorization headers, cookies, user PII, secre
 test('sanitizeAnalyticsEvent removes sensitive query/hash tokens from Vercel Analytics pageview URLs', () => {
   const clean = sanitizeAnalyticsEvent({
     type: 'pageview',
-    url: 'https://dearly-made.vercel.app/dashboard?payment=success&order=o1&access_token=abc#hash=1',
+    url: 'https://adorelet.vercel.app/dashboard?payment=success&order=o1&access_token=abc#hash=1',
   });
-  assert.equal(clean.url, 'https://dearly-made.vercel.app/dashboard');
+  assert.equal(clean.url, 'https://adorelet.vercel.app/dashboard');
   assert.equal(
     scrubTelemetryValue('Bearer my-secret'),
     '[Filtered]'

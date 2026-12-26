@@ -18,7 +18,6 @@ import {
   type GiftChapter,
   type GiftProject,
 } from '../utils/giftProject';
-import { findDemoGiftById } from '../utils/demoGifts';
 import { isLocalDrawingDataUrl } from '../utils/drawing';
 import {
   dataUrlToBlob,
@@ -42,7 +41,7 @@ export const STATUS_FINALISED_READ_ONLY =
   'This keepsake is already finalised and read-only — duplicate it to create an editable copy';
 
 export type GiftSaveSource = 'cloud' | 'local';
-export type GiftLoadSource = 'demo' | 'cloud' | 'local' | 'none';
+export type GiftLoadSource = 'cloud' | 'local' | 'none';
 export type GiftLifecycleStatus = 'draft' | 'finalised' | 'expired';
 export type GiftSaveErrorCode =
   | 'rls_auth_required'
@@ -932,9 +931,8 @@ export interface LoadGiftOptions {
 
 /**
  * Loads a gift for `/gift/:id`:
- * 1. Built-in demo slugs first (instant)
- * 2. Supabase `public.gifts` (`select('*').eq('slug', id).maybeSingle()`)
- * 3. `localStorage` fallback
+ * 1. Supabase `public.gifts` (`get_public_gift_by_slug` / `select`)
+ * 2. `localStorage` fallback
  * Always normalizes loaded gifts with safe defaults (e.g. `crop: { posX: 50, posY: 50, scale: 1 }`).
  */
 export async function loadGiftBySlug(
@@ -944,12 +942,6 @@ export async function loadGiftBySlug(
   const cleanSlug = slug.trim();
   if (!cleanSlug) {
     return { project: null, source: 'none' };
-  }
-
-  // 1. Built-in demo slugs first
-  const demo = findDemoGiftById(cleanSlug);
-  if (demo) {
-    return { project: normalizeGiftProject(demo), source: 'demo' };
   }
 
   const storage =

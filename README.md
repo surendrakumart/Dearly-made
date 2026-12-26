@@ -50,7 +50,7 @@ cp .env.example .env
 | `PAYU_KEY` | Server-only (`api/*`) | Required for PayU checkout | PayU Merchant Key used strictly server-side to sign requests and verify callbacks/webhooks. |
 | `PAYU_SALT` | Server-only (`api/*`) | Required for PayU checkout | PayU Merchant Salt (v1) used strictly server-side for SHA-512 signing and verification. |
 | `PAYU_MODE` | Server-only (`api/*`) | Required (`test` or `live`) | Selects PayU test sandbox (`test.payu.in`) or live production (`secure.payu.in` / `info.payu.in`). Defaults to `test`. |
-| `APP_BASE_URL` | Server-only (`api/*`) | Required for callbacks & receipts | Canonical HTTPS origin (e.g. `https://dearly-made.vercel.app`, no trailing slash) used for PayU `surl`/`furl` and receipt links. |
+| `APP_BASE_URL` | Server-only (`api/*`) | Required for callbacks & receipts | Canonical HTTPS origin (e.g. `https://adorelet.vercel.app`, no trailing slash) used for PayU `surl`/`furl` and receipt links. |
 | `BREVO_API_KEY` | Server-only (`api/*`) | Recommended | Brevo transactional API key used to send a single payment confirmation email upon verified payment. |
 | `BREVO_SENDER_EMAIL` | Server-only (`api/*`) | Optional | Verified sender email address for Brevo receipt emails. |
 | `BREVO_SENDER_NAME` | Server-only (`api/*`) | Optional | Display sender name for Brevo receipt emails (`Adorelet`). |
@@ -103,7 +103,7 @@ Together, migrations `001`–`006` provision:
 Because client photo/audio sealing uses an unsigned preset (`VITE_CLOUDINARY_UPLOAD_PRESET`), configure these restrictions directly in **Cloudinary Console → Settings → Upload → Upload Presets → Edit Preset**:
 
 - **Signing Mode:** Unsigned
-- **Folder Scoping:** Lock preset uploads to a dedicated folder (e.g. `dearly-made`)
+- **Folder Scoping:** Lock preset uploads to a dedicated folder (e.g. `adorelet`)
 - **Overwrite & Naming:** Disable **Overwrite**, enable **Unique filename** (`Use filename` optional + `Unique filename: true`) so existing recipient keepsake assets cannot be overwritten
 - **Allowed Formats:** Restrict explicitly to `jpg,jpeg,png,webp,gif,avif,heic,mp3,wav,m4a,ogg,webm` (blocks `.svg`, `.html`, `.js`, executables)
 - **Max File Size Limits:** Enforce max image size (`20 MB` pre-transform / `10 MB` post-compression) and max video/audio size (`5 MB`) matching `src/lib/mediaUpload.ts`
@@ -119,7 +119,7 @@ Adorelet runs as a Vite React SPA + Vercel Serverless Functions (`api/gifts/clai
    - **Build Command:** `npm run build`
    - **Output Directory:** `dist`
 2. **Add environment variables** in **Project Settings → Environment Variables** (never prefix server secrets with `VITE_`).
-3. **Configure PayU Webhook URL:** Set your PayU merchant dashboard S2S/webhook URL to `https://dearly-made.vercel.app/api/payu/webhook` (or your custom domain). `GET /api/payu/webhook` returns `200 OK` JSON for URL health checks.
+3. **Configure PayU Webhook URL:** Set your PayU merchant dashboard S2S/webhook URL to `https://adorelet.vercel.app/api/payu/webhook` (or your custom domain). `GET /api/payu/webhook` returns `200 OK` JSON for URL health checks.
 4. **PWA & Cache Safety:** [`public/sw.js`](public/sw.js) strictly caches only same-origin immutable static assets (`/assets/`, `/flowers/`, `/wraps/`, `/effects/`, `/pwa-*.png`, `/apple-touch-icon.png`, `/favicon.svg`) and bypasses `/api/*`, HTML navigations, cross-origin Supabase/PayU/Cloudinary requests, and `?payment=` / `?draft=` / `?checkout=` URLs. [`vercel.json`](vercel.json) excludes `/api/*`, `sw.js`, `manifest.webmanifest`, and PWA icons from the SPA HTML rewrite.
-5. **Supabase Auth Redirect URLs:** Add `https://dearly-made.vercel.app` (and any preview URLs) under **Authentication → URL Configuration** in Supabase so Email OTP and sign-in redirects succeed.
+5. **Supabase Auth Redirect URLs:** Add `https://adorelet.vercel.app` (and any preview URLs) under **Authentication → URL Configuration** in Supabase so Email OTP and sign-in redirects succeed.
 6. **Lockfiles & CI:** Both `package-lock.json` and `bun.lock` exist in the repository; `.github/workflows/ci.yml` installs with `npm install` (preserving `"esbuild": "^0.28.0"`) and runs `npm run typecheck`, `npm test`, and `npm run build` on every push to `main` and pull request.

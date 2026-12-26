@@ -180,14 +180,12 @@ export function CreatePage() {
   const templateParam = searchParams.get('template');
   const presetParam = searchParams.get('preset');
   const draftParam = searchParams.get('draft');
-  const demoParam = searchParams.get('demo');
   const checkoutParam = searchParams.get('checkout');
 
   const initialResolution = resolveInitialStudioRoute(
     templateParam,
     presetParam,
-    draftParam,
-    demoParam
+    draftParam
   );
   const initialRawDraftFromParam = draftParam
     ? loadGiftByIdFromStorage(draftParam)
@@ -268,7 +266,7 @@ export function CreatePage() {
     useState<DraftRecoverySnapshot | null>(() => {
       const snap = loadDraftRecoverySnapshot();
       const hasExplicitRouteIntent = Boolean(
-        templateParam || presetParam || draftParam || demoParam
+        templateParam || presetParam || draftParam
       );
       return shouldPromptDraftRecovery(snap, { hasExplicitRouteIntent })
         ? snap
@@ -338,13 +336,12 @@ export function CreatePage() {
   const { manifest: flowersManifest, loading: flowersLoading } =
     useFlowersManifest(shouldLoadBouquetManifest);
 
-  // React to URL ?template=, ?preset=, ?draft=, or ?demo= changes when navigating to /create
+  // React to URL ?template=, ?preset=, or ?draft= changes when navigating to /create
   useEffect(() => {
     const resolved = resolveInitialStudioRoute(
       templateParam,
       presetParam,
-      draftParam,
-      demoParam
+      draftParam
     );
     if (!resolved.skipPicker) return;
 
@@ -377,7 +374,7 @@ export function CreatePage() {
     setActiveCanvasTab(resolved.initialCanvasTab);
     setOpenPopover(null);
     setStage(resolved.initialStage);
-  }, [templateParam, presetParam, draftParam, demoParam, checkoutParam]);
+  }, [templateParam, presetParam, draftParam, checkoutParam]);
 
   const isReadOnlyFinalised = isGiftFinalised(project);
   const finalisedExpiryLabel = formatGiftExpiryDate(project.expiresAt);
@@ -529,7 +526,7 @@ export function CreatePage() {
     setPreviewOverlayMode(null);
     setShareOpen(false);
     setStage('picker');
-    if (templateParam || presetParam || draftParam || demoParam) {
+    if (templateParam || presetParam || draftParam) {
       setSearchParams({}, { replace: true });
     }
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -999,7 +996,7 @@ export function CreatePage() {
       {finalisedBanner}
 
       {/* Full-Bleed Muted Sage Linen Studio Canvas */}
-      <div className="relative flex flex-1 flex-col overflow-x-hidden pb-[calc(7.5rem+env(safe-area-inset-bottom))] pt-4 sm:pb-32 sm:pt-6">
+      <div className="relative flex flex-1 flex-col overflow-x-hidden pb-[calc(8rem+env(safe-area-inset-bottom))] pt-5 sm:pb-36 sm:pt-8">
         <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
           <ContextualHintBanner
             hintId="studio-chapters"

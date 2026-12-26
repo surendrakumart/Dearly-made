@@ -1,4 +1,4 @@
-import type { Occasion, TemplateId } from './templates';
+import type { Occasion } from './templates';
 import { OCCASIONS } from './templates';
 
 export type CraftObjectId =
@@ -17,7 +17,6 @@ export interface CraftTableObject {
   caption: string;
   washiTone: WashiTone;
   status: 'active' | 'coming-soon';
-  demoTemplateId?: TemplateId;
   createHref?: string;
   primaryTagLabel?: string;
   desktopTiltClass: string;
@@ -48,7 +47,6 @@ export const CRAFT_TABLE_OBJECTS: CraftTableObject[] = [
     caption: 'Wax-sealed notes & pressed blooms',
     washiTone: 'rose',
     status: 'active',
-    demoTemplateId: 'letter-classic',
     createHref: '/create?preset=letter',
     primaryTagLabel: 'Make One',
     desktopTiltClass: 'lg:-rotate-[2.4deg]',
@@ -60,7 +58,6 @@ export const CRAFT_TABLE_OBJECTS: CraftTableObject[] = [
     caption: 'Hand-tied stems with satin ribbon',
     washiTone: 'sage',
     status: 'active',
-    demoTemplateId: 'flowers-quick-florist',
     createHref: '/create?preset=bouquet',
     primaryTagLabel: 'Make One',
     desktopTiltClass: 'lg:rotate-[2.2deg]',

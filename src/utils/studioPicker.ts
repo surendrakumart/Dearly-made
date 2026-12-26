@@ -17,7 +17,6 @@ import {
 } from './giftProject';
 import { createDefaultOpenWhenData, normalizeOpenWhenData } from './openWhen';
 import { findGiftTemplateById, type TemplateId } from './templates';
-import { createEditableProjectFromDemo, findDemoGiftById } from './demoGifts';
 
 export type DockCanvasTab =
   | 'letter'
@@ -252,14 +251,12 @@ export interface InitialStudioResolution {
   templateId: TemplateId | null;
   preset: StudioPreset | null;
   draftId: string | null;
-  demoId: string | null;
 }
 
 export function resolveInitialStudioRoute(
   templateParam?: string | null,
   presetParam?: string | null,
-  draftParam?: string | null,
-  demoParam?: string | null
+  draftParam?: string | null
 ): InitialStudioResolution {
   if (draftParam && draftParam.trim()) {
     return {
@@ -271,23 +268,6 @@ export function resolveInitialStudioRoute(
       templateId: null,
       preset: null,
       draftId: draftParam.trim(),
-      demoId: null,
-    };
-  }
-
-  if (demoParam && findDemoGiftById(demoParam)) {
-    const demo = findDemoGiftById(demoParam)!;
-    const demoItems = deriveItemsFromProject(demo);
-    return {
-      skipPicker: true,
-      initialStage: 'studio',
-      items: demoItems,
-      initialCanvasTab: firstAvailableCanvasTab(demoItems),
-      initialPopover: null,
-      templateId: null,
-      preset: null,
-      draftId: null,
-      demoId: demo.id,
     };
   }
 
@@ -306,7 +286,6 @@ export function resolveInitialStudioRoute(
       templateId: matchedTemplate.id,
       preset: null,
       draftId: null,
-      demoId: null,
     };
   }
 
@@ -321,7 +300,6 @@ export function resolveInitialStudioRoute(
       templateId: null,
       preset,
       draftId: null,
-      demoId: null,
     };
   }
   if (preset === 'wrap') {
@@ -334,7 +312,6 @@ export function resolveInitialStudioRoute(
       templateId: null,
       preset,
       draftId: null,
-      demoId: null,
     };
   }
 
@@ -347,7 +324,6 @@ export function resolveInitialStudioRoute(
     templateId: null,
     preset: null,
     draftId: null,
-    demoId: null,
   };
 }
 
@@ -472,16 +448,6 @@ export function buildProjectForStudioEntry(
   savedDraft: GiftProject | null,
   rawPresetParam?: string | null
 ): GiftProject {
-  if (resolution.demoId) {
-    const cloned = createEditableProjectFromDemo(resolution.demoId);
-    if (cloned) {
-      return applySelectedItemsToProject(
-        migrateLegacyOpenWhenChapters(cloned),
-        resolution.items
-      );
-    }
-  }
-
   if (resolution.templateId) {
     if (savedDraft && savedDraft.templateId === resolution.templateId) {
       return applySelectedItemsToProject(

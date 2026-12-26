@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Play } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import {
   GIFT_TEMPLATES,
   filterTemplates,
@@ -11,7 +11,6 @@ import {
   toNullableOccasion,
   type OccasionFilterValue,
 } from '../../utils/craftTable';
-import { getDemoRouteForTemplate } from '../../utils/demoGifts';
 import { TemplateArt } from './TemplateArt';
 import { WaxSealOrnament } from '../BrandMark';
 
@@ -56,7 +55,7 @@ export function GiftGallerySection() {
     <section
       id="templates"
       aria-labelledby="templates-shelf-heading"
-      className="relative scroll-mt-20 py-14 sm:py-20"
+      className="relative scroll-mt-20 border-t border-[#FAF7F0]/45 bg-[#C5D1C6] py-16 sm:py-24 lg:py-28"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         {/* Compact, Airy Shelf Heading */}
@@ -70,8 +69,8 @@ export function GiftGallerySection() {
           >
             Start from a handcrafted example
           </h2>
-          <p className="mt-2.5 text-sm leading-relaxed text-ink-muted sm:text-base">
-            Filter by occasion to unwrap a live preview or customise any layout in your studio.
+          <p className="mt-3 text-sm leading-relaxed text-ink-muted sm:text-base">
+            Filter by occasion to customise any layout in your studio.
           </p>
         </div>
 
@@ -79,7 +78,7 @@ export function GiftGallerySection() {
         <div
           role="group"
           aria-label="Filter templates by occasion"
-          className="mt-7 flex flex-wrap items-center justify-center gap-2"
+          className="mt-9 flex flex-wrap items-center justify-center gap-2.5"
         >
           {OCCASION_FILTERS.map((occasion) => {
             const isSelected = selectedFilter === occasion;
@@ -103,7 +102,7 @@ export function GiftGallerySection() {
 
         {/* Active Templates Grid (Warm Stationery Cards with Washi-Tape & Wax-Seal Touches) */}
         <div
-          className="mt-9 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
+          className="mt-12 grid grid-cols-1 gap-7 sm:grid-cols-2 lg:grid-cols-3 lg:gap-8"
           data-testid="template-cards-region"
         >
           {filteredTemplates.map((template, index) => {
@@ -114,7 +113,7 @@ export function GiftGallerySection() {
               <article
                 key={template.id}
                 data-testid={`template-card-${template.id}`}
-                className="card-paper relative flex flex-col justify-between rounded-2xl border border-hairline p-4 shadow-[var(--shadow-card)] transition-transform duration-200 hover:-translate-y-0.5 sm:p-5"
+                className="card-paper relative flex flex-col justify-between rounded-2xl border border-hairline p-5 shadow-[var(--shadow-card)] transition-transform duration-200 hover:-translate-y-0.5 sm:p-6"
               >
                 {/* Alternating subtle washi-tape corner strip or tiny wax-seal detail */}
                 {showWashi ? (
@@ -149,20 +148,11 @@ export function GiftGallerySection() {
                   </p>
                 </div>
 
-                <div className="mt-5 flex items-center gap-2.5 border-t border-hairline/75 pt-4">
-                  <Link
-                    to={getDemoRouteForTemplate(template.id)}
-                    data-testid={`template-try-demo-${template.id}`}
-                    aria-label={`Try Live Demo for ${template.title}`}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-gold/80 hover:bg-parchment whitespace-nowrap"
-                  >
-                    <Play className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Try Live Demo</span>
-                  </Link>
+                <div className="mt-5 flex items-center border-t border-hairline/75 pt-4">
                   <Link
                     to={`/create?template=${template.id}`}
                     aria-label={`Create This — ${template.title}`}
-                    className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${accent.createBtn}`}
+                    className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${accent.createBtn}`}
                   >
                     <span>Create This</span>
                     <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -174,7 +164,7 @@ export function GiftGallerySection() {
         </div>
 
         {/* Quiet Closing Prompt */}
-        <div className="mt-12 flex flex-col items-center justify-center gap-3 text-center sm:flex-row">
+        <div className="mt-14 flex flex-col items-center justify-center gap-3.5 text-center sm:flex-row">
           <p className="text-sm text-ink/85">
             Want to build your own combination from a blank craft desk?
           </p>

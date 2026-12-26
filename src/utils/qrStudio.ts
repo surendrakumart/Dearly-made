@@ -95,7 +95,7 @@ export function resolveQrDestinationUrl(
     const normalized = normalizeCustomQrUrl(customInput);
     if (normalized) return normalized;
   }
-  return giftUrl.trim() || 'https://dearly-made.vercel.app/';
+  return giftUrl.trim() || 'https://adorelet.vercel.app/';
 }
 
 export interface ProjectPhotoChoice {

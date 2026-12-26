@@ -8,20 +8,18 @@ import {
   getCraftObjectById,
   toNullableOccasion,
 } from './craftTable';
-import { GIFT_TEMPLATES, filterTemplates, findGiftTemplateById } from './templates';
+import { GIFT_TEMPLATES, filterTemplates } from './templates';
 
-test('defines all 6 scrapbook craft table objects with exact preset routes and demo templates', () => {
+test('defines all 6 scrapbook craft table objects with exact preset routes', () => {
   assert.equal(CRAFT_TABLE_OBJECTS.length, 6);
 
   const letters = getCraftObjectById('letters');
   assert.equal(letters.status, 'active');
   assert.equal(letters.createHref, '/create?preset=letter');
-  assert.ok(findGiftTemplateById(letters.demoTemplateId));
 
   const bouquets = getCraftObjectById('bouquets');
   assert.equal(bouquets.status, 'active');
   assert.equal(bouquets.createHref, '/create?preset=bouquet');
-  assert.ok(findGiftTemplateById(bouquets.demoTemplateId));
 
   const surprises = getCraftObjectById('surprises');
   assert.equal(surprises.status, 'active');

@@ -1,5 +1,4 @@
 import { getSupabaseClient } from '../lib/supabase';
-import { isDemoGiftId } from './demoGifts';
 import {
   getDaysUntilGiftExpiry,
   isGiftExpired,
@@ -36,7 +35,7 @@ export interface SupabaseTelemetryClientLike {
 export interface RecordGiftViewResult {
   called: boolean;
   ok: boolean;
-  reason?: 'demo' | 'empty_slug' | 'already_recorded' | 'unconfigured' | 'error';
+  reason?: 'empty_slug' | 'already_recorded' | 'unconfigured' | 'error';
   errorMessage?: string;
 }
 
@@ -72,7 +71,7 @@ function getViewSessionKey(slug: string): string {
 /**
  * Calls the Supabase RPC `increment_gift_view(gift_slug)` at most once per
  * browser session (guarded by `sessionStorage`) when a recipient unwraps a
- * shared keepsake. Demo gifts are intentionally skipped.
+ * shared keepsake.
  */
 export async function recordGiftViewOnce(
   slug: string,
@@ -84,9 +83,6 @@ export async function recordGiftViewOnce(
   const cleanSlug = typeof slug === 'string' ? slug.trim() : '';
   if (!cleanSlug) {
     return { called: false, ok: false, reason: 'empty_slug' };
-  }
-  if (isDemoGiftId(cleanSlug)) {
-    return { called: false, ok: true, reason: 'demo' };
   }
 
   const storage =

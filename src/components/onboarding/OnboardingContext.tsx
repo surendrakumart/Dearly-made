@@ -15,6 +15,7 @@ import {
   isOnboardingExcludedRoute,
   loadOnboardingState,
   resolveAvailableStepIndex,
+  resolvePostTutorialRedirectPath,
   saveOnboardingState,
   type OnboardingState,
 } from '../../utils/onboardingState';
@@ -133,13 +134,25 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     [persistState]
   );
 
+  const completeAndRedirectHome = useCallback(
+    (tourId: TourId | null) => {
+      clearPendingTransition();
+      setActiveTour(null);
+      markTourCompleted(tourId);
+      const target = resolvePostTutorialRedirectPath();
+      if (location.pathname !== target) {
+        navigate(target);
+      }
+    },
+    [clearPendingTransition, markTourCompleted, location.pathname, navigate]
+  );
+
   const activateStepWithFallback = useCallback(
     (tourId: TourId, candidateIndex: number, direction: 1 | -1) => {
       clearPendingTransition();
       const steps = getStepsForTour(tourId);
       if (candidateIndex < 0 || candidateIndex >= steps.length) {
-        setActiveTour(null);
-        markTourCompleted(tourId);
+        completeAndRedirectHome(tourId);
         return;
       }
 
@@ -176,8 +189,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         );
 
         if (nextAvailable === null) {
-          setActiveTour(null);
-          markTourCompleted(tourId);
+          completeAndRedirectHome(tourId);
           return;
         }
         activateStepWithFallback(tourId, nextAvailable, direction);
@@ -185,7 +197,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
 
       transitionTimerRef.current = window.setTimeout(pollForTarget, 30);
     },
-    [clearPendingTransition, markTourCompleted]
+    [clearPendingTransition, completeAndRedirectHome]
   );
 
   const startTour = useCallback(
@@ -229,12 +241,11 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     if (!activeTour) return;
     const steps = getStepsForTour(activeTour);
     if (stepIndex + 1 >= steps.length) {
-      setActiveTour(null);
-      markTourCompleted(activeTour);
+      completeAndRedirectHome(activeTour);
       return;
     }
     activateStepWithFallback(activeTour, stepIndex + 1, 1);
-  }, [activeTour, stepIndex, activateStepWithFallback, markTourCompleted]);
+  }, [activeTour, stepIndex, activateStepWithFallback, completeAndRedirectHome]);
 
   const prevStep = useCallback(() => {
     if (!activeTour) return;
@@ -243,18 +254,12 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   }, [activeTour, stepIndex, activateStepWithFallback]);
 
   const skipTour = useCallback(() => {
-    clearPendingTransition();
-    const current = activeTour;
-    setActiveTour(null);
-    markTourCompleted(current);
-  }, [activeTour, clearPendingTransition, markTourCompleted]);
+    completeAndRedirectHome(activeTour);
+  }, [activeTour, completeAndRedirectHome]);
 
   const finishTour = useCallback(() => {
-    clearPendingTransition();
-    const current = activeTour;
-    setActiveTour(null);
-    markTourCompleted(current);
-  }, [activeTour, clearPendingTransition, markTourCompleted]);
+    completeAndRedirectHome(activeTour);
+  }, [activeTour, completeAndRedirectHome]);
 
   const openWelcomeModal = useCallback(() => {
     if (excluded) return;
@@ -266,7 +271,11 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   const closeWelcomeModal = useCallback(() => {
     setWelcomeOpen(false);
     persistState((prev) => ({ ...prev, welcomeSeen: true }));
-  }, [persistState]);
+    const target = resolvePostTutorialRedirectPath();
+    if (location.pathname !== target) {
+      navigate(target);
+    }
+  }, [persistState, location.pathname, navigate]);
 
   const startFromWelcome = useCallback(() => {
     setWelcomeOpen(false);

@@ -148,6 +148,10 @@ export function isOnboardingExcludedRoute(
   return false;
 }
 
+export function resolvePostTutorialRedirectPath(): string {
+  return '/';
+}
+
 export function resolveAvailableStepIndex<T extends { id: string }>(
   steps: readonly T[],
   startIndex: number,

@@ -12,6 +12,7 @@ import {
   countStemsForItem,
   createDefaultBouquetData,
   createSeededRng,
+  createStarterBouquetItems,
   getNextArrangement,
   getNextBouquetSeed,
   getNextGreenery,
@@ -23,23 +24,18 @@ import {
   updateStemMemoryNote,
 } from './bouquet';
 
-test('default bouquet initializes a balanced 8-stem wrapped florist starter with silk bow and warm kraft paper', () => {
+test('default bouquet initializes empty from scratch with zero starter stems, greenery, or bow tie', () => {
   const fresh = createDefaultBouquetData();
   assert.equal(fresh.mode, 'quick');
   assert.equal(fresh.arrangement, 'classic_cascade');
   assert.equal(fresh.wrapEnabled, true);
   assert.equal(fresh.wrapStyle, 'warm_kraft');
-  assert.equal(fresh.greeneryId, 'eucalyptus');
-  assert.equal(fresh.tie.type, 'bow');
-  assert.equal(fresh.tie.id, 'dusty-pink');
+  assert.equal(fresh.greeneryId, 'none');
+  assert.equal(fresh.tie.type, 'none');
+  assert.equal(fresh.tie.id, '');
   assert.equal(fresh.seed, 1);
-
-  // 1 focal + 2 medium + 2 fillers + 3 greenery sprigs = 8 stems
-  const flowers = fresh.items.filter((i) => i.kind === 'flower');
-  const fillers = fresh.items.filter((i) => i.kind === 'filler');
-  assert.equal(flowers.length, 3);
-  assert.equal(fillers.length, 2);
-  assert.equal(getTotalVisualStemCount(fresh), 8);
+  assert.equal(fresh.items.length, 0);
+  assert.equal(getTotalVisualStemCount(fresh), 0);
 });
 
 test('adds, removes, recolors, and clears stems cleanly', () => {
@@ -71,7 +67,10 @@ test('adds, removes, recolors, and clears stems cleanly', () => {
 });
 
 test('all stems & greenery pin to ONE shared bottom-center convergence anchor with strict z-index bands', () => {
-  const bouquet = createDefaultBouquetData();
+  const bouquet = createDefaultBouquetData({
+    greeneryId: 'eucalyptus',
+    items: createStarterBouquetItems(),
+  });
   const greenery = computeGreeneryPlacements(
     bouquet.greeneryId,
     bouquet.arrangement,
@@ -124,7 +123,9 @@ test('seeded PRNG is deterministic per seed and reshuffles smoothly on new arran
   assert.equal(rngA(), rngB());
   assert.equal(rngA(), rngB());
 
-  const bouquet = createDefaultBouquetData();
+  const bouquet = createDefaultBouquetData({
+    items: createStarterBouquetItems(),
+  });
   const run1 = computeStemPlacements(bouquet.items, 'classic_cascade', 1);
   const run1Again = computeStemPlacements(bouquet.items, 'classic_cascade', 1);
   assert.deepEqual(run1, run1Again);

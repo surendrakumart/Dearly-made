@@ -24,7 +24,6 @@ import {
   MailOpen,
   Music2,
   Pencil,
-  Play,
   Plus,
   QrCode,
   Receipt,
@@ -341,7 +340,7 @@ export function DashboardPage() {
   return (
     <div
       data-testid="creator-dashboard-page"
-      className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8"
+      className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
     >
       {/* Header Row */}
       <header
@@ -447,7 +446,7 @@ export function DashboardPage() {
       <section
         aria-label="Adorelet Premium Pass"
         data-testid="dashboard-premium-card"
-        className="card-paper mt-6 flex flex-col justify-between gap-4 rounded-2xl border border-[#C4A468]/70 bg-[#FAF7F0] p-4 shadow-2xs sm:flex-row sm:items-center sm:p-5"
+        className="card-paper mt-8 flex flex-col justify-between gap-4 rounded-2xl border border-[#C4A468]/70 bg-[#FAF7F0] p-5 shadow-2xs sm:flex-row sm:items-center sm:p-6"
       >
         {hasActivePremiumPass && premiumPass ? (
           <>
@@ -556,7 +555,7 @@ export function DashboardPage() {
           role="tablist"
           aria-label="Filter keepsakes by status"
           data-testid="dashboard-filter-tabs"
-          className="mt-6 flex flex-wrap items-center justify-between gap-3"
+          className="mt-8 flex flex-wrap items-center justify-between gap-3"
         >
           <div className="inline-flex items-center rounded-full border border-[#D8C39E]/90 bg-[#FAF7F0] p-1 shadow-2xs">
             {filterTabs.map((tab) => {
@@ -686,7 +685,7 @@ export function DashboardPage() {
             No keepsakes crafted yet
           </h2>
           <p className="mt-2 max-w-md text-sm leading-relaxed text-ink-muted">
-            Seal a handwritten letter, wrap a watercolor bouquet, or unwrap a live sample gift before starting your own.
+            Seal a handwritten letter, wrap a watercolor bouquet, or arrange framed Polaroids before sharing your link.
           </p>
 
           <div className="mt-7 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
@@ -697,13 +696,6 @@ export function DashboardPage() {
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Create Your First Gift</span>
-            </Link>
-            <Link
-              to="/gift/demo-sunday-letter"
-              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full border border-hairline bg-ivory px-6 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-gold/80 hover:bg-parchment whitespace-nowrap"
-            >
-              <Play className="h-3.5 w-3.5 text-rose-deep" aria-hidden="true" />
-              <span>Experience an Unwrap</span>
             </Link>
           </div>
         </section>
@@ -740,8 +732,8 @@ export function DashboardPage() {
           </div>
         </section>
       ) : (
-        <section aria-label="Saved gifts" className="mt-6">
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <section aria-label="Saved gifts" className="mt-8">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {visibleRecords.map((record) => {
               const { project: gift, slug, lifecycleStatus } = record;
               const isFinalised = lifecycleStatus === 'finalised';
@@ -770,7 +762,7 @@ export function DashboardPage() {
                   data-testid="dashboard-gift-card"
                   data-gift-id={slug}
                   data-gift-status={lifecycleStatus}
-                  className="card-paper flex flex-col justify-between rounded-2xl border border-[#D8C39E]/80 p-5 shadow-[var(--shadow-card)] transition-transform duration-200 hover:-translate-y-0.5"
+                  className="card-paper flex flex-col justify-between rounded-2xl border border-[#D8C39E]/80 p-5 shadow-[var(--shadow-card)] transition-transform duration-200 hover:-translate-y-0.5 sm:p-6"
                 >
                   <div>
                     {/* Top Row: Opening Vessel badge & Draft / Published / Expired status */}
@@ -1115,7 +1107,7 @@ export function DashboardPage() {
         aria-labelledby="payment-history-heading"
         data-testid="dashboard-payment-history"
         data-tour="dashboard-payment-history"
-        className="mt-12 border-t border-[#233329]/15 pt-8"
+        className="mt-14 border-t border-[#233329]/15 pt-10"
       >
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>

@@ -88,7 +88,7 @@ export function VisualQrCodeCard({ project }: VisualQrCodeCardProps) {
     const origin =
       typeof window !== 'undefined' && window.location.origin
         ? window.location.origin
-        : 'https://dearly-made.vercel.app';
+        : 'https://adorelet.vercel.app';
     return `${origin}/gift/${encodeURIComponent(project.id)}`;
   }, [project.id]);
 

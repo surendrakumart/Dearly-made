@@ -383,7 +383,7 @@ export function VintageMailerReveal({
                 aria-hidden="true"
                 className="flex h-12 w-12 -rotate-12 flex-col items-center justify-center rounded-full border border-dashed border-crimson/55 text-[7px] font-bold uppercase tracking-wider text-crimson/75"
               >
-                <span>DEARLY</span>
+                <span>ADORELET</span>
                 <span>POST</span>
               </div>
 

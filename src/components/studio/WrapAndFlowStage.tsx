@@ -347,7 +347,7 @@ export function WrapAndFlowStage({
     const origin =
       typeof window !== 'undefined' && window.location.origin
         ? window.location.origin
-        : 'https://dearly-made.vercel.app';
+        : 'https://adorelet.vercel.app';
     return `${origin}/gift/${project.id}`;
   }, [project.id]);
 
@@ -546,11 +546,11 @@ export function WrapAndFlowStage({
       </header>
 
       {/* Main Content: 2-Column Desktop / Stacked Mobile */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:py-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:py-10">
         {/* Slim 3-Step Sub-Navigation Header */}
         <div
           data-testid="wrap-substep-header"
-          className="mb-6 rounded-3xl border border-hairline bg-ivory/90 p-4 shadow-2xs sm:p-5"
+          className="mb-8 rounded-3xl border border-hairline bg-ivory/90 p-5 shadow-2xs sm:p-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -608,14 +608,14 @@ export function WrapAndFlowStage({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-7">
+        <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-start lg:gap-8">
           {/* LEFT COLUMN: Sequential Sub-Screens (1, 2, or 3) */}
-          <div className="space-y-6 lg:col-span-7">
+          <div className="space-y-7 lg:col-span-7">
             {/* ==============================================================
                 WRAP SCREEN 1 — OPENING & LOCK
                ============================================================== */}
             {wrapStep === 1 && (
-              <div data-testid="wrap-screen-1" className="space-y-6">
+              <div data-testid="wrap-screen-1" className="space-y-7">
                 {/* 1A. OPENING STYLE & KEEPSAKE BOX */}
                 <section
                   aria-labelledby="wrap-opening-heading"

@@ -53,7 +53,6 @@ import {
   ClosingKeepsakeCtaCard,
   TopRightCreatePill,
 } from './RecipientCreateCtas';
-import { isDemoGiftId } from '../../utils/demoGifts';
 import {
   buildStoryChapterScreens,
   normalizeDigicamCoverConfig,
@@ -620,8 +619,6 @@ export function GiftExperience({
     </ErrorBoundary>
   );
 
-  const isStandaloneDemo = mode === 'standalone' && isDemoGiftId(project.id);
-
   // When Memory Universe (3D Galaxy on Images) is unlocked as the final non-finale chapter
   if (
     stage === 'revealed' &&
@@ -745,27 +742,6 @@ export function GiftExperience({
 
       {/* Style 2: Top-Right Corner Wax-Seal Pill (ONLY after unwrapping completes on /gift/:slug) */}
       {showPostUnwrapReferral && <TopRightCreatePill />}
-
-      {/* Non-overlapping Live Demo Action Bar */}
-      {isStandaloneDemo && (
-        <div
-          data-testid="demo-cta-bar"
-          className={`relative z-20 mb-5 flex w-full max-w-2xl items-center justify-between gap-3 rounded-full border px-3.5 py-1.5 backdrop-blur-sm ${bgPreset.controlSurfaceClass}`}
-        >
-          <span
-            className={`pl-1.5 text-[11px] font-medium tracking-wide ${bgPreset.secondaryTextClass}`}
-          >
-            Interactive Demo
-          </span>
-          <Link
-            to={`/create?demo=${encodeURIComponent(project.id)}`}
-            data-testid="demo-make-like-this-btn"
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#233329] px-4 py-1.5 text-xs font-semibold text-[#FAF7F0] shadow-xs transition-colors hover:bg-[#19271F] whitespace-nowrap"
-          >
-            <span>Make One Like This &rarr;</span>
-          </Link>
-        </div>
-      )}
 
       {/* Top header shown when chapters are revealed */}
       <div className="relative z-10 w-full max-w-2xl">

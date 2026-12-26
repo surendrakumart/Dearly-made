@@ -31,7 +31,7 @@ describe('authHelpers', () => {
   it('validates email addresses cleanly', () => {
     assert.equal(validateEmailAddress(''), 'Please enter your email address.');
     assert.equal(validateEmailAddress('not-an-email'), 'Please enter a valid email address.');
-    assert.equal(validateEmailAddress('clara@dearlymade.com'), null);
+    assert.equal(validateEmailAddress('clara@adorelet.app'), null);
   });
 
   it('enforces 6+ chars, at least 1 letter and 1 number on signup passwords', () => {

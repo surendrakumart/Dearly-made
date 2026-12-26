@@ -76,7 +76,7 @@ export function canExposeShareLink(
 
 export function resolveShareableGiftUrl(
   project?: Pick<GiftProject, 'id' | 'status' | 'expiresAt'> | null,
-  origin: string = 'https://dearly-made.vercel.app',
+  origin: string = 'https://adorelet.vercel.app',
   nowMs: number = Date.now()
 ): string | null {
   if (!canExposeShareLink(project, nowMs) || !project) {

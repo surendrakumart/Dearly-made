@@ -47,7 +47,7 @@ export function RetroDigicamCoverCard({
               className="inline-block h-2.5 w-2.5 rounded-full bg-gradient-to-br from-[#6EE7B7] to-[#10B981] shadow-[0_0_8px_rgba(16,185,129,0.65)]"
             />
             <span className="font-mono text-[10px] font-bold tracking-[0.22em] text-[#4B525A]">
-              DEARLY DIGICAM · 4.2MP
+              ADORELET DIGICAM · 4.2MP
             </span>
           </div>
 

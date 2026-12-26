@@ -31,7 +31,6 @@ import {
   saveDraftToStorage,
   type GiftProject,
 } from '../utils/giftProject';
-import { DEMO_GIFTS } from '../utils/demoGifts';
 import { DEFAULT_PHOTO_CROP } from '../utils/chaptersMedia';
 
 function createMemoryStorage(): Storage {
@@ -259,18 +258,10 @@ test('saveGiftToCloudOrLocal upserts to Supabase by slug, supports re-saving edi
   assert.ok(offlineRes.errorMessage);
 });
 
-test('loadGiftBySlug resolves demo slugs first, then Supabase cloud with normalization, then localStorage fallback', async () => {
+test('loadGiftBySlug resolves Supabase cloud with normalization, then localStorage fallback', async () => {
   const storage = createMemoryStorage();
 
-  // 1. Built-in demo slug resolves immediately without touching Supabase
-  const demoRes = await loadGiftBySlug(DEMO_GIFTS[0].id, {
-    client: null,
-    storage,
-  });
-  assert.equal(demoRes.source, 'demo');
-  assert.ok(demoRes.project);
-
-  // 2. Remote Supabase gift loads and normalizes legacy photos missing crop/frameStyle
+  // 1. Remote Supabase gift loads and normalizes legacy photos missing crop/frameStyle
   const legacyProject = createProjectFromScratch();
   legacyProject.id = 'gift-cloud-slug-1';
   legacyProject.chapters.push({

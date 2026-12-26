@@ -104,15 +104,9 @@ test('resolves query params for templates and presets including polaroids, music
     ['letter', 'bouquet', 'finale']
   );
 
-  const draftRoute = resolveInitialStudioRoute(null, null, 'gift-123', null);
+  const draftRoute = resolveInitialStudioRoute(null, null, 'gift-123');
   assert.equal(draftRoute.skipPicker, true);
   assert.equal(draftRoute.draftId, 'gift-123');
-
-  const demoRoute = resolveInitialStudioRoute(null, null, null, 'demo-memory-scrapbook');
-  assert.equal(demoRoute.skipPicker, true);
-  assert.equal(demoRoute.demoId, 'demo-memory-scrapbook');
-  assert.deepEqual(demoRoute.items, ['polaroids', 'music', 'finale', 'wrap']);
-  assert.equal(demoRoute.initialCanvasTab, 'polaroids');
 });
 
 test('applySelectedItemsToProject keeps only selected chapters, preserves custom order, and syncs lock state', () => {

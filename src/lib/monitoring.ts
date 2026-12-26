@@ -62,7 +62,7 @@ export function sanitizeUrlForTelemetry(rawUrl: string): string {
     const isAbsolute = /^https?:\/\//i.test(rawUrl);
     const parsed = new URL(
       rawUrl,
-      isAbsolute ? undefined : 'https://dearly-made.vercel.app'
+      isAbsolute ? undefined : 'https://adorelet.vercel.app'
     );
     parsed.hash = '';
     for (const key of [...parsed.searchParams.keys()]) {
@@ -222,7 +222,7 @@ function captureEvent(
   if (sentryEnabled) {
     try {
       Sentry.withScope((scope) => {
-        scope.setTag('dearly_event', eventName);
+        scope.setTag('adorelet_event', eventName);
         for (const [k, v] of Object.entries(safeTags)) {
           scope.setTag(k, v);
         }

@@ -3,7 +3,6 @@ import {
   ArrowRight,
   FolderHeart,
   Layers,
-  Play,
 } from 'lucide-react';
 import { useSavedGiftsCount } from '../../hooks/useSavedGiftsCount';
 
@@ -32,7 +31,7 @@ export function StartingPathsSection() {
     <section
       aria-labelledby="how-it-works-heading"
       data-testid="home-merged-guide-section"
-      className="border-b border-[#B0BFB1]/80 bg-[#BCC9BD]/55 py-12 sm:py-16"
+      className="border-b border-[#B0BFB1]/80 bg-[#BCC9BD]/55 py-16 sm:py-24"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:items-end">
@@ -56,12 +55,12 @@ export function StartingPathsSection() {
         <ol
           data-testid="home-micro-guide"
           aria-label="Three steps to craft a keepsake"
-          className="card-paper mt-7 grid grid-cols-1 divide-y divide-hairline/80 rounded-2xl border border-[#D8C39E]/80 shadow-[var(--shadow-card)] md:grid-cols-3 md:divide-x md:divide-y-0"
+          className="card-paper mt-10 grid grid-cols-1 divide-y divide-hairline/80 rounded-2xl border border-[#D8C39E]/80 shadow-[var(--shadow-card)] md:grid-cols-3 md:divide-x md:divide-y-0"
         >
           {CRAFT_STEPS.map((step) => (
             <li
               key={step.number}
-              className="flex items-start gap-3.5 px-5 py-5 sm:px-6"
+              className="flex items-start gap-4 px-6 py-7 sm:px-8"
             >
               <span
                 aria-hidden="true"
@@ -81,15 +80,15 @@ export function StartingPathsSection() {
           ))}
         </ol>
 
-        {/* Compact Quick-Entry Bar (Replaces redundant 4-card section) */}
+        {/* Compact Quick-Entry Bar */}
         <div
           data-testid="home-starting-paths"
-          className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3"
+          className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2"
         >
           <Link
             to="/create"
             data-testid="start-path-custom"
-            className="card-paper group flex min-h-[58px] items-center justify-between gap-3 rounded-2xl border border-[#D8C39E]/80 px-4 py-3 transition-colors hover:border-teal/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+            className="card-paper group flex min-h-[64px] items-center justify-between gap-3 rounded-2xl border border-[#D8C39E]/80 px-5 py-3.5 transition-colors hover:border-teal/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
           >
             <div className="flex min-w-0 items-center gap-3">
               <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-soft text-teal">
@@ -111,33 +110,9 @@ export function StartingPathsSection() {
           </Link>
 
           <Link
-            to="/gift/demo-sunday-letter"
-            data-testid="start-path-demo"
-            className="card-paper group flex min-h-[58px] items-center justify-between gap-3 rounded-2xl border border-[#D8C39E]/80 px-4 py-3 transition-colors hover:border-teal/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
-          >
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-soft text-rose-deep">
-                <Play className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink group-hover:text-teal-dark">
-                  Unwrap a Sample
-                </p>
-                <p className="truncate text-xs text-ink-muted">
-                  Experience the recipient view live
-                </p>
-              </div>
-            </div>
-            <ArrowRight
-              className="h-4 w-4 shrink-0 text-ink-subtle transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-teal"
-              aria-hidden="true"
-            />
-          </Link>
-
-          <Link
             to="/dashboard"
             data-testid="start-path-dashboard"
-            className="card-paper group flex min-h-[58px] items-center justify-between gap-3 rounded-2xl border border-[#D8C39E]/80 px-4 py-3 transition-colors hover:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+            className="card-paper group flex min-h-[64px] items-center justify-between gap-3 rounded-2xl border border-[#D8C39E]/80 px-5 py-3.5 transition-colors hover:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
           >
             <div className="flex min-w-0 items-center gap-3">
               <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gold-soft text-gold-deep">

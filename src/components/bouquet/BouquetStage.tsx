@@ -92,10 +92,12 @@ export function BouquetStage({
       data-wrap-style={data.wrapStyle ?? 'warm_kraft'}
       data-wrap-key={wrapAssets.key}
       data-stem-count={data.items.length}
-      className={`relative isolate mx-auto aspect-[3/4] select-none overflow-visible ${
+      className={`relative isolate mx-auto select-none overflow-visible ${
         compact
-          ? 'h-[37dvh] max-h-[300px] w-auto max-w-[260px] sm:max-w-[285px]'
-          : 'w-full max-w-[340px] sm:max-w-[380px]'
+          ? 'aspect-[3/4] h-[37dvh] max-h-[300px] w-auto max-w-[260px] sm:max-w-[285px]'
+          : isEmpty
+            ? 'flex w-full max-w-[340px] items-center justify-center py-2 sm:max-w-[380px]'
+            : 'aspect-[3/4] w-full max-w-[340px] sm:max-w-[380px]'
       }`}
     >
       {/* Layer 0: Soft ambient pastel halo behind the wrapped bouquet */}
@@ -150,7 +152,11 @@ export function BouquetStage({
       {isEmpty && (
         <div
           data-testid="bouquet-empty-state"
-          className="absolute inset-0 z-40 flex items-center justify-center p-4"
+          className={
+            compact
+              ? 'absolute inset-0 z-40 flex items-center justify-center p-4'
+              : 'relative z-40 flex w-full items-center justify-center px-4 py-3'
+          }
         >
           <div className="flex max-w-xs flex-col items-center rounded-3xl border border-dashed border-hairline/95 bg-ivory/90 px-6 py-8 text-center shadow-xs">
             <svg

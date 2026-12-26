@@ -287,7 +287,7 @@ export function isModuleInsideSubjectEllipse(
  * Generates an Error Correction Level H QR matrix using `qrcode-generator`.
  */
 export function generateVisualQrMatrix(rawValue: string): QrMatrixData {
-  const normalized = normalizeCustomQrUrl(rawValue) || 'https://dearly-made.vercel.app/';
+  const normalized = normalizeCustomQrUrl(rawValue) || 'https://adorelet.vercel.app/';
   const qr = qrcode(0, 'H');
   qr.addData(normalized);
   qr.make();
@@ -358,7 +358,7 @@ export function renderVisualQrToCanvas(params: {
   const { canvas, url, image } = params;
   const size = params.size ?? VISUAL_QR_CANVAS_SIZE;
   const safeSettings = clampVisualQrSettings(params.settings);
-  const targetUrl = normalizeCustomQrUrl(url) || 'https://dearly-made.vercel.app/';
+  const targetUrl = normalizeCustomQrUrl(url) || 'https://adorelet.vercel.app/';
   const matrix = generateVisualQrMatrix(targetUrl);
 
   canvas.width = size;
@@ -504,7 +504,7 @@ export function renderAutoVisualQrToCanvas(params: {
       params.zoomPercent ?? DEFAULT_VISUAL_QR_ZOOM_PERCENT
     ) / 100;
   const targetUrl =
-    normalizeCustomQrUrl(url) || 'https://dearly-made.vercel.app/';
+    normalizeCustomQrUrl(url) || 'https://adorelet.vercel.app/';
   const matrix = generateVisualQrMatrix(targetUrl);
 
   canvas.width = size;
@@ -648,7 +648,7 @@ export function verifyVisualQrPipelineHeadless(params: {
   const size = params.size ?? VISUAL_QR_CANVAS_SIZE;
   const safeSettings = clampVisualQrSettings(params.settings ?? {});
   const targetUrl =
-    normalizeCustomQrUrl(params.url) || 'https://dearly-made.vercel.app/';
+    normalizeCustomQrUrl(params.url) || 'https://adorelet.vercel.app/';
   const matrix = generateVisualQrMatrix(targetUrl);
 
   const rgba = new Uint8ClampedArray(size * size * 4);

@@ -73,7 +73,7 @@ export function QrCodeStudioCard({ project }: QrCodeStudioCardProps) {
   const origin =
     typeof window !== 'undefined'
       ? window.location.origin
-      : 'https://dearly-made.vercel.app';
+      : 'https://adorelet.vercel.app';
   const giftUrl = `${origin}/gift/${encodeURIComponent(project.id)}`;
 
   const activeEncodedUrl = useMemo(

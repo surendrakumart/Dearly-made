@@ -26,7 +26,7 @@ export function DashboardQrModal({
   const shareUrl = record
     ? typeof window !== 'undefined'
       ? `${window.location.origin}/gift/${record.slug}`
-      : `https://dearly-made.vercel.app/gift/${record.slug}`
+      : `https://adorelet.vercel.app/gift/${record.slug}`
     : '';
 
   useEffect(() => {

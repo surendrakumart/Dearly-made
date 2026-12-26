@@ -28,7 +28,7 @@ test('Implicit heart geometry encloses center and upper lobes while excluding ou
 });
 
 test('Heart QR Code decodes accurately with jsQR across all 3 palettes with decorative heart-edge modules', () => {
-  const sampleUrl = 'https://dearly-made.vercel.app/gift/heart-keepsake-2026';
+  const sampleUrl = 'https://adorelet.vercel.app/gift/heart-keepsake-2026';
 
   for (const palette of HEART_QR_PALETTES) {
     const result = verifyHeartQrPipelineHeadless({

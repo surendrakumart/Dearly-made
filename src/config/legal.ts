@@ -7,6 +7,6 @@ export const EFFECTIVE_DATE = 'December 2026';
  * and the Creator Help panel. Update this value before going public if you use a
  * different domain inbox.
  */
-export const SUPPORT_EMAIL = 'dearlymade.support@gmail.com';
+export const SUPPORT_EMAIL = 'adorelet.support@gmail.com';
 export const SUPPORT_RESPONSE_WINDOW = 'Within 1–2 business days';
 export const COPYRIGHT_YEAR = 2026;

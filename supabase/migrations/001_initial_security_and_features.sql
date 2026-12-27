@@ -92,12 +92,17 @@ CREATE POLICY "Owners can read own gifts"
   TO authenticated
   USING (auth.uid() = user_id);
 
--- Authenticated owners can insert gifts scoped strictly to their own user_id
+-- Authenticated owners can insert gifts scoped strictly to their own user_id while in draft status
 CREATE POLICY "Owners can insert own gifts"
   ON public.gifts
   FOR INSERT
   TO authenticated
-  WITH CHECK (auth.uid() = user_id);
+  WITH CHECK (
+    auth.uid() = user_id
+    AND status = 'draft'
+    AND finalised_at IS NULL
+    AND expires_at IS NULL
+  );
 
 -- Authenticated owners can update their own gifts ONLY while still in draft status
 CREATE POLICY "Owners can update own draft gifts"
@@ -105,7 +110,12 @@ CREATE POLICY "Owners can update own draft gifts"
   FOR UPDATE
   TO authenticated
   USING (auth.uid() = user_id AND status = 'draft')
-  WITH CHECK (auth.uid() = user_id);
+  WITH CHECK (
+    auth.uid() = user_id
+    AND status = 'draft'
+    AND finalised_at IS NULL
+    AND expires_at IS NULL
+  );
 
 -- Authenticated owners can delete only their own gifts
 CREATE POLICY "Owners can delete own gifts"

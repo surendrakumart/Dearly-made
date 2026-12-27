@@ -182,7 +182,7 @@ test('greenery cycles independently and normalizeBouquetData upgrades legacy pay
   assert.equal(normalized.arrangement, 'classic_cascade');
 });
 
-test('getBouquetWrapAssets maps all 4 paper wraps to /wraps/{key}-back.png and -front.png', async () => {
+test('getBouquetWrapAssets maps all 4 paper wraps to /wraps/{key}-back.webp and -front.webp', async () => {
   const { BOUQUET_WRAP_STYLES, getBouquetWrapAssets } = await import('./bouquet');
   assert.equal(BOUQUET_WRAP_STYLES.length, 4);
 
@@ -192,23 +192,23 @@ test('getBouquetWrapAssets maps all 4 paper wraps to /wraps/{key}-back.png and -
   > = {
     warm_kraft: {
       key: 'kraft',
-      backSrc: '/wraps/kraft-back.png',
-      frontSrc: '/wraps/kraft-front.png',
+      backSrc: '/wraps/kraft-back.webp',
+      frontSrc: '/wraps/kraft-front.webp',
     },
     blush_ivory: {
       key: 'blush',
-      backSrc: '/wraps/blush-back.png',
-      frontSrc: '/wraps/blush-front.png',
+      backSrc: '/wraps/blush-back.webp',
+      frontSrc: '/wraps/blush-front.webp',
     },
     muted_sage: {
       key: 'sage',
-      backSrc: '/wraps/sage-back.png',
-      frontSrc: '/wraps/sage-front.png',
+      backSrc: '/wraps/sage-back.webp',
+      frontSrc: '/wraps/sage-front.webp',
     },
     champagne_cotton: {
       key: 'champagne',
-      backSrc: '/wraps/champagne-back.png',
-      frontSrc: '/wraps/champagne-front.png',
+      backSrc: '/wraps/champagne-back.webp',
+      frontSrc: '/wraps/champagne-front.webp',
     },
   };
 

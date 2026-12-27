@@ -89,7 +89,7 @@ export function LoginDeskCollage({
         >
           {/* Layer 1: Sage Watercolor Back Wrap */}
           <WrapPicture
-            src="/wraps/sage-back.png"
+            src="/wraps/sage-back.webp"
             className="absolute inset-0 block h-full w-full"
             imgClassName="h-full w-full object-contain"
           />
@@ -146,7 +146,7 @@ export function LoginDeskCollage({
 
           {/* Layer 3: Sage Watercolor Front Wrap Sleeve */}
           <WrapPicture
-            src="/wraps/sage-front.png"
+            src="/wraps/sage-front.webp"
             className="absolute inset-0 block h-full w-full"
             imgClassName="h-full w-full object-contain"
           />

@@ -79,7 +79,7 @@ DECLARE
   v_inserted BOOLEAN := FALSE;
 BEGIN
   IF p_user_id IS NULL OR v_clean_txnid = '' THEN
-    RETURN jsonb_build_object(
+    RETURN pg_catalog.jsonb_build_object(
       'ok', false,
       'code', 'INVALID_INPUT',
       'reason', 'Missing user ID or transaction ID.'
@@ -130,10 +130,10 @@ BEGIN
       AND premium_pass_id IS NULL;
   END IF;
 
-  RETURN jsonb_build_object(
+  RETURN pg_catalog.jsonb_build_object(
     'ok', true,
     'already_granted', NOT v_inserted,
-    'pass', jsonb_build_object(
+    'pass', pg_catalog.jsonb_build_object(
       'id', v_pass.id,
       'user_id', v_pass.user_id,
       'txnid', v_pass.txnid,
@@ -147,7 +147,7 @@ BEGIN
 END;
 $$;
 
--- 4. Atomic RPC: Consume 1 gift credit from an active Adorelet Premium Pass & finalise gift
+-- 4. Atomic RPC: Consume 1 gift credit from an active Adorelet Premium Pass & finalise gift (unlimited features)
 CREATE OR REPLACE FUNCTION public.consume_adorelet_premium_gift(
   p_user_id UUID,
   p_gift_id UUID,
@@ -167,6 +167,7 @@ AS $$
 DECLARE
   v_now TIMESTAMPTZ := COALESCE(p_finalised_at, pg_catalog.now());
   v_gift_expires TIMESTAMPTZ := COALESCE(p_expires_at, v_now + INTERVAL '90 days');
+  v_caller_uid UUID := auth.uid();
   v_gift public.gifts%ROWTYPE;
   v_pass public.premium_passes%ROWTYPE;
   v_remaining INTEGER;
@@ -174,23 +175,33 @@ DECLARE
   v_audit_txnid TEXT;
 BEGIN
   IF p_user_id IS NULL OR p_gift_id IS NULL THEN
-    RETURN jsonb_build_object(
+    RETURN pg_catalog.jsonb_build_object(
       'ok', false,
       'code', 'INVALID_INPUT',
       'reason', 'Missing user or gift identifier.'
     );
   END IF;
 
-  IF p_feature_count IS NULL OR p_feature_count < 1 OR p_feature_count > 5 THEN
-    RETURN jsonb_build_object(
+  IF v_caller_uid IS NOT NULL AND v_caller_uid <> p_user_id THEN
+    RETURN pg_catalog.jsonb_build_object(
       'ok', false,
-      'code', 'INVALID_FEATURE_COUNT',
-      'reason', 'Gifts require between 1 and 5 features.'
+      'code', 'UNAUTHORIZED',
+      'reason', 'You do not have permission to publish this gift.'
     );
   END IF;
 
-  IF p_features IS NULL OR jsonb_typeof(p_features) <> 'array' OR jsonb_array_length(p_features) <> p_feature_count THEN
-    RETURN jsonb_build_object(
+  IF p_feature_count IS NULL OR p_feature_count < 1 THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'ok', false,
+      'code', 'INVALID_FEATURE_COUNT',
+      'reason', 'Gifts require at least 1 feature.'
+    );
+  END IF;
+
+  IF p_features IS NULL
+     OR pg_catalog.jsonb_typeof(p_features) <> 'array'
+     OR pg_catalog.jsonb_array_length(p_features) <> p_feature_count THEN
+    RETURN pg_catalog.jsonb_build_object(
       'ok', false,
       'code', 'INVALID_FEATURES',
       'reason', 'Invalid keepsake features payload.'
@@ -206,15 +217,15 @@ BEGIN
   FOR UPDATE;
 
   IF NOT FOUND THEN
-    RETURN jsonb_build_object(
+    RETURN pg_catalog.jsonb_build_object(
       'ok', false,
       'code', 'GIFT_NOT_FOUND',
       'reason', 'Gift draft not found for this account.'
     );
   END IF;
 
-  IF v_gift.status = 'finalised' OR v_gift.active_payment_status = 'paid' THEN
-    RETURN jsonb_build_object(
+  IF v_gift.status <> 'draft' OR v_gift.active_payment_status = 'paid' THEN
+    RETURN pg_catalog.jsonb_build_object(
       'ok', false,
       'code', 'ALREADY_FINALISED',
       'reason', 'This keepsake has already been finalised.'
@@ -242,7 +253,7 @@ BEGIN
   FOR UPDATE;
 
   IF NOT FOUND THEN
-    RETURN jsonb_build_object(
+    RETURN pg_catalog.jsonb_build_object(
       'ok', false,
       'code', 'NO_ACTIVE_PREMIUM_PASS',
       'reason', 'No active Adorelet Premium pass with remaining gifts was found.'
@@ -256,7 +267,16 @@ BEGIN
   SET gifts_remaining = v_remaining,
       status = v_next_pass_status,
       updated_at = v_now
-  WHERE id = v_pass.id;
+  WHERE id = v_pass.id
+    AND gifts_remaining > 0;
+
+  IF NOT FOUND THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'ok', false,
+      'code', 'NO_ACTIVE_PREMIUM_PASS',
+      'reason', 'No active Adorelet Premium pass with remaining gifts was found.'
+    );
+  END IF;
 
   v_audit_txnid := 'PREM_' || pg_catalog.upper(pg_catalog.substr(pg_catalog.replace(pg_catalog.gen_random_uuid()::TEXT, '-', ''), 1, 18));
 
@@ -298,7 +318,7 @@ BEGIN
     'paid',
     v_now,
     true,
-    jsonb_build_object(
+    pg_catalog.jsonb_build_object(
       'source', 'adorelet_premium_rpc',
       'premium_pass_id', v_pass.id,
       'gifts_remaining_after', v_remaining,
@@ -321,10 +341,14 @@ BEGIN
     AND status = 'draft'
   RETURNING * INTO v_gift;
 
-  RETURN jsonb_build_object(
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Unable to finalise draft gift %', p_gift_id;
+  END IF;
+
+  RETURN pg_catalog.jsonb_build_object(
     'ok', true,
     'code', 'PUBLISHED_WITH_PREMIUM',
-    'gift', jsonb_build_object(
+    'gift', pg_catalog.jsonb_build_object(
       'id', v_gift.id,
       'slug', v_gift.slug,
       'title', v_gift.title,
@@ -334,7 +358,7 @@ BEGIN
       'expires_at', v_gift.expires_at,
       'purchased_features', v_gift.purchased_features
     ),
-    'pass', jsonb_build_object(
+    'pass', pg_catalog.jsonb_build_object(
       'id', v_pass.id,
       'gifts_total', v_pass.gifts_total,
       'gifts_remaining', v_remaining,

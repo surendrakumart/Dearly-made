@@ -38,18 +38,6 @@ export interface BouquetWrapOption {
 
 export const BOUQUET_WRAP_STYLES: BouquetWrapOption[] = [
   {
-    id: 'warm_kraft',
-    assetKey: 'kraft',
-    label: 'Warm Kraft',
-    description: 'Textured kraft butcher paper & blush silk bow',
-    paperLight: '#E7D5BA',
-    paperMid: '#D8BE9A',
-    paperDark: '#BE9E76',
-    foldShadow: '#9B7B54',
-    edgeHighlight: '#F4E8D6',
-    ribbonHex: '#D89AA4',
-  },
-  {
     id: 'blush_ivory',
     assetKey: 'blush',
     label: 'Blush & Ivory',
@@ -60,18 +48,6 @@ export const BOUQUET_WRAP_STYLES: BouquetWrapOption[] = [
     foldShadow: '#BC8F8C',
     edgeHighlight: '#FFFDF9',
     ribbonHex: '#C67B88',
-  },
-  {
-    id: 'muted_sage',
-    assetKey: 'sage',
-    label: 'Muted Sage',
-    description: 'Botanical matte sage paper & ivory chiffon',
-    paperLight: '#E4EBE2',
-    paperMid: '#C7D4C3',
-    paperDark: '#9EB09A',
-    foldShadow: '#7A8D76',
-    edgeHighlight: '#F4F7F2',
-    ribbonHex: '#E8DFCF',
   },
   {
     id: 'champagne_cotton',
@@ -85,11 +61,38 @@ export const BOUQUET_WRAP_STYLES: BouquetWrapOption[] = [
     edgeHighlight: '#FFFDF8',
     ribbonHex: '#C9A462',
   },
+  {
+    id: 'warm_kraft',
+    assetKey: 'kraft',
+    label: 'Warm Kraft',
+    description: 'Textured kraft butcher paper & blush silk bow',
+    paperLight: '#E7D5BA',
+    paperMid: '#D8BE9A',
+    paperDark: '#BE9E76',
+    foldShadow: '#9B7B54',
+    edgeHighlight: '#F4E8D6',
+    ribbonHex: '#D89AA4',
+  },
+  {
+    id: 'muted_sage',
+    assetKey: 'sage',
+    label: 'Muted Sage',
+    description: 'Botanical matte sage paper & ivory chiffon',
+    paperLight: '#E4EBE2',
+    paperMid: '#C7D4C3',
+    paperDark: '#9EB09A',
+    foldShadow: '#7A8D76',
+    edgeHighlight: '#F4F7F2',
+    ribbonHex: '#E8DFCF',
+  },
 ];
 
 export function getBouquetWrapMeta(style?: BouquetWrapStyle): BouquetWrapOption {
+  const targetId = style ?? 'warm_kraft';
   return (
-    BOUQUET_WRAP_STYLES.find((w) => w.id === style) ?? BOUQUET_WRAP_STYLES[0]
+    BOUQUET_WRAP_STYLES.find((w) => w.id === targetId) ??
+    BOUQUET_WRAP_STYLES.find((w) => w.id === 'warm_kraft') ??
+    BOUQUET_WRAP_STYLES[0]
   );
 }
 
@@ -101,8 +104,8 @@ export function getBouquetWrapAssets(style?: BouquetWrapStyle): {
   const meta = getBouquetWrapMeta(style);
   return {
     key: meta.assetKey,
-    backSrc: `/wraps/${meta.assetKey}-back.png`,
-    frontSrc: `/wraps/${meta.assetKey}-front.png`,
+    backSrc: `/wraps/${meta.assetKey}-back.webp`,
+    frontSrc: `/wraps/${meta.assetKey}-front.webp`,
   };
 }
 

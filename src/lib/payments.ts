@@ -151,7 +151,7 @@ export function writeLocalBillingState(state: LocalBillingState): void {
 interface RawPremiumPassRow {
   id: string;
   gifts_total?: number | null;
-  gifts_used?: number | null;
+  gifts_remaining?: number | null;
   starts_at?: string | null;
   expires_at?: string | null;
   status?: string | null;
@@ -161,9 +161,12 @@ export function normalizePremiumPassRow(
   row?: RawPremiumPassRow | null
 ): PremiumPassSummary | null {
   if (!row || !row.id) return null;
-  const giftsTotal = Number(row.gifts_total ?? 30);
-  const giftsUsed = Number(row.gifts_used ?? 0);
-  const giftsRemaining = Math.max(0, giftsTotal - giftsUsed);
+  const giftsTotal = Math.max(0, Number(row.gifts_total ?? 30));
+  const rawRemaining = Number(row.gifts_remaining ?? 0);
+  const giftsRemaining = Number.isFinite(rawRemaining)
+    ? Math.max(0, Math.min(giftsTotal, rawRemaining))
+    : 0;
+  const giftsUsed = Math.max(0, giftsTotal - giftsRemaining);
   const expiresMs = row.expires_at ? new Date(row.expires_at).getTime() : 0;
   const notExpired = !row.expires_at || (Number.isFinite(expiresMs) && expiresMs > Date.now());
   const active = row.status === 'active' && notExpired && giftsRemaining > 0;
@@ -230,7 +233,7 @@ export async function fetchUserBillingSummary(
         ? Promise.resolve({ data: null, error: null })
         : supabase
             .from('premium_passes')
-            .select('id, gifts_total, gifts_used, starts_at, expires_at, status')
+            .select('id, gifts_total, gifts_remaining, starts_at, expires_at, status')
             .eq('user_id', userId)
             .order('created_at', { ascending: false })
             .limit(5),

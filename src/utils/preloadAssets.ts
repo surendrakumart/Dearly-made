@@ -5,27 +5,27 @@ export const PRELOAD_BATCH_SIZE = 4;
 export const PRELOAD_FALLBACK_DELAY_MS = 300;
 
 export const WRAP_ASSET_PATHS: readonly string[] = [
-  '/wraps/kraft-back.png',
-  '/wraps/kraft-front.png',
-  '/wraps/blush-back.png',
-  '/wraps/blush-front.png',
-  '/wraps/sage-back.png',
-  '/wraps/sage-front.png',
-  '/wraps/champagne-back.png',
-  '/wraps/champagne-front.png',
+  '/wraps/blush-back.webp',
+  '/wraps/blush-front.webp',
+  '/wraps/champagne-back.webp',
+  '/wraps/champagne-front.webp',
+  '/wraps/kraft-back.webp',
+  '/wraps/kraft-front.webp',
+  '/wraps/sage-back.webp',
+  '/wraps/sage-front.webp',
 ];
 
 export const EFFECT_ASSET_PATHS: readonly string[] = [
-  '/effects/blush-rose.png',
-  '/effects/white-wildflower.png',
-  '/effects/rose-petal.png',
-  '/effects/cream-petal.png',
-  '/effects/eucalyptus-leaf.png',
-  '/effects/crimson-rose.png',
-  '/effects/crimson-petal.png',
-  '/effects/peach-ranunculus.png',
-  '/effects/yellow-wildflower.png',
   '/effects/antique-gold-leaf.png',
+  '/effects/blush-rose.png',
+  '/effects/cream-petal.png',
+  '/effects/crimson-petal.png',
+  '/effects/crimson-rose.png',
+  '/effects/eucalyptus-leaf.png',
+  '/effects/peach-ranunculus.png',
+  '/effects/rose-petal.png',
+  '/effects/white-wildflower.png',
+  '/effects/yellow-wildflower.png',
 ];
 
 /**
@@ -34,50 +34,50 @@ export const EFFECT_ASSET_PATHS: readonly string[] = [
  * while also staying resilient if new manifest entries are added later.
  */
 export const STATIC_FLOWER_ASSET_PATHS: readonly string[] = [
-  // Flowers (27)
-  '/flowers/flowers/rose-blush.png',
-  '/flowers/flowers/rose-crimson.png',
-  '/flowers/flowers/rose-cream.png',
-  '/flowers/flowers/rose-lavender.png',
-  '/flowers/flowers/lily-cream.png',
-  '/flowers/flowers/lily-blush.png',
-  '/flowers/flowers/lily-peach.png',
-  '/flowers/flowers/lily-butter.png',
-  '/flowers/flowers/tulip-pink.png',
-  '/flowers/flowers/tulip-cream.png',
-  '/flowers/flowers/tulip-lavender.png',
-  '/flowers/flowers/tulip-yellow.png',
+  // Flowers (28)
   '/flowers/flowers/cherry-blossom-pink.png',
-  '/flowers/flowers/cherry-blossom-white.png',
   '/flowers/flowers/cherry-blossom-rose.png',
-  '/flowers/flowers/lavender-violet.png',
+  '/flowers/flowers/cherry-blossom-white.png',
   '/flowers/flowers/lavender-lilac.png',
+  '/flowers/flowers/lavender-violet.png',
   '/flowers/flowers/lavender-white.png',
+  '/flowers/flowers/lily-blush.png',
+  '/flowers/flowers/lily-butter.png',
+  '/flowers/flowers/lily-cream.png',
+  '/flowers/flowers/lily-peach.png',
+  '/flowers/flowers/lotus-blue.png',
+  '/flowers/flowers/lotus-pink.png',
+  '/flowers/flowers/lotus-white.png',
+  '/flowers/flowers/peony-berry.png',
+  '/flowers/flowers/peony-coral.png',
+  '/flowers/flowers/peony-cream.png',
+  '/flowers/flowers/peony-dusty-rose.png',
+  '/flowers/flowers/rose-blush.png',
+  '/flowers/flowers/rose-cream.png',
+  '/flowers/flowers/rose-crimson.png',
+  '/flowers/flowers/rose-lavender.png',
   '/flowers/flowers/sunflower-golden.png',
   '/flowers/flowers/sunflower-lemon.png',
   '/flowers/flowers/sunflower-terracotta.png',
-  '/flowers/flowers/peony-dusty-rose.png',
-  '/flowers/flowers/peony-cream.png',
-  '/flowers/flowers/peony-coral.png',
-  '/flowers/flowers/peony-berry.png',
-  '/flowers/flowers/lotus-pink.png',
-  '/flowers/flowers/lotus-white.png',
-  '/flowers/flowers/lotus-blue.png',
+  '/flowers/flowers/tulip-cream.png',
+  '/flowers/flowers/tulip-lavender.png',
+  '/flowers/flowers/tulip-pink.png',
+  '/flowers/flowers/tulip-yellow.png',
   // Fillers (5)
-  '/flowers/fillers/babys-breath-white.png',
   '/flowers/fillers/babys-breath-blush.png',
+  '/flowers/fillers/babys-breath-white.png',
   '/flowers/fillers/waxflower-blush.png',
-  '/flowers/fillers/waxflower-white.png',
   '/flowers/fillers/waxflower-lavender.png',
+  '/flowers/fillers/waxflower-white.png',
   // Greenery (4)
   '/flowers/greenery/eucalyptus.png',
   '/flowers/greenery/fern.png',
   '/flowers/greenery/leafy.png',
   '/flowers/greenery/willow.png',
   // Bows & Threads (5)
-  '/flowers/bows/dusty-pink.png',
-  '/flowers/bows/cream-satin.png',
   '/flowers/bows/antique-teal.png',
+  '/flowers/bows/cream-satin.png',
+  '/flowers/bows/dusty-pink.png',
   '/flowers/threads/florist-twine.png',
   '/flowers/threads/gold-thread.png',
 ];
@@ -250,7 +250,7 @@ async function cacheAssetResponse(
 
 /**
  * Background-preloads and decodes all bouquet flower PNGs and all 8 watercolor
- * wrap PNGs in small concurrent batches (4 at a time), storing responses in
+ * wrap WebPs in small concurrent batches (4 at a time), storing responses in
  * Cache Storage (`dearly-made-assets-v1`) when available.
  *
  * Protected by a session singleton guard so it never fires duplicate requests.

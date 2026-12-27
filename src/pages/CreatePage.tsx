@@ -3,14 +3,12 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
-  ArrowRight,
   Check,
   Cloud,
   CopyPlus,
   Eye,
   Loader2,
   Lock,
-  Play,
   RefreshCw,
 } from 'lucide-react';
 import {
@@ -920,7 +918,7 @@ export function CreatePage() {
             </div>
           </div>
 
-          {/* Right: Preview + Wrap + Help */}
+          {/* Right: Preview + Help */}
           <div className="flex items-center gap-1.5 shrink-0 sm:gap-2">
             <button
               type="button"
@@ -933,19 +931,7 @@ export function CreatePage() {
               className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-3 py-2 text-xs font-semibold text-ink transition-colors hover:border-gold/80 hover:bg-parchment whitespace-nowrap shrink-0 sm:px-4 sm:text-sm"
             >
               <Eye className="h-4 w-4 text-ink-muted" aria-hidden="true" />
-              <span className="hidden sm:inline">Preview</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="next-wrap-style-btn"
-              data-tour="studio-wrap"
-              onClick={handleGoToWrapStage}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-teal px-3.5 py-2 text-xs font-semibold text-ivory shadow-xs transition-colors hover:bg-teal-dark whitespace-nowrap shrink-0 sm:px-5 sm:text-sm"
-            >
-              <span className="hidden sm:inline">Next: Wrap &amp; Style</span>
-              <span className="sm:hidden">Wrap</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Preview</span>
             </button>
 
             <HelpTopBarButton />
@@ -956,21 +942,6 @@ export function CreatePage() {
 
       {/* Full-Bleed Muted Sage Linen Studio Canvas */}
       <div className="relative flex flex-1 flex-col overflow-x-hidden pb-[calc(8rem+env(safe-area-inset-bottom))] pt-5 sm:pb-36 sm:pt-8">
-        {/* Top-Left Play Unwrap ▶ Button (kept away from top-right ? Help trigger) */}
-        <div className="mx-auto mb-3 flex w-full max-w-6xl justify-start px-4 sm:px-6">
-          <button
-            type="button"
-            onClick={() => {
-              setOpenPopover(null);
-              setPreviewOverlayMode('unwrap');
-            }}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-rose/55 bg-ivory/95 px-4 py-2 text-xs font-semibold text-ink shadow-sm transition-all hover:border-rose-deep hover:bg-rose-soft/60 whitespace-nowrap sm:text-sm"
-          >
-            <Play className="h-3.5 w-3.5 fill-rose-deep text-rose-deep" aria-hidden="true" />
-            <span>Play Unwrap</span>
-          </button>
-        </div>
-
         {/* Center Stage: Adaptive Active Chapter Canvas */}
         <div data-tour="studio-customize" className="w-full">
         {activeCanvasTab === 'letter' && letterChapter ? (

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface BotanicalImageProps {
   src: string;
@@ -9,12 +9,19 @@ interface BotanicalImageProps {
   className?: string;
   draggable?: boolean;
   loading?: 'lazy' | 'eager';
+  onAssetSettled?: (src: string) => void;
+}
+
+function buildRetrySrc(src: string, retryCount: number): string {
+  if (retryCount <= 0 || !src) return src;
+  if (src.startsWith('data:') || src.startsWith('blob:')) return src;
+  return src.includes('?') ? `${src}&retry=${retryCount}` : `${src}?retry=${retryCount}`;
 }
 
 /**
- * Renders verified watercolor PNG from /flowers/... and falls back gracefully to
- * a lineless painterly watercolor SVG if the asset fails to load, ensuring zero
- * raw broken alt-text ever appears on the bouquet stage or picker.
+ * Renders verified watercolor PNG from /flowers/... with a one-time cache-busting retry
+ * on error, falling back gracefully to a lineless painterly watercolor SVG if the retry
+ * also fails, ensuring zero broken images or infinite loaders.
  */
 export function BotanicalImage({
   src,
@@ -25,10 +32,45 @@ export function BotanicalImage({
   className = '',
   draggable = false,
   loading = 'lazy',
+  onAssetSettled,
 }: BotanicalImageProps) {
-  const [failed, setFailed] = useState(false);
+  const [retryState, setRetryState] = useState<{ src: string; count: number }>({
+    src,
+    count: 0,
+  });
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const activeRetryCount = retryState.src === src ? retryState.count : 0;
+  const failed = !src || failedSrc === src;
+  const displaySrc = buildRetrySrc(src, activeRetryCount);
 
-  if (failed || !src) {
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const onAssetSettledRef = useRef(onAssetSettled);
+  onAssetSettledRef.current = onAssetSettled;
+
+  useEffect(() => {
+    if (!src) {
+      onAssetSettledRef.current?.(src);
+      return;
+    }
+    const img = imgRef.current;
+    if (!img || !img.complete) return;
+    if (img.naturalWidth > 0) {
+      onAssetSettledRef.current?.(src);
+      return;
+    }
+    if (
+      activeRetryCount === 0 &&
+      !src.startsWith('data:') &&
+      !src.startsWith('blob:')
+    ) {
+      setRetryState({ src, count: 1 });
+    } else {
+      setFailedSrc(src);
+      onAssetSettledRef.current?.(src);
+    }
+  }, [src, activeRetryCount]);
+
+  if (failed) {
     return (
       <BotanicalFallbackSvg
         kind={kind}
@@ -42,12 +84,26 @@ export function BotanicalImage({
 
   return (
     <img
-      src={src}
+      ref={imgRef}
+      src={displaySrc}
       alt={alt}
       loading={loading}
       decoding="async"
       draggable={draggable}
-      onError={() => setFailed(true)}
+      onLoad={() => onAssetSettledRef.current?.(src)}
+      onError={() => {
+        if (
+          activeRetryCount === 0 &&
+          src &&
+          !src.startsWith('data:') &&
+          !src.startsWith('blob:')
+        ) {
+          setRetryState({ src, count: 1 });
+          return;
+        }
+        setFailedSrc(src);
+        onAssetSettledRef.current?.(src);
+      }}
       className={className}
     />
   );

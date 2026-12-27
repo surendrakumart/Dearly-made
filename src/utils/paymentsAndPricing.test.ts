@@ -52,6 +52,7 @@ import { handlePayuCallback } from '../../api/payu/callback.js';
 import { handlePayuWebhook } from '../../api/payu/webhook.js';
 import { handlePayuWebhook as handleRootPayuWebhook } from '../../api/payu-webhook.js';
 import { handlePayuVerify } from '../../api/payu/verify.js';
+import { normalizePremiumPassRow } from '../lib/payments';
 
 function makeProjectWithChapters(types: ChapterType[]): GiftProject {
   const base = createProjectFromScratch();
@@ -1884,13 +1885,15 @@ describe('Anonymous Guest Paid Checkout & Adorelet Premium (₹150 · 30 Gifts �
     assert.equal(premClientQuote.amountPaise, 0);
     assert.match(premClientQuote.badgeLabel, /30/);
 
-    // Consume 1 credit via /api/gifts/use-premium -> 30 becomes 29 & gift finalised
+    // Consume 1 credit via /api/gifts/use-premium with 7 features (6+ unlimited) -> 30 becomes 29 & gift finalised
     env.seedGift('bob-premium-gift-1', 'user-bob', [
       'letter',
       'bouquet',
       'polaroids',
       'balloons',
       'scratch_card',
+      'spotify_songs',
+      'drawing',
     ]);
     const useRes = await handleUsePremiumGift(
       { authHeader: 'Bearer token-bob', body: { orderId: 'bob-premium-gift-1' } },
@@ -1898,9 +1901,31 @@ describe('Anonymous Guest Paid Checkout & Adorelet Premium (₹150 · 30 Gifts �
     );
     assert.equal(useRes.status, 200);
     assert.equal(useRes.body.usedPremiumPass, true);
+    assert.equal(useRes.body.featureCount, 7);
     assert.equal(useRes.body.gift?.status, 'finalised');
     assert.equal(useRes.body.premiumPass?.giftsRemaining, 29);
     assert.equal(env.sentEmails.length, 2);
+
+    // Client normalizePremiumPassRow derives giftsUsed from gifts_remaining (never reads gifts_used)
+    const normalized = normalizePremiumPassRow({
+      id: 'pass-norm-1',
+      gifts_total: 30,
+      gifts_remaining: 29,
+      starts_at: '2026-06-01T10:00:00.000Z',
+      expires_at: '2099-06-01T10:00:00.000Z',
+      status: 'active',
+    });
+    assert.ok(normalized);
+    assert.equal(normalized.giftsTotal, 30);
+    assert.equal(normalized.giftsRemaining, 29);
+    assert.equal(normalized.giftsUsed, 1);
+    assert.equal(normalized.active, true);
+
+    const paymentsSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/lib/payments.ts'),
+      'utf8'
+    );
+    assert.doesNotMatch(paymentsSource, /gifts_used/);
 
     // Exhaust pass credits and verify next publish returns 409 NO_ACTIVE_PREMIUM_PASS
     for (const pass of env.premiumPasses.values()) {
@@ -1919,7 +1944,7 @@ describe('Anonymous Guest Paid Checkout & Adorelet Premium (₹150 · 30 Gifts �
     assert.equal(exhaustedRes.body.code, 'NO_ACTIVE_PREMIUM_PASS');
   });
 
-  it('Migration 006 creates premium_passes, payment_type, and atomic grant/consume RPCs with search_path=""', () => {
+  it('Migration 006 creates premium_passes, allows 6+ features on Premium, enforces auth.uid()+draft guards, and revokes PUBLIC/anon execute', () => {
     const migrationPath = path.resolve(
       process.cwd(),
       'supabase/migrations/006_adorelet_premium_and_anon_checkout.sql'
@@ -1933,9 +1958,45 @@ describe('Anonymous Guest Paid Checkout & Adorelet Premium (₹150 · 30 Gifts �
     assert.match(sql, /CREATE OR REPLACE FUNCTION public\.grant_adorelet_premium_pass/i);
     assert.match(sql, /CREATE OR REPLACE FUNCTION public\.consume_adorelet_premium_gift/i);
     assert.match(sql, /SET search_path = ''/i);
-    assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.consume_adorelet_premium_gift[\s\S]*TO service_role/i);
+    assert.match(sql, /v_caller_uid UUID := auth\.uid\(\)/i);
+    assert.match(sql, /v_gift\.status <> 'draft'/i);
+    assert.doesNotMatch(sql, /p_feature_count > 5/i);
+    assert.match(
+      sql,
+      /REVOKE ALL ON FUNCTION public\.consume_adorelet_premium_gift[\s\S]*FROM PUBLIC, anon, authenticated/i
+    );
+    assert.match(
+      sql,
+      /GRANT EXECUTE ON FUNCTION public\.consume_adorelet_premium_gift[\s\S]*TO service_role/i
+    );
     assert.doesNotMatch(sql, /DROP TABLE/i);
     assert.doesNotMatch(sql, /DROP COLUMN/i);
+  });
+
+  it('keeps draft-only INSERT and UPDATE RLS policies synced across repo gift migration files', () => {
+    for (const rel of [
+      'supabase/migrations/001_initial_security_and_features.sql',
+      'supabase/migrations/20261215_gift_lifecycle_rls.sql',
+      'supabase/migrations/004_rls_free_gift_and_feature_lock.sql',
+    ]) {
+      const sql = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+      assert.match(
+        sql,
+        /CREATE POLICY "Owners can insert own gifts"[\s\S]*?status = 'draft'[\s\S]*?finalised_at IS NULL[\s\S]*?expires_at IS NULL/i,
+        `${rel} insert policy should enforce draft-only invariants`
+      );
+      assert.match(
+        sql,
+        /CREATE POLICY "Owners can update own draft gifts"[\s\S]*?WITH CHECK \([\s\S]*?status = 'draft'[\s\S]*?finalised_at IS NULL[\s\S]*?expires_at IS NULL/i,
+        `${rel} update policy should enforce draft-only invariants`
+      );
+    }
+
+    const demoShowcase = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/home/DemoUnwrapShowcase.tsx'),
+      'utf8'
+    );
+    assert.doesNotMatch(demoShowcase, /demo-unwrap\.mp4|<video/i);
   });
 });
 

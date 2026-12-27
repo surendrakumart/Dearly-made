@@ -47,7 +47,7 @@ export function MemoryUniverseStudioPanel({
           data-testid="memory-universe-no-photos-notice"
           className="rounded-xl border border-amber-700/25 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950"
         >
-          Add at least 1 photo in Studio (Polaroids, Open When, Photo-Petal Bouquet, or Digicam Cover) to populate your 3D star galaxy.
+          Add at least 1 photo in Studio (Polaroids, Open When, or Digicam Cover) to populate your 3D star galaxy.
         </div>
       )}
 

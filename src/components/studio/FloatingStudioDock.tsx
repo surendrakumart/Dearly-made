@@ -719,6 +719,7 @@ export function FloatingStudioDock({
           <button
             type="button"
             data-testid="dock-next-btn"
+            data-tour="studio-wrap"
             aria-label={hasNextTab ? 'Next gift item' : 'Continue to wrap'}
             onClick={() => {
               if (hasNextTab) {

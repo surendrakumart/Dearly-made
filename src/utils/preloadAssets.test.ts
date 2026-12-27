@@ -43,10 +43,10 @@ test('preloadAllKeepsakeAssets batches at most 4 concurrent requests, caches in 
   assert.equal(hasStartedKeepsakePreload(), false);
 
   const testUrls = [
-    '/wraps/kraft-back.png',
-    '/wraps/kraft-front.png',
-    '/wraps/blush-back.png',
-    '/wraps/blush-front.png',
+    '/wraps/kraft-back.webp',
+    '/wraps/kraft-front.webp',
+    '/wraps/blush-back.webp',
+    '/wraps/blush-front.webp',
     '/flowers/flowers/rose-blush.png',
     '/flowers/flowers/peony-dusty-rose.png',
     '/flowers/greenery/eucalyptus.png',
@@ -117,7 +117,7 @@ test('preloadAllKeepsakeAssets degrades gracefully when window.caches is unavail
   resetPreloadStateForTests();
 
   const res = await preloadAllKeepsakeAssets({
-    assetPaths: ['/wraps/sage-front.png', '/flowers/flowers/tulip-pink.png'],
+    assetPaths: ['/wraps/sage-front.webp', '/flowers/flowers/tulip-pink.png'],
     cachesImpl: null,
     fetchImpl: undefined,
     decodeImageImpl: async () => true,

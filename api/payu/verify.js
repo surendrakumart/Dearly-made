@@ -45,7 +45,7 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
   }
 
   if (!paymentRow) {
-    // Check if the gift was already finalised via the 1st free gift trial or Premium Pass
+    // Check if the gift was already finalised (e.g., via Adorelet Premium pass)
     if (orderId) {
       const gift = await deps.findGiftByIdOrSlug(orderId);
       if (gift && gift.status === 'finalised') {
@@ -55,7 +55,6 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
             ok: true,
             status: 'paid',
             paymentType: 'gift',
-            freeTrial: true,
             orderId: gift.slug,
             giftTitle: resolveGiftDisplayTitle(gift),
             finalisedAt: gift.finalised_at || null,
@@ -98,6 +97,46 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
           : null);
     }
 
+    let emailSent = Boolean(paymentRow.receipt_email_sent);
+    if (!emailSent && deps.sendReceiptEmail && deps.claimReceiptEmailSend) {
+      const emailClaimed = await deps.claimReceiptEmailSend(paymentRow.id);
+      if (emailClaimed) {
+        const storedBuyerEmail =
+          paymentRow.payment_metadata?.buyer_email ||
+          (deps.getUserEmailById ? await deps.getUserEmailById(paymentRow.user_id) : null);
+        const storedBuyerName = paymentRow.payment_metadata?.buyer_name || 'Creator';
+        const amountStr =
+          normalizeAmountString(paymentRow.payment_amount) ||
+          formatAmountInr2Decimals(paymentRow.amount_paise);
+        try {
+          const emailRes = await deps.sendReceiptEmail({
+            toEmail: storedBuyerEmail,
+            toName: storedBuyerName,
+            giftTitle: paymentRow.gift_title || defaultTitle,
+            giftUrl: isPremiumPass
+              ? `${deps.appBaseUrl}/create`
+              : `${deps.appBaseUrl}/gift/${paymentRow.gift_id}`,
+            amountFormatted: `₹${amountStr.replace(/\.00$/, '')}`,
+            txnid: paymentRow.txnid,
+            mihpayid: paymentRow.payu_mihpayid,
+            paymentType: isPremiumPass ? 'premium_pass' : 'gift',
+            ...(isPremiumPass
+              ? { premiumGiftsTotal: PREMIUM_PASS_GIFTS, premiumDays: PREMIUM_PASS_DAYS }
+              : {}),
+          });
+          emailSent = Boolean(emailRes?.sent);
+          if (!emailSent && deps.releaseReceiptEmailClaim) {
+            await deps.releaseReceiptEmailClaim(paymentRow.id);
+          }
+        } catch {
+          emailSent = false;
+          if (deps.releaseReceiptEmailClaim) {
+            await deps.releaseReceiptEmailClaim(paymentRow.id);
+          }
+        }
+      }
+    }
+
     return {
       status: 200,
       body: {
@@ -113,6 +152,7 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
           normalizeAmountString(paymentRow.payment_amount) ||
           formatAmountInr2Decimals(paymentRow.amount_paise),
         paidAt: paymentRow.paid_at || null,
+        emailSent,
         ...(premiumPass ? { premiumPass } : {}),
       },
     };
@@ -160,6 +200,7 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
         { ...verifiedRes, error: 'amount_mismatch' },
         'verify_endpoint'
       ),
+      existingMetadata: paymentRow.payment_metadata,
     });
     return {
       status: 200,
@@ -177,7 +218,8 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
 
   const nextStatus = classifyVerifiedPayuStatus(
     verifiedRes.status,
-    verifiedRes.unmappedstatus
+    verifiedRes.unmappedstatus,
+    verifiedRes.error_Message
   );
   const metadata = buildSafePaymentMetadata(verifiedRes, 'verify_endpoint');
 
@@ -192,6 +234,7 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
         mode: verifiedRes.mode,
         paidAt,
         metadata,
+        existingMetadata: paymentRow.payment_metadata,
       });
 
       const premiumPass = deps.grantPremiumPassAtomic
@@ -204,7 +247,8 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
           })
         : null;
 
-      if (transition.transitioned) {
+      let emailSent = Boolean(paymentRow.receipt_email_sent);
+      if (transition.transitioned || !emailSent) {
         const emailClaimed = await deps.claimReceiptEmailSend(paymentRow.id);
         if (emailClaimed && deps.sendReceiptEmail) {
           const storedBuyerEmail =
@@ -212,18 +256,29 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
             (deps.getUserEmailById ? await deps.getUserEmailById(paymentRow.user_id) : null);
           const storedBuyerName =
             paymentRow.payment_metadata?.buyer_name || 'Creator';
-          await deps.sendReceiptEmail({
-            toEmail: storedBuyerEmail,
-            toName: storedBuyerName,
-            giftTitle: paymentRow.gift_title || defaultTitle,
-            giftUrl: `${deps.appBaseUrl}/create`,
-            amountFormatted: `₹${expectedAmount.replace(/\.00$/, '')}`,
-            txnid: paymentRow.txnid,
-            mihpayid: verifiedRes.mihpayid,
-            paymentType: 'premium_pass',
-            premiumGiftsTotal: PREMIUM_PASS_GIFTS,
-            premiumDays: PREMIUM_PASS_DAYS,
-          });
+          try {
+            const emailRes = await deps.sendReceiptEmail({
+              toEmail: storedBuyerEmail,
+              toName: storedBuyerName,
+              giftTitle: paymentRow.gift_title || defaultTitle,
+              giftUrl: `${deps.appBaseUrl}/create`,
+              amountFormatted: `₹${expectedAmount.replace(/\.00$/, '')}`,
+              txnid: paymentRow.txnid,
+              mihpayid: verifiedRes.mihpayid,
+              paymentType: 'premium_pass',
+              premiumGiftsTotal: PREMIUM_PASS_GIFTS,
+              premiumDays: PREMIUM_PASS_DAYS,
+            });
+            emailSent = Boolean(emailRes?.sent);
+            if (!emailSent && deps.releaseReceiptEmailClaim) {
+              await deps.releaseReceiptEmailClaim(paymentRow.id);
+            }
+          } catch {
+            emailSent = false;
+            if (deps.releaseReceiptEmailClaim) {
+              await deps.releaseReceiptEmailClaim(paymentRow.id);
+            }
+          }
         }
       }
 
@@ -240,6 +295,7 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
           mode: verifiedRes.mode || null,
           amount: expectedAmount,
           paidAt,
+          emailSent,
           ...(premiumPass ? { premiumPass } : {}),
         },
       };
@@ -263,6 +319,7 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
           { ...verifiedRes, error: 'feature_mismatch' },
           'verify_endpoint'
         ),
+        existingMetadata: paymentRow.payment_metadata,
       });
       if (deps.reportSentry) {
         await deps.reportSentry({
@@ -295,6 +352,7 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
       mode: verifiedRes.mode,
       paidAt: finalisedAt,
       metadata,
+      existingMetadata: paymentRow.payment_metadata,
     });
 
     const giftRow = await deps.finaliseGift({
@@ -305,7 +363,8 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
       purchasedFeatures: snapshotFeatures,
     });
 
-    if (transition.transitioned) {
+    let emailSent = Boolean(paymentRow.receipt_email_sent);
+    if (transition.transitioned || !emailSent) {
       const emailClaimed = await deps.claimReceiptEmailSend(paymentRow.id);
       if (emailClaimed && deps.sendReceiptEmail) {
         const storedBuyerEmail =
@@ -313,16 +372,27 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
           (deps.getUserEmailById ? await deps.getUserEmailById(paymentRow.user_id) : null);
         const storedBuyerName =
           paymentRow.payment_metadata?.buyer_name || 'Creator';
-        await deps.sendReceiptEmail({
-          toEmail: storedBuyerEmail,
-          toName: storedBuyerName,
-          giftTitle: paymentRow.gift_title || resolveGiftDisplayTitle(giftRow),
-          giftUrl: `${deps.appBaseUrl}/gift/${paymentRow.gift_id}`,
-          amountFormatted: `₹${expectedAmount.replace(/\.00$/, '')}`,
-          txnid: paymentRow.txnid,
-          mihpayid: verifiedRes.mihpayid,
-          paymentType: 'gift',
-        });
+        try {
+          const emailRes = await deps.sendReceiptEmail({
+            toEmail: storedBuyerEmail,
+            toName: storedBuyerName,
+            giftTitle: paymentRow.gift_title || resolveGiftDisplayTitle(giftRow),
+            giftUrl: `${deps.appBaseUrl}/gift/${paymentRow.gift_id}`,
+            amountFormatted: `₹${expectedAmount.replace(/\.00$/, '')}`,
+            txnid: paymentRow.txnid,
+            mihpayid: verifiedRes.mihpayid,
+            paymentType: 'gift',
+          });
+          emailSent = Boolean(emailRes?.sent);
+          if (!emailSent && deps.releaseReceiptEmailClaim) {
+            await deps.releaseReceiptEmailClaim(paymentRow.id);
+          }
+        } catch {
+          emailSent = false;
+          if (deps.releaseReceiptEmailClaim) {
+            await deps.releaseReceiptEmailClaim(paymentRow.id);
+          }
+        }
       }
     }
 
@@ -339,6 +409,7 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
         mode: verifiedRes.mode || null,
         amount: expectedAmount,
         paidAt: finalisedAt,
+        emailSent,
       },
     };
   }
@@ -349,6 +420,7 @@ export async function handlePayuVerify({ authHeader, body }, deps) {
     paymentStatus: nextStatus,
     mode: verifiedRes.mode,
     metadata,
+    existingMetadata: paymentRow.payment_metadata,
   });
 
   return {

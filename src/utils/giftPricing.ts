@@ -115,19 +115,86 @@ export function getTierForFeatureCount(featureCount: number): PricingTierOption 
   return PRICING_TIERS[2];
 }
 
+export function isTierLimitReached(
+  chosenTierId: PricingTierId | null | undefined,
+  selectedCount: number
+): boolean {
+  if (!chosenTierId) return false;
+  const chosenTier = getTierById(chosenTierId);
+  if (chosenTier.maxItems === null) return false;
+  return Math.max(0, Math.floor(selectedCount)) >= chosenTier.maxItems;
+}
+
+export function getRemainingTierSlots(
+  chosenTierId: PricingTierId | null | undefined,
+  selectedCount: number
+): number | null {
+  if (!chosenTierId) return null;
+  const chosenTier = getTierById(chosenTierId);
+  if (chosenTier.maxItems === null) return null;
+  return Math.max(0, chosenTier.maxItems - Math.max(0, Math.floor(selectedCount)));
+}
+
+export function getTierOverflowCount(
+  targetTierId: PricingTierId | null | undefined,
+  selectedCount: number
+): number {
+  if (!targetTierId) return 0;
+  const targetTier = getTierById(targetTierId);
+  if (targetTier.maxItems === null) return 0;
+  return Math.max(0, Math.floor(selectedCount) - targetTier.maxItems);
+}
+
+export function needsDowngradeSelection(
+  targetTierId: PricingTierId | null | undefined,
+  selectedCount: number
+): boolean {
+  return getTierOverflowCount(targetTierId, selectedCount) > 0;
+}
+
+/**
+ * Computes the effective checkout tier without ever raising the price above
+ * the user's chosen plan. If the user selects fewer items than their plan's
+ * minimum (e.g., 2 items under the ₹25 plan), they are charged the lower
+ * applicable tier price (₹10) at checkout.
+ */
+export function getEffectiveCheckoutTier(
+  chosenTierId: PricingTierId | null | undefined,
+  selectedCount: number
+): PricingTierOption {
+  const safeCount = Math.max(0, Math.floor(Number.isFinite(selectedCount) ? selectedCount : 0));
+  if (safeCount === 0) {
+    return chosenTierId ? getTierById(chosenTierId) : PRICING_TIERS[0];
+  }
+  const byCount = getTierForFeatureCount(safeCount);
+  if (!chosenTierId) return byCount;
+  const chosenTier = getTierById(chosenTierId);
+  return byCount.amountPaise <= chosenTier.amountPaise ? byCount : chosenTier;
+}
+
+export function getLowerTierSavingsNotice(
+  chosenTierId: PricingTierId | null | undefined,
+  selectedCount: number
+): string | null {
+  if (!chosenTierId || selectedCount <= 0) return null;
+  const chosenTier = getTierById(chosenTierId);
+  const effectiveTier = getEffectiveCheckoutTier(chosenTierId, selectedCount);
+  if (effectiveTier.amountPaise >= chosenTier.amountPaise) return null;
+  const itemWord = selectedCount === 1 ? 'gift' : 'gifts';
+  return `You've picked ${selectedCount} ${itemWord}, so you'll automatically be charged ${effectiveTier.priceLabel} at checkout (lower than your ${chosenTier.priceLabel} plan).`;
+}
+
 export function getTierUpgradeNotice(
   chosenTierId: PricingTierId | null | undefined,
   selectedCount: number
 ): string | null {
   if (!chosenTierId || selectedCount <= 0) return null;
   const chosenTier = getTierById(chosenTierId);
-  if (chosenTier.maxItems === null || selectedCount <= chosenTier.maxItems) {
+  if (chosenTier.maxItems === null || selectedCount < chosenTier.maxItems) {
     return null;
   }
-  const nextTier = getTierForFeatureCount(selectedCount);
-  if (nextTier.id === chosenTier.id) return null;
-  const itemWord = selectedCount === 1 ? 'item' : 'items';
-  return `You've picked ${selectedCount} ${itemWord} (your ${chosenTier.priceLabel} plan includes ${chosenTier.itemRangeLabel}). Plan automatically updates to ${nextTier.priceLabel} (${nextTier.itemRangeLabel}).`;
+  const itemWord = selectedCount === 1 ? 'gift' : 'gifts';
+  return `${chosenTier.priceLabel} plan limit reached (${selectedCount}/${chosenTier.maxItems} ${itemWord}). Remaining options are disabled—click Change plan to switch plans without losing your picks.`;
 }
 
 /**

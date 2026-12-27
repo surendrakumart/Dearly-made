@@ -16,6 +16,7 @@ import {
   Heart,
   ImagePlus,
   Lock,
+  MessageCircle,
   MessageCircleHeart,
   Music,
   Music2,
@@ -30,6 +31,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { HelpTopBarButton } from '../onboarding/HelpButtonAndPanel';
 import {
   DEFAULT_YES_NO_GATE,
   GIFT_MOODS,
@@ -533,24 +535,28 @@ export function WrapAndFlowStage({
             </p>
           </div>
 
-          <button
-            type="button"
-            data-testid="wrap-preview-btn"
-            onClick={onTestFullUnwrap}
-            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-rose-deep/70 hover:bg-rose-soft/35 whitespace-nowrap shrink-0"
-          >
-            <Play
-              className="h-4 w-4 fill-rose-deep text-rose-deep"
-              aria-hidden="true"
-            />
-            <span>Preview</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              data-testid="wrap-preview-btn"
+              onClick={onTestFullUnwrap}
+              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-hairline bg-ivory px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-rose-deep/70 hover:bg-rose-soft/35 whitespace-nowrap shrink-0"
+            >
+              <Play
+                className="h-4 w-4 fill-rose-deep text-rose-deep"
+                aria-hidden="true"
+              />
+              <span>Preview</span>
+            </button>
+            <HelpTopBarButton />
+          </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-16 pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-14 lg:pt-10">
-        {/* 4-Step Sub-Navigation Header: Box -> Surprise -> Mood -> Send */}
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 lg:pt-8">
+        {/* 4-Step Sub-Navigation Header: Box -> Surprise -> Mood (hidden on Send screen) */}
+        {wrapStep < 4 && (
         <div
           data-testid="wrap-substep-header"
           className="mb-6 rounded-3xl border border-hairline bg-ivory/90 p-5 shadow-2xs sm:mb-8 sm:p-6"
@@ -612,6 +618,7 @@ export function WrapAndFlowStage({
             </nav>
           </div>
         </div>
+        )}
 
         <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-start lg:gap-8">
           {/* LIVE STAGE PREVIEW: Top on mobile, sticky right column on desktop */}
@@ -2655,7 +2662,7 @@ export function WrapAndFlowStage({
                           {shareUrl}
                         </p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           data-testid="step4-copy-link-btn"
@@ -2674,6 +2681,18 @@ export function WrapAndFlowStage({
                             </>
                           )}
                         </button>
+                        <a
+                          href={`https://wa.me/?text=${encodeURIComponent(
+                            `I made a keepsake for you on Adorelet! Open it here: ${shareUrl}`
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          data-testid="step4-whatsapp-share-btn"
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[#25D366]/50 bg-ivory px-3.5 py-1 text-xs font-semibold text-[#1B6B3A] transition-colors hover:bg-[#E7F8EE]"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>WhatsApp</span>
+                        </a>
                         <a
                           href={`/gift/${project.id}`}
                           target="_blank"

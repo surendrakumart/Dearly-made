@@ -50,7 +50,7 @@ export async function handlePayuInitiate(
 
   // === ADORELET PREMIUM (₹150 one-time 30-day pass, 30 gifts, login required) ===
   if (isPremiumPass) {
-    if (user.is_anonymous) {
+    if (user.is_anonymous || !user.email) {
       return {
         status: 403,
         body: {
@@ -86,6 +86,7 @@ export async function handlePayuInitiate(
       txnid,
       buyerEmail,
       buyerName: buyerFirstname,
+      buyerPhone,
     });
 
     const hash = generatePayuRequestHash({
@@ -186,6 +187,30 @@ export async function handlePayuInitiate(
     };
   }
 
+  if (!buyerPhone || buyerPhone.length < 10) {
+    return {
+      status: 400,
+      body: { error: 'A valid phone number (at least 10 digits) is required for PayU checkout.' },
+    };
+  }
+
+  // Prevent duplicate charges while an active pending payment is awaiting verification
+  if (deps.findRecentPendingPaymentForGift) {
+    const activePending = await deps.findRecentPendingPaymentForGift(gift.slug, user.id, 20);
+    if (activePending?.txnid) {
+      return {
+        status: 409,
+        body: {
+          error:
+            'A payment for this keepsake is already awaiting confirmation. Please check its status instead of paying again.',
+          code: 'PENDING_PAYMENT_EXISTS',
+          orderId: gift.slug,
+          txnid: activePending.txnid,
+        },
+      };
+    }
+  }
+
   const giftTitle = resolveGiftDisplayTitle(gift);
 
   // Always compute price & validate features server-side — NEVER trust client price
@@ -224,6 +249,7 @@ export async function handlePayuInitiate(
     txnid,
     buyerEmail,
     buyerName: buyerFirstname,
+    buyerPhone,
   });
 
   const hash = generatePayuRequestHash({

@@ -15,11 +15,29 @@ import { SUPPORT_EMAIL } from '../../config/legal';
 import { HELP_FAQS } from './tourConfig';
 import { useOnboarding } from './OnboardingContext';
 
+export function HelpTopBarButton({ className = '' }: { className?: string }) {
+  const { excluded, openHelp } = useOnboarding();
+  if (excluded) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={openHelp}
+      aria-label="Open help & guides"
+      title="Help & guides"
+      data-testid="topbar-help-btn"
+      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#D8C39E] bg-[#FCF9F2] text-sm font-semibold text-[#233529] transition-colors hover:border-[#2B6F71] hover:bg-ivory hover:text-[#2B6F71] sm:h-10 sm:w-10 ${className}`}
+    >
+      <HelpCircle className="h-4 w-4 text-[#2B6F71]" aria-hidden="true" />
+      <span className="sr-only">Help</span>
+    </button>
+  );
+}
+
 export function HelpButtonAndPanel() {
   const {
     excluded,
     helpOpen,
-    openHelp,
     closeHelp,
   } = useOnboarding();
 
@@ -42,20 +60,6 @@ export function HelpButtonAndPanel() {
 
   return (
     <>
-      {/* Persistent Floating ? Help Button — positioned top-right below navbar so it never collides with bottom docks */}
-      {!helpOpen && (
-        <button
-          type="button"
-          onClick={openHelp}
-          aria-label="Open help & guides"
-          data-testid="floating-help-btn"
-          className="fixed right-3 top-[calc(4.5rem+env(safe-area-inset-top))] z-40 inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-[#D8C39E] bg-[#FAF7F0]/95 px-3.5 py-2 text-sm font-semibold text-[#233529] shadow-md backdrop-blur-xs transition-all hover:border-[#2B6F71] hover:bg-ivory sm:right-5 sm:top-[calc(4.75rem+env(safe-area-inset-top))]"
-        >
-          <HelpCircle className="h-4 w-4 text-[#2B6F71]" aria-hidden="true" />
-          <span>Help</span>
-        </button>
-      )}
-
       {/* Slide-Over Botanical Linen Help Panel */}
       {helpOpen &&
         typeof document !== 'undefined' &&
@@ -199,6 +203,14 @@ export function HelpButtonAndPanel() {
                     >
                       <span>Open Contact &amp; Support</span>
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </Link>
+                    <Link
+                      to="/dashboard#recover-gift"
+                      onClick={closeHelp}
+                      data-testid="help-recover-link"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#D8C39E] bg-ivory px-3.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-[#2B6F71] hover:bg-parchment"
+                    >
+                      <span>Recover Gift Link</span>
                     </Link>
                     <a
                       href={`mailto:${SUPPORT_EMAIL}`}

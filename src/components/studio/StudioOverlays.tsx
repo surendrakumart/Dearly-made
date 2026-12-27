@@ -15,7 +15,9 @@ import {
   Lock,
   LogIn,
   Mail,
+  MessageCircle,
   Music2,
+  Phone,
   QrCode,
   RefreshCw,
   Sparkles,
@@ -204,7 +206,29 @@ export function StudioShareModal({
   const [checkoutPhase, setCheckoutPhase] = useState<string>('');
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [needsSessionRecovery, setNeedsSessionRecovery] = useState(false);
-  const [buyerEmail, setBuyerEmail] = useState<string>('');
+  const [buyerEmail, setBuyerEmail] = useState<string>(() => {
+    if (typeof window === 'undefined' || !project.id) return '';
+    try {
+      const raw = window.sessionStorage.getItem(`adorelet:checkout_contact:${project.id}`);
+      if (!raw) return '';
+      const parsed = JSON.parse(raw) as { email?: unknown };
+      return typeof parsed?.email === 'string' ? parsed.email : '';
+    } catch {
+      return '';
+    }
+  });
+  const [buyerPhone, setBuyerPhone] = useState<string>(() => {
+    if (typeof window === 'undefined' || !project.id) return '';
+    try {
+      const raw = window.sessionStorage.getItem(`adorelet:checkout_contact:${project.id}`);
+      if (!raw) return '';
+      const parsed = JSON.parse(raw) as { phone?: unknown };
+      return typeof parsed?.phone === 'string' ? parsed.phone : '';
+    } catch {
+      return '';
+    }
+  });
+  const [pendingConflictOrderId, setPendingConflictOrderId] = useState<string | null>(null);
   const [saveSource, setSaveSource] = useState<GiftSaveSource>('local');
   const [saveErrorCode, setSaveErrorCode] = useState<GiftSaveErrorCode | undefined>(
     undefined
@@ -300,6 +324,12 @@ export function StudioShareModal({
       ''
     ).trim();
 
+    const cleanedPhone = buyerPhone.replace(/\D/g, '');
+    const normalizedPhone =
+      cleanedPhone.length > 10 && cleanedPhone.startsWith('91')
+        ? cleanedPhone.slice(2, 12)
+        : cleanedPhone.slice(0, 15);
+
     if (
       supabaseReady &&
       !pricing.isPremiumPass &&
@@ -311,8 +341,16 @@ export function StudioShareModal({
       return project.id;
     }
 
+    if (supabaseReady && !pricing.isPremiumPass && normalizedPhone.length < 10) {
+      setPaymentError(
+        'Please enter a valid phone number (at least 10 digits) for PayU checkout.'
+      );
+      return project.id;
+    }
+
     setSaving(true);
     setPaymentError(null);
+    setPendingConflictOrderId(null);
     setNeedsSessionRecovery(false);
     setSaveErrorCode(undefined);
     setCheckoutPhase('Uploading keepsake media…');
@@ -427,11 +465,19 @@ export function StudioShareModal({
             orderId: draftSaveResult.slug,
             firstname: effectiveFirstname,
             email: effectiveEmail,
-            phone: '',
+            phone: normalizedPhone,
             accessToken: activeToken,
           });
 
           if (!initiateRes.free) {
+            try {
+              window.sessionStorage.setItem(
+                `adorelet:checkout_contact:${project.id}`,
+                JSON.stringify({ email: effectiveEmail, phone: normalizedPhone })
+              );
+            } catch {
+              // Ignore private-mode storage errors
+            }
             setCheckoutPhase('Redirecting to PayU checkout…');
             submitPayuHostedCheckoutForm(
               initiateRes.actionUrl,
@@ -523,6 +569,17 @@ export function StudioShareModal({
       }
       return result.slug;
     } catch (err) {
+      const errWithMeta = err as { code?: string; orderId?: string };
+      if (errWithMeta?.code === 'PENDING_PAYMENT_EXISTS') {
+        const orderSlug = errWithMeta.orderId || project.id;
+        setPendingConflictOrderId(orderSlug);
+        setPaymentError(
+          'A payment for this keepsake is already awaiting bank confirmation. Check its status below instead of paying again.'
+        );
+        setSaving(false);
+        setCheckoutPhase('');
+        return project.id;
+      }
       const rawMessage =
         err instanceof Error
           ? err.message
@@ -557,6 +614,7 @@ export function StudioShareModal({
     pricing.isPremiumPass,
     hasActivePremium,
     buyerEmail,
+    buyerPhone,
     onPremiumPassChange,
     onUpdateProject,
     onSaveStatusChange,
@@ -566,14 +624,20 @@ export function StudioShareModal({
     if (!isSignedInAccount || !session?.access_token) return;
     setBuyingPremium(true);
     setPaymentError(null);
+    setPendingConflictOrderId(null);
     try {
       const effectiveEmail = (buyerEmail || user?.email || '').trim();
       const effectiveFirstname =
         (effectiveEmail ? effectiveEmail.split('@')[0] : '') || 'Creator';
+      const cleanedPhone = buyerPhone.replace(/\D/g, '');
+      const normalizedPhone =
+        cleanedPhone.length > 10 && cleanedPhone.startsWith('91')
+          ? cleanedPhone.slice(2, 12)
+          : cleanedPhone.slice(0, 15);
       const initiateRes = await requestInitiatePremiumPassPayment({
         firstname: effectiveFirstname,
         email: effectiveEmail,
-        phone: '',
+        phone: normalizedPhone,
         accessToken: session.access_token,
       });
       submitPayuHostedCheckoutForm(initiateRes.actionUrl, initiateRes.params);
@@ -598,8 +662,24 @@ export function StudioShareModal({
       return;
     }
     setSharedSlug(project.id);
-    if (!buyerEmail && isSignedInAccount && user?.email) {
-      setBuyerEmail(user.email);
+    let savedContact: { email?: unknown; phone?: unknown } | null = null;
+    try {
+      const raw = window.sessionStorage.getItem(`adorelet:checkout_contact:${project.id}`);
+      if (raw) {
+        savedContact = JSON.parse(raw) as { email?: unknown; phone?: unknown };
+      }
+    } catch {
+      savedContact = null;
+    }
+    if (!buyerEmail) {
+      if (typeof savedContact?.email === 'string' && savedContact.email) {
+        setBuyerEmail(savedContact.email);
+      } else if (isSignedInAccount && user?.email) {
+        setBuyerEmail(user.email);
+      }
+    }
+    if (!buyerPhone && typeof savedContact?.phone === 'string' && savedContact.phone) {
+      setBuyerPhone(savedContact.phone);
     }
     if (isGiftFinalised(project)) {
       if (supabaseReady && user) {
@@ -788,27 +868,76 @@ export function StudioShareModal({
                   )}
 
                   {!pricing.isPremiumPass && (
-                    <div className="mt-3 border-t border-hairline/80 pt-3">
-                      <label
-                        htmlFor="payu-buyer-email"
-                        className="flex items-center gap-1.5 text-xs font-semibold text-ink"
-                      >
-                        <Mail className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
-                        <span>Email for gift link &amp; receipt *</span>
-                      </label>
-                      <input
-                        id="payu-buyer-email"
-                        data-testid="payu-buyer-email"
-                        type="email"
-                        required
-                        value={buyerEmail}
-                        disabled={saving || buyingPremium}
-                        onChange={(e) => setBuyerEmail(e.target.value)}
-                        placeholder="you@example.com"
-                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-hairline bg-ivory px-3.5 py-2 text-sm text-ink focus:border-teal focus:outline-none"
-                      />
-                      <p className="mt-1 text-xs text-ink-muted">
-                        We&rsquo;ll email your live gift link and PayU receipt right after payment.
+                    <div className="mt-3 space-y-3 border-t border-hairline/80 pt-3">
+                      <div>
+                        <label
+                          htmlFor="payu-buyer-email"
+                          className="flex items-center gap-1.5 text-xs font-semibold text-ink"
+                        >
+                          <Mail className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
+                          <span>Email *</span>
+                        </label>
+                        <input
+                          id="payu-buyer-email"
+                          data-testid="payu-buyer-email"
+                          type="email"
+                          required
+                          autoComplete="email"
+                          value={buyerEmail}
+                          disabled={saving || buyingPremium}
+                          onChange={(e) => {
+                            const nextEmail = e.target.value;
+                            setBuyerEmail(nextEmail);
+                            try {
+                              window.sessionStorage.setItem(
+                                `adorelet:checkout_contact:${project.id}`,
+                                JSON.stringify({ email: nextEmail, phone: buyerPhone })
+                              );
+                            } catch {
+                              // Ignore storage errors
+                            }
+                          }}
+                          placeholder="you@example.com"
+                          className="mt-1.5 min-h-[44px] w-full rounded-xl border border-hairline bg-ivory px-3.5 py-2 text-sm text-ink focus:border-teal focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="payu-buyer-phone"
+                          className="flex items-center gap-1.5 text-xs font-semibold text-ink"
+                        >
+                          <Phone className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
+                          <span>Phone *</span>
+                        </label>
+                        <input
+                          id="payu-buyer-phone"
+                          data-testid="payu-buyer-phone"
+                          type="tel"
+                          inputMode="tel"
+                          required
+                          autoComplete="tel"
+                          value={buyerPhone}
+                          disabled={saving || buyingPremium}
+                          onChange={(e) => {
+                            const nextPhone = e.target.value;
+                            setBuyerPhone(nextPhone);
+                            try {
+                              window.sessionStorage.setItem(
+                                `adorelet:checkout_contact:${project.id}`,
+                                JSON.stringify({ email: buyerEmail, phone: nextPhone })
+                              );
+                            } catch {
+                              // Ignore storage errors
+                            }
+                          }}
+                          placeholder="9876543210"
+                          className="mt-1.5 min-h-[44px] w-full rounded-xl border border-hairline bg-ivory px-3.5 py-2 text-sm text-ink focus:border-teal focus:outline-none"
+                        />
+                      </div>
+
+                      <p className="text-xs text-ink-muted">
+                        PayU uses these details for checkout. We&rsquo;ll email your live gift link right after payment is verified.
                       </p>
                     </div>
                   )}
@@ -845,6 +974,19 @@ export function StudioShareModal({
                       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>{paymentError}</span>
                     </div>
+                    {pendingConflictOrderId && (
+                      <div>
+                        <Link
+                          to={`/?payment=pending&order=${encodeURIComponent(pendingConflictOrderId)}`}
+                          onClick={onClose}
+                          data-testid="share-check-pending-status-link"
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-teal px-3.5 py-1 text-xs font-semibold text-ivory transition-colors hover:bg-teal-dark"
+                        >
+                          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Check Payment Status</span>
+                        </Link>
+                      </div>
+                    )}
                     {needsSessionRecovery && (
                       <div>
                         <Link
@@ -1164,6 +1306,18 @@ export function StudioShareModal({
                       )}
                     </button>
                   </div>
+                  {!expired && (
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(`I made a handmade Adorelet gift for you: ${fullUrl}`)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="share-modal-whatsapp-btn"
+                      className="mt-2.5 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#25D366]/45 bg-[#ECFDF3] px-4 py-2 text-xs font-semibold text-[#166534] transition-colors hover:bg-[#DCFCE7] whitespace-nowrap"
+                    >
+                      <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Share on WhatsApp</span>
+                    </a>
+                  )}
                 </div>
 
                 <div className="mt-6 flex flex-wrap items-center justify-between gap-2.5">

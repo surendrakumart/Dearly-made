@@ -11,7 +11,9 @@ export function buildPayuRedirectLocation(
   paymentType
 ) {
   const safeState =
-    paymentState === 'success' || paymentState === 'pending'
+    paymentState === 'success' ||
+    paymentState === 'pending' ||
+    paymentState === 'cancelled'
       ? paymentState
       : 'failed';
   const url = new URL(appBaseUrl);
@@ -40,7 +42,9 @@ export async function handlePayuCallback({ body }, deps) {
       ? 'success'
       : result.paymentStatus === 'pending'
         ? 'pending'
-        : 'failed';
+        : result.paymentStatus === 'cancelled'
+          ? 'cancelled'
+          : 'failed';
 
   const fallbackOrder =
     result.orderId ||

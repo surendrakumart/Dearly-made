@@ -651,7 +651,7 @@ export function getDefaultTeaserForOpening(variant: OpeningVariant): string {
 export function resolveDisplayTeaser(
   project: Pick<GiftProject, 'teaserTitle' | 'title' | 'openingVariant'>
 ): string {
-  const trimmed = project.teaserTitle.trim();
+  const trimmed = typeof project.teaserTitle === 'string' ? project.teaserTitle.trim() : '';
   const isLegacyEnvelopeCopy =
     trimmed.toLowerCase() === 'a little envelope made just for you';
   if (trimmed && !(project.openingVariant === 'gift_box_3tap' && isLegacyEnvelopeCopy)) {
@@ -660,7 +660,8 @@ export function resolveDisplayTeaser(
   if (project.openingVariant === 'gift_box_3tap') {
     return 'A keepsake box made just for you';
   }
-  return project.title.trim() || getDefaultTeaserForOpening(project.openingVariant);
+  const safeTitle = typeof project.title === 'string' ? project.title.trim() : '';
+  return safeTitle || getDefaultTeaserForOpening(project.openingVariant);
 }
 
 export const DRAFT_STORAGE_KEY = 'dearly_made_active_draft_v1';
@@ -1737,6 +1738,8 @@ export function normalizeGiftProject(raw: GiftProject): GiftProject {
 
   return {
     ...raw,
+    title: typeof raw.title === 'string' ? raw.title : 'My Handmade Gift',
+    teaserTitle: typeof raw.teaserTitle === 'string' ? raw.teaserTitle : '',
     status: normalizedStatus,
     ...(normalizedFinalisedAt !== null ? { finalisedAt: normalizedFinalisedAt } : {}),
     ...(normalizedExpiresAt !== null ? { expiresAt: normalizedExpiresAt } : {}),

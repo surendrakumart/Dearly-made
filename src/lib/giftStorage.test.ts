@@ -261,9 +261,10 @@ test('saveGiftToCloudOrLocal upserts to Supabase by slug, supports re-saving edi
 test('loadGiftBySlug resolves Supabase cloud with normalization, then localStorage fallback', async () => {
   const storage = createMemoryStorage();
 
-  // 1. Remote Supabase gift loads and normalizes legacy photos missing crop/frameStyle
+  // 1. Remote Supabase gift (finalised) loads and normalizes legacy photos missing crop/frameStyle
   const legacyProject = createProjectFromScratch();
   legacyProject.id = 'gift-cloud-slug-1';
+  legacyProject.status = 'finalised';
   legacyProject.chapters.push({
     id: 'ch-pol-legacy',
     type: 'polaroids',
@@ -282,8 +283,13 @@ test('loadGiftBySlug resolves Supabase cloud with normalization, then localStora
     },
   });
 
+  // Unpublished cloud draft must be blocked on public /gift/:id loads
+  const cloudDraft = createProjectFromScratch();
+  cloudDraft.id = 'gift-cloud-draft-secret';
+  cloudDraft.status = 'draft';
+
   const { client } = createMockSupabaseClient({
-    initialRows: [buildGiftSupabaseRow(legacyProject)],
+    initialRows: [buildGiftSupabaseRow(legacyProject), buildGiftSupabaseRow(cloudDraft)],
   });
 
   const cloudLoad = await loadGiftBySlug('gift-cloud-slug-1', {
@@ -297,9 +303,27 @@ test('loadGiftBySlug resolves Supabase cloud with normalization, then localStora
   assert.equal(loadedPol.data.photos[0].frameStyle, 'classic_polaroid');
   assert.deepEqual(loadedPol.data.photos[0].crop, DEFAULT_PHOTO_CROP);
 
-  // 3. Falls back to localStorage when remote slug is absent
+  // 2. Cloud draft is blocked publicly (returns unpublished: true), allowed only with allowDraft: true
+  const blockedCloudDraft = await loadGiftBySlug('gift-cloud-draft-secret', {
+    client,
+    storage,
+  });
+  assert.equal(blockedCloudDraft.source, 'none');
+  assert.equal(blockedCloudDraft.project, null);
+  assert.equal(blockedCloudDraft.unpublished, true);
+
+  const allowedCloudDraft = await loadGiftBySlug('gift-cloud-draft-secret', {
+    client,
+    storage,
+    allowDraft: true,
+  });
+  assert.equal(allowedCloudDraft.source, 'cloud');
+  assert.equal(allowedCloudDraft.project?.id, 'gift-cloud-draft-secret');
+
+  // 3. Falls back to localStorage for finalised gifts when remote slug is absent
   const localOnlyProject = createProjectFromScratch();
   localOnlyProject.id = 'gift-local-only-2';
+  localOnlyProject.status = 'finalised';
   await saveGiftToCloudOrLocal(localOnlyProject, { client: null, storage });
 
   const localLoad = await loadGiftBySlug('gift-local-only-2', {
@@ -309,6 +333,20 @@ test('loadGiftBySlug resolves Supabase cloud with normalization, then localStora
   assert.equal(localLoad.source, 'local');
   assert.equal(localLoad.project?.id, 'gift-local-only-2');
 
+  // 3b. Unpublished localStorage draft is strictly blocked on public /gift/:id loads
+  const localDraftOnly = createProjectFromScratch();
+  localDraftOnly.id = 'gift-local-draft-blocked';
+  localDraftOnly.status = 'draft';
+  await saveGiftToCloudOrLocal(localDraftOnly, { client: null, storage });
+
+  const blockedLocalDraft = await loadGiftBySlug('gift-local-draft-blocked', {
+    client,
+    storage,
+  });
+  assert.equal(blockedLocalDraft.source, 'none');
+  assert.equal(blockedLocalDraft.project, null);
+  assert.equal(blockedLocalDraft.unpublished, true);
+
   // 4. Unknown slug returns source: 'none'
   const missingLoad = await loadGiftBySlug('does-not-exist-999', {
     client,
@@ -316,6 +354,7 @@ test('loadGiftBySlug resolves Supabase cloud with normalization, then localStora
   });
   assert.equal(missingLoad.source, 'none');
   assert.equal(missingLoad.project, null);
+  assert.equal(missingLoad.unpublished, undefined);
 });
 
 test('listAllGiftsUnified strictly isolates by user_id, never queries Supabase for guests, and deletes cleanly', async () => {

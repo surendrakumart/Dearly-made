@@ -89,9 +89,8 @@ export type InitiatePayuResponse =
 
 export interface VerifyPayuPaymentResponse {
   ok: boolean;
-  status: 'paid' | 'pending' | 'failed';
+  status: 'paid' | 'pending' | 'cancelled' | 'failed';
   paymentType?: 'gift' | 'premium_pass';
-  freeTrial?: boolean;
   orderId: string;
   giftTitle?: string;
   txnid?: string | null;
@@ -99,8 +98,25 @@ export interface VerifyPayuPaymentResponse {
   mode?: string | null;
   amount?: string | null;
   paidAt?: string | null;
+  emailSent?: boolean;
   premiumPass?: PremiumPassSummary | null;
   reason?: string;
+}
+
+export interface RecoveredGiftOrder {
+  orderId: string;
+  giftTitle: string;
+  status: 'paid' | 'pending';
+  txnid: string | null;
+  paidAt: string | null;
+  giftUrl: string;
+}
+
+export interface RecoverGiftsResponse {
+  ok: boolean;
+  emailDispatched: boolean;
+  message: string;
+  orders?: RecoveredGiftOrder[];
 }
 
 const LOCAL_BILLING_STORAGE_KEY = 'dearly_made_local_billing_v1';
@@ -407,9 +423,19 @@ export async function requestInitiatePayuPayment(params: {
       typeof data.error === 'string'
         ? data.error
         : `Unable to start PayU checkout (${res.status}).`;
-    const err = new Error(msg) as Error & { code?: string };
+    const err = new Error(msg) as Error & {
+      code?: string;
+      orderId?: string;
+      txnid?: string;
+    };
     if (typeof data.code === 'string') {
       err.code = data.code;
+    }
+    if (typeof data.orderId === 'string') {
+      err.orderId = data.orderId;
+    }
+    if (typeof data.txnid === 'string') {
+      err.txnid = data.txnid;
     }
     logPaymentError(err, {
       slug: params.orderId,
@@ -582,4 +608,33 @@ export async function requestVerifyPayuPayment(params: {
   }
 
   return data as unknown as VerifyPayuPaymentResponse;
+}
+
+export async function requestRecoverGiftsByEmail(params: {
+  email: string;
+  accessToken?: string | null;
+}): Promise<RecoverGiftsResponse> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (params.accessToken) {
+    headers.Authorization = `Bearer ${params.accessToken}`;
+  }
+
+  const res = await fetch('/api/gifts/recover', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ email: params.email.trim() }),
+  });
+
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const msg =
+      typeof data.error === 'string'
+        ? data.error
+        : `Unable to recover gift links right now (${res.status}).`;
+    throw new Error(msg);
+  }
+
+  return data as unknown as RecoverGiftsResponse;
 }

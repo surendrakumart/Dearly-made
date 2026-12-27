@@ -163,6 +163,26 @@ test('toggleStudioItemInDock protects the last remaining content item and update
   );
   assert.deepEqual(removedDrawing.items, ['letter']);
   assert.equal(removedDrawing.nextCanvasTab, 'letter');
+
+  // Strict plan limit (maxContentItems = 2): adding a 3rd content item is blocked
+  const blockedAtPlanLimit = toggleStudioItemInDock(
+    ['letter', 'bouquet'],
+    'polaroids',
+    'letter',
+    { maxContentItems: 2 }
+  );
+  assert.deepEqual(blockedAtPlanLimit.items, ['letter', 'bouquet']);
+  assert.equal(blockedAtPlanLimit.blockedByPlanLimit, true);
+
+  // Wrap & Lock remain allowed even when content item slots are full
+  const addedLockAtLimit = toggleStudioItemInDock(
+    ['letter', 'bouquet'],
+    'lock',
+    'letter',
+    { maxContentItems: 2 }
+  );
+  assert.deepEqual(addedLockAtLimit.items, ['letter', 'bouquet', 'lock']);
+  assert.ok(!addedLockAtLimit.blockedByPlanLimit);
 });
 
 test('routes open_when preset into Letter open_when mode and migrates legacy standalone open_when chapters', () => {

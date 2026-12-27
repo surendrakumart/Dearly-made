@@ -12,7 +12,12 @@ const PayuReturnScreen = lazy(() =>
 );
 
 function parsePaymentReturnState(raw: string | null): PayuReturnState | null {
-  if (raw === 'success' || raw === 'pending' || raw === 'failed') {
+  if (
+    raw === 'success' ||
+    raw === 'pending' ||
+    raw === 'cancelled' ||
+    raw === 'failed'
+  ) {
     return raw;
   }
   return null;

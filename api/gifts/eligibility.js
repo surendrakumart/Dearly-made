@@ -96,7 +96,7 @@ export async function handleCheckFreeGiftEligibility({ authHeader }, deps) {
     return { status: 401, body: { error: 'Invalid or expired session token.' } };
   }
 
-  if (user.is_anonymous) {
+  if (user.is_anonymous || !user.email) {
     return {
       status: 200,
       body: {

@@ -52,8 +52,10 @@ import {
   applySelectedItemsToProject,
   buildProjectForStudioEntry,
   canOpenStudio,
+  countSelectedContentItems,
   deriveItemsFromProject,
   firstAvailableCanvasTab,
+  isContentCanvasTab,
   loadStudioItemsForProject,
   migrateLegacyOpenWhenChapters,
   resolveInitialStudioRoute,
@@ -110,9 +112,14 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import { fetchUserBillingSummary } from '../lib/payments';
 import {
   calculateGiftPricing,
+  getTierById,
+  getTierForFeatureCount,
+  isTierLimitReached,
   type PremiumPassSummary,
   type PricingTierId,
 } from '../utils/giftPricing';
+import { PlanChangeModal } from '../components/studio/PlanChangeModal';
+import { HelpTopBarButton } from '../components/onboarding/HelpButtonAndPanel';
 import { useOnboarding } from '../components/onboarding/OnboardingContext';
 
 export function CreatePage() {
@@ -144,8 +151,12 @@ export function CreatePage() {
     if (tierParam === 'tier_10' || tierParam === 'tier_20' || tierParam === 'tier_25') {
       return tierParam;
     }
+    if (initialResolution.skipPicker) {
+      return getTierForFeatureCount(countSelectedContentItems(initialDraftItems)).id;
+    }
     return null;
   });
+  const [planChangeModalOpen, setPlanChangeModalOpen] = useState(false);
 
   const [stage, setStage] = useState<CreateStage>(() =>
     checkoutParam === '1' &&
@@ -194,7 +205,13 @@ export function CreatePage() {
   const [requestedWrapStep, setRequestedWrapStep] = useState<{
     step: 1 | 2 | 3 | 4;
     seq: number;
-  } | null>(null);
+  } | null>(() =>
+    checkoutParam === '1' &&
+    initialDraftFromParam &&
+    !isGiftFinalised(initialDraftFromParam)
+      ? { step: 4, seq: 1 }
+      : null
+  );
   const [shareOpen, setShareOpen] = useState(
     () =>
       checkoutParam === '1' &&
@@ -300,10 +317,14 @@ export function CreatePage() {
           deriveItemsFromProject(targetDraft);
         setProject(targetDraft);
         setSelectedItems(restoredItems);
+        setChosenTier(
+          getTierForFeatureCount(countSelectedContentItems(restoredItems)).id
+        );
         setActiveCanvasTab(firstAvailableCanvasTab(restoredItems));
         setOpenPopover(null);
         if (checkoutParam === '1' && !isGiftFinalised(targetDraft)) {
           setStage('wrap_flow');
+          setRequestedWrapStep({ step: 4, seq: Date.now() });
           setShareOpen(true);
         } else {
           setStage('studio');
@@ -316,6 +337,9 @@ export function CreatePage() {
     const nextProject = buildProjectForStudioEntry(resolved, saved, presetParam);
     setProject(nextProject);
     setSelectedItems(resolved.items);
+    setChosenTier(
+      getTierForFeatureCount(countSelectedContentItems(resolved.items)).id
+    );
     setActiveCanvasTab(resolved.initialCanvasTab);
     setOpenPopover(null);
     setStage(resolved.initialStage);
@@ -419,12 +443,39 @@ export function CreatePage() {
     persistLocalDraftNow(project, selectedItems);
   };
 
+  const effectiveChosenTier: PricingTierId =
+    chosenTier ??
+    getTierForFeatureCount(countSelectedContentItems(selectedItems)).id;
+
   const handleTogglePickerItem = (itemId: SelectableStudioItemId) => {
-    setSelectedItems((prev) =>
-      prev.includes(itemId)
-        ? prev.filter((id) => id !== itemId)
-        : sortSelectedItems([...prev, itemId])
-    );
+    setSelectedItems((prev) => {
+      if (prev.includes(itemId)) {
+        return prev.filter((id) => id !== itemId);
+      }
+      if (
+        isContentCanvasTab(itemId) &&
+        isTierLimitReached(chosenTier, countSelectedContentItems(prev))
+      ) {
+        return prev;
+      }
+      return sortSelectedItems([...prev, itemId]);
+    });
+  };
+
+  const handleConfirmPlanChange = (
+    nextTier: PricingTierId,
+    nextItems: SelectableStudioItemId[]
+  ) => {
+    const ordered = sortSelectedItems(nextItems);
+    setChosenTier(nextTier);
+    setSelectedItems(ordered);
+    if (stage === 'studio' || stage === 'wrap_flow') {
+      setProject((prev) => applySelectedItemsToProject(prev, ordered));
+      if (!ordered.includes(activeCanvasTab)) {
+        setActiveCanvasTab(firstAvailableCanvasTab(ordered));
+      }
+    }
+    setPlanChangeModalOpen(false);
   };
 
   const handleOpenStudioFromPicker = () => {
@@ -488,7 +539,13 @@ export function CreatePage() {
   };
 
   const handleToggleStudioItem = (itemId: SelectableStudioItemId) => {
-    const result = toggleStudioItemInDock(selectedItems, itemId, activeCanvasTab);
+    const tierMeta = getTierById(effectiveChosenTier);
+    const result = toggleStudioItemInDock(selectedItems, itemId, activeCanvasTab, {
+      maxContentItems: tierMeta.maxItems,
+    });
+    if (result.blockedByPlanLimit) {
+      return;
+    }
     setSelectedItems(result.items);
     setActiveCanvasTab(result.nextCanvasTab);
     setProject((prev) => applySelectedItemsToProject(prev, result.items));
@@ -632,6 +689,7 @@ export function CreatePage() {
         <GiftPickerStage
           chosenTier={chosenTier}
           onSelectTier={setChosenTier}
+          onOpenChangePlan={() => setPlanChangeModalOpen(true)}
           selectedItems={selectedItems}
           presentation={pickerPresentation}
           onToggleItem={handleTogglePickerItem}
@@ -639,6 +697,13 @@ export function CreatePage() {
             setPickerPresentation((prev) => ({ ...prev, ...patch }))
           }
           onOpenStudio={handleOpenStudioFromPicker}
+        />
+        <PlanChangeModal
+          open={planChangeModalOpen}
+          currentTier={effectiveChosenTier}
+          selectedItems={selectedItems}
+          onConfirm={handleConfirmPlanChange}
+          onClose={() => setPlanChangeModalOpen(false)}
         />
       </div>
     );
@@ -830,25 +895,32 @@ export function CreatePage() {
 
             <div
               data-tour="studio-feature-limit"
-              className="inline-flex shrink-0 items-center gap-1"
+              className="inline-flex shrink-0 items-center gap-1.5"
             >
-              <span
+              <button
+                type="button"
                 data-testid="studio-price-badge"
                 data-feature-count={pricing.featureCount}
                 data-amount-paise={pricing.amountPaise}
-                title={pricing.tierDescription}
-                className={`inline-flex min-h-[30px] min-w-0 truncate items-center rounded-full border px-2.5 py-1 text-xs font-semibold whitespace-nowrap tabular-nums sm:shrink-0 sm:px-3 ${
+                title={`${pricing.tierDescription} Click to change plan.`}
+                onClick={() => setPlanChangeModalOpen(true)}
+                className={`inline-flex min-h-[30px] min-w-0 truncate items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap tabular-nums sm:shrink-0 sm:px-3 ${
                   pricing.isPremiumPass
-                    ? 'border-teal/40 bg-teal-soft/75 text-teal-dark'
-                    : 'border-[#D8C39E] bg-[#FAF7F0] text-ink'
+                    ? 'border-teal/40 bg-teal-soft/75 text-teal-dark hover:border-teal'
+                    : 'border-[#D8C39E] bg-[#FAF7F0] text-ink hover:border-teal/60'
                 }`}
               >
-                {pricing.badgeLabel}
-              </span>
+                <span>{pricing.badgeLabel}</span>
+                {!pricing.isPremiumPass && !isReadOnlyFinalised && (
+                  <span className="hidden text-[11px] font-semibold text-teal underline underline-offset-2 lg:inline">
+                    Change plan
+                  </span>
+                )}
+              </button>
             </div>
           </div>
 
-          {/* Right: Preview + Wrap -> */}
+          {/* Right: Preview + Wrap + Help */}
           <div className="flex items-center gap-1.5 shrink-0 sm:gap-2">
             <button
               type="button"
@@ -875,6 +947,8 @@ export function CreatePage() {
               <span className="sm:hidden">Wrap</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
+
+            <HelpTopBarButton />
           </div>
         </div>
       </header>
@@ -964,6 +1038,7 @@ export function CreatePage() {
       {/* Adaptive Floating Bottom Dock — Back · Active Item · Add · Next (yields space during photo adjust) */}
       {!isAdjustingPhoto && (
         <FloatingStudioDock
+          chosenTier={effectiveChosenTier}
           selectedItems={selectedItems}
           activeCanvasTab={activeCanvasTab}
           openPopover={openPopover}
@@ -979,10 +1054,20 @@ export function CreatePage() {
           onUpdateLetter={handleUpdateLetter}
           onReplayTypewriter={() => setTypewriterReplaySeed((s) => s + 1)}
           onToggleStudioItem={handleToggleStudioItem}
+          onOpenChangePlan={() => setPlanChangeModalOpen(true)}
           onReopenPicker={handleReopenPicker}
           onGoToWrapStage={handleGoToWrapStage}
         />
       )}
+
+      {/* Plan Change & Downgrade Item Removal Modal */}
+      <PlanChangeModal
+        open={planChangeModalOpen}
+        currentTier={effectiveChosenTier}
+        selectedItems={selectedItems}
+        onConfirm={handleConfirmPlanChange}
+        onClose={() => setPlanChangeModalOpen(false)}
+      />
 
       {/* In-Studio Play Unwrap & Full-Screen Recipient Preview Overlay */}
       {previewOverlayMode !== null && (

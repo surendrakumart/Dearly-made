@@ -70,7 +70,9 @@ import { PaymentReceiptModal } from '../components/dashboard/PaymentReceiptModal
 import {
   fetchUserBillingSummary,
   requestInitiatePremiumPassPayment,
+  requestRecoverGiftsByEmail,
   submitPayuHostedCheckoutForm,
+  type RecoveredGiftOrder,
   type UserPaymentRecord,
 } from '../lib/payments';
 import {
@@ -154,6 +156,15 @@ export function DashboardPage() {
   const [billingLoaded, setBillingLoaded] = useState(false);
   const [selectedReceipt, setSelectedReceipt] =
     useState<UserPaymentRecord | null>(null);
+  const [recoverEmail, setRecoverEmail] = useState<string>('');
+  const [recovering, setRecovering] = useState(false);
+  const [recoverNotice, setRecoverNotice] = useState<{
+    tone: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [recoveredOrders, setRecoveredOrders] = useState<RecoveredGiftOrder[]>(
+    []
+  );
 
   useEffect(() => {
     let active = true;
@@ -210,6 +221,17 @@ export function DashboardPage() {
       setSearchParams(next, { replace: true });
     }
   }, [qrParam, records, searchParams, setSearchParams]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (window.location.hash === '#recover-gift') {
+      window.setTimeout(() => {
+        document
+          .getElementById('recover-gift')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 150);
+    }
+  }, []);
 
   const tabCounts = useMemo(() => computeDashboardTabCounts(records), [records]);
   const visibleRecords = useMemo(
@@ -319,6 +341,43 @@ export function DashboardPage() {
         'error'
       );
       setBuyingPremium(false);
+    }
+  };
+
+  const handleRecoverGifts = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const cleaned = recoverEmail.trim();
+    if (!cleaned || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+      setRecoverNotice({
+        tone: 'error',
+        message: 'Please enter the valid email address used during checkout.',
+      });
+      return;
+    }
+
+    setRecovering(true);
+    setRecoverNotice(null);
+    try {
+      const res = await requestRecoverGiftsByEmail({
+        email: cleaned,
+        accessToken: session?.access_token ?? null,
+      });
+      setRecoverNotice({
+        tone: 'success',
+        message: res.message,
+      });
+      setRecoveredOrders(Array.isArray(res.orders) ? res.orders : []);
+    } catch (err) {
+      setRecoverNotice({
+        tone: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to send recovery email right now. Please try again.',
+      });
+      setRecoveredOrders([]);
+    } finally {
+      setRecovering(false);
     }
   };
 
@@ -1200,6 +1259,124 @@ export function DashboardPage() {
               </table>
             </div>
           </div>
+        )}
+      </section>
+
+      {/* Recover Paid Gift Link by Checkout Email */}
+      <section
+        id="recover-gift"
+        aria-labelledby="recover-gift-heading"
+        data-testid="dashboard-recover-gift-section"
+        className="card-paper mt-8 rounded-2xl border border-[#D8C39E]/85 bg-[#FAF7F0] p-5 shadow-2xs sm:p-6"
+      >
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
+          <div className="max-w-lg">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#D8C39E] bg-[#F5F0E6] text-teal">
+                <Mail className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <h2
+                id="recover-gift-heading"
+                className="font-serif text-xl font-semibold text-ink sm:text-2xl"
+              >
+                Recover a paid gift link
+              </h2>
+            </div>
+            <p className="mt-1.5 text-sm leading-relaxed text-ink-muted sm:text-xs">
+              Closed the tab after paying or checked out without signing in? Enter the email you used at PayU checkout and we&rsquo;ll resend any active gift links or pending payment status links.
+            </p>
+          </div>
+
+          <form
+            onSubmit={(e) => void handleRecoverGifts(e)}
+            noValidate
+            className="flex w-full flex-col gap-2 sm:flex-row md:max-w-md"
+          >
+            <label htmlFor="recover-gift-email" className="sr-only">
+              Checkout email address
+            </label>
+            <input
+              id="recover-gift-email"
+              data-testid="recover-gift-email-input"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              value={recoverEmail}
+              onChange={(e) => {
+                setRecoverEmail(e.target.value);
+                if (recoverNotice) setRecoverNotice(null);
+              }}
+              placeholder="you@example.com"
+              className="min-h-[44px] flex-1 rounded-full border border-[#D8C39E] bg-white px-4 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-teal focus:outline-none sm:text-xs"
+            />
+            <button
+              type="submit"
+              data-testid="recover-gift-submit-btn"
+              disabled={recovering}
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-teal px-5 py-2 text-xs font-semibold text-ivory transition-colors hover:bg-teal-dark disabled:opacity-65 whitespace-nowrap"
+            >
+              {recovering ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  <span>Checking…</span>
+                </>
+              ) : (
+                <>
+                  <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Email My Gift Links</span>
+                </>
+              )}
+            </button>
+          </form>
+        </div>
+
+        {recoverNotice && (
+          <div
+            role={recoverNotice.tone === 'error' ? 'alert' : 'status'}
+            data-testid="recover-gift-notice"
+            className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+              recoverNotice.tone === 'error'
+                ? 'border-rose-deep/40 bg-rose-soft/55 text-crimson-deep'
+                : 'border-teal/35 bg-teal-soft/45 text-teal-dark'
+            }`}
+          >
+            {recoverNotice.message}
+          </div>
+        )}
+
+        {recoveredOrders.length > 0 && (
+          <ul
+            data-testid="recover-gift-orders-list"
+            className="mt-4 divide-y divide-hairline/75 overflow-hidden rounded-xl border border-[#D8C39E]/75 bg-white"
+          >
+            {recoveredOrders.map((order) => (
+              <li
+                key={order.orderId}
+                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-ink">
+                    {order.giftTitle}
+                  </p>
+                  <p className="text-[11px] text-ink-muted">
+                    {order.status === 'paid'
+                      ? 'Paid & published'
+                      : 'Payment confirmation pending'}
+                    {order.txnid ? ` · Ref ${order.txnid}` : ''}
+                  </p>
+                </div>
+                <a
+                  href={order.giftUrl}
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-full border border-teal/40 bg-teal-soft/35 px-3 py-1 text-xs font-semibold text-teal-dark transition-colors hover:bg-teal-soft/65 whitespace-nowrap"
+                >
+                  <span>
+                    {order.status === 'paid' ? 'Open Gift' : 'Check Status'}
+                  </span>
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 

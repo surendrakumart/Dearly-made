@@ -180,7 +180,7 @@ export async function handleUsePremiumGift({ authHeader, body }, deps) {
     return { status: 401, body: { error: 'Invalid or expired session token.' } };
   }
 
-  if (user.is_anonymous) {
+  if (user.is_anonymous || !user.email) {
     return {
       status: 403,
       body: {
@@ -215,8 +215,8 @@ export async function handleUsePremiumGift({ authHeader, body }, deps) {
     };
   }
 
-  // Validate 1..5 features server-side
-  const quote = computeServerGiftQuote(gift.payload, { isFreeTrial: true });
+  // Validate 1+ features server-side
+  const quote = computeServerGiftQuote(gift.payload);
   if (!quote.ok) {
     return {
       status: quote.statusCode,
@@ -266,9 +266,10 @@ export async function handleUsePremiumGift({ authHeader, body }, deps) {
     };
   }
 
+  let emailSent = false;
   if (deps.sendReceiptEmail && buyerEmail && deps.appBaseUrl) {
     try {
-      await deps.sendReceiptEmail({
+      const emailRes = await deps.sendReceiptEmail({
         toEmail: buyerEmail,
         toName: buyerFirstname,
         giftTitle,
@@ -278,8 +279,9 @@ export async function handleUsePremiumGift({ authHeader, body }, deps) {
         mihpayid: '—',
         paymentType: 'gift',
       });
+      emailSent = Boolean(emailRes?.sent);
     } catch {
-      // Email failure must never roll back a completed pass publish
+      emailSent = false;
     }
   }
 
@@ -299,6 +301,7 @@ export async function handleUsePremiumGift({ authHeader, body }, deps) {
     body: {
       ok: true,
       usedPremiumPass: true,
+      emailSent,
       features: quote.features,
       featureCount: quote.featureCount,
       gift: consumeResult.gift,

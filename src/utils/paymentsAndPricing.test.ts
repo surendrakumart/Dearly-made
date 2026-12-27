@@ -13,7 +13,13 @@ import {
   computePaidAmountPaise,
   extractActiveGiftFeatures,
   formatInrFromPaise,
+  getEffectiveCheckoutTier,
+  getLowerTierSavingsNotice,
+  getRemainingTierSlots,
+  getTierOverflowCount,
   getTierUpgradeNotice,
+  isTierLimitReached,
+  needsDowngradeSelection,
 } from './giftPricing';
 import {
   createProjectFromScratch,
@@ -22,6 +28,7 @@ import {
 } from './giftProject';
 import {
   PREMIUM_PASS_PRICE_PAISE as payuPremiumPricePaise,
+  classifyVerifiedPayuStatus,
   computePaidAmountPaise as payuComputePaidAmountPaise,
   computeServerGiftQuote,
   doesDraftMatchPurchasedFeatures,
@@ -31,16 +38,19 @@ import {
   generatePayuTxnId,
   generatePayuVerifyHash,
   getPayuEndpoints,
+  mergePaymentMetadata,
   parseRequestBody,
   resolvePayuMode,
   verifyPayuReverseHash,
 } from '../../api/payu/_utils.js';
 import { handleClaimFreeGift } from '../../api/gifts/claim-free.js';
 import { handleCheckFreeGiftEligibility } from '../../api/gifts/eligibility.js';
+import { handleRecoverGifts, resetRecoveryCooldowns } from '../../api/gifts/recover.js';
 import { handleUsePremiumGift } from '../../api/gifts/use-premium.js';
 import { handlePayuInitiate } from '../../api/payu/initiate.js';
 import { handlePayuCallback } from '../../api/payu/callback.js';
 import { handlePayuWebhook } from '../../api/payu/webhook.js';
+import { handlePayuWebhook as handleRootPayuWebhook } from '../../api/payu-webhook.js';
 import { handlePayuVerify } from '../../api/payu/verify.js';
 
 function makeProjectWithChapters(types: ChapterType[]): GiftProject {
@@ -200,7 +210,9 @@ function createInMemoryPayuBackend(options?: {
     mode: 'UPI',
   };
 
-  const fixedNow = () => new Date('2026-06-01T10:00:00.000Z');
+  let currentNowMs = Date.parse('2026-06-01T10:00:00.000Z');
+  const fixedNow = () => new Date(currentNowMs);
+  let finaliseGiftCallCount = 0;
 
   const deps = {
     payuMode,
@@ -346,6 +358,7 @@ function createInMemoryPayuBackend(options?: {
       expiresAt: string;
       purchasedFeatures?: string[];
     }) {
+      finaliseGiftCallCount += 1;
       const existing = gifts.get(giftSlug);
       if (!existing || existing.user_id !== userId) {
         throw new Error('Cannot finalise gift');
@@ -778,12 +791,49 @@ function createInMemoryPayuBackend(options?: {
       return false;
     },
 
+    async releaseReceiptEmailClaim(paymentRowId: string) {
+      for (const [txn, row] of paymentsByTxn.entries()) {
+        if (row.id === paymentRowId) {
+          paymentsByTxn.set(txn, { ...row, receipt_email_sent: false });
+          return true;
+        }
+      }
+      return false;
+    },
+
+    async findRecentPendingPaymentForGift(orderId: string, userId: string) {
+      const matches = [...paymentsByTxn.values()].filter(
+        (row) =>
+          row.gift_id === orderId &&
+          row.user_id === userId &&
+          row.payment_status === 'pending' &&
+          row.payment_type !== 'premium_pass'
+      );
+      return matches[matches.length - 1] ?? null;
+    },
+
+    async findRecoverablePaymentsByEmail(email: string) {
+      const target = email.trim().toLowerCase();
+      return [...paymentsByTxn.values()].filter((row) => {
+        const metaEmail = String(row.payment_metadata?.buyer_email ?? '').toLowerCase();
+        return (
+          metaEmail === target &&
+          (row.payment_status === 'paid' || row.payment_status === 'pending')
+        );
+      });
+    },
+
     async verifyPaymentWithPayu() {
       return verifyMockResult;
     },
 
     async sendReceiptEmail(emailParams: Record<string, unknown>) {
       sentEmails.push(emailParams);
+      return { sent: true, status: 201 };
+    },
+
+    async sendRecoveryEmail(emailParams: Record<string, unknown>) {
+      sentEmails.push({ ...emailParams, kind: 'recovery' });
       return { sent: true, status: 201 };
     },
 
@@ -807,6 +857,12 @@ function createInMemoryPayuBackend(options?: {
     appBaseUrl,
     setVerifyResult(next: typeof verifyMockResult) {
       verifyMockResult = next;
+    },
+    setNow(iso: string) {
+      currentNowMs = Date.parse(iso);
+    },
+    getFinaliseGiftCallCount() {
+      return finaliseGiftCallCount;
     },
     seedGift(slug: string, userId: string, chapters: ChapterType[]) {
       const payload = makeProjectWithChapters(chapters);
@@ -875,10 +931,30 @@ describe('Pricing Tiers & Client/Server Parity (₹10 / ₹20 / ₹25, unlimited
     assert.equal(formatInrFromPaise(2000), '₹20');
     assert.equal(formatInrFromPaise(2500), '₹25');
 
-    // Tier upgrade helper triggers cleanly when items exceed chosen tier
-    assert.equal(getTierUpgradeNotice('tier_10', 2), null);
-    assert.match(getTierUpgradeNotice('tier_10', 3) ?? '', /₹20/);
-    assert.match(getTierUpgradeNotice('tier_10', 6) ?? '', /₹25/);
+    // Strict plan limit helpers (never auto-bump price; charge lower tier when fewer picked)
+    assert.equal(isTierLimitReached('tier_10', 1), false);
+    assert.equal(isTierLimitReached('tier_10', 2), true);
+    assert.equal(isTierLimitReached('tier_20', 4), true);
+    assert.equal(isTierLimitReached('tier_25', 9), false);
+    assert.equal(getRemainingTierSlots('tier_10', 1), 1);
+    assert.equal(getRemainingTierSlots('tier_10', 2), 0);
+    assert.equal(getRemainingTierSlots('tier_25', 9), null);
+    assert.equal(getTierOverflowCount('tier_10', 4), 2);
+    assert.equal(needsDowngradeSelection('tier_10', 4), true);
+    assert.equal(needsDowngradeSelection('tier_20', 4), false);
+
+    // Lower-tier automatic checkout price (chosen ₹20 plan, only 2 items picked -> charges ₹10)
+    assert.equal(getEffectiveCheckoutTier('tier_20', 2).priceInr, 10);
+    assert.equal(getEffectiveCheckoutTier('tier_25', 3).priceInr, 20);
+    // Never raises price above chosen plan
+    assert.equal(getEffectiveCheckoutTier('tier_10', 4).priceInr, 10);
+    assert.match(getLowerTierSavingsNotice('tier_20', 2) ?? '', /₹10/);
+    assert.equal(getLowerTierSavingsNotice('tier_20', 3), null);
+
+    // Strict limit notice shows at max count and instructs user to click Change plan (no auto-upgrade promise)
+    assert.equal(getTierUpgradeNotice('tier_10', 1), null);
+    assert.match(getTierUpgradeNotice('tier_10', 2) ?? '', /₹10 plan limit reached/);
+    assert.match(getTierUpgradeNotice('tier_10', 3) ?? '', /Change plan/i);
     assert.equal(getTierUpgradeNotice('tier_25', 8), null);
   });
 
@@ -1098,7 +1174,7 @@ describe('Retired Free Gift & PayU Endpoints Integration', () => {
     const directPayuRes = await handlePayuInitiate(
       {
         authHeader: 'Bearer token-alice',
-        body: { orderId: 'alice-first-gift' },
+        body: { orderId: 'alice-first-gift', phone: '9876543210' },
       },
       env.deps
     );
@@ -1110,7 +1186,7 @@ describe('Retired Free Gift & PayU Endpoints Integration', () => {
     const twoItemRes = await handlePayuInitiate(
       {
         authHeader: 'Bearer token-alice',
-        body: { orderId: 'alice-two-item-gift' },
+        body: { orderId: 'alice-two-item-gift', phone: '9876543210' },
       },
       env.deps
     );
@@ -1141,7 +1217,7 @@ describe('Retired Free Gift & PayU Endpoints Integration', () => {
     const sixOk = await handlePayuInitiate(
       {
         authHeader: 'Bearer token-bob',
-        body: { orderId: 'bob-6-features' },
+        body: { orderId: 'bob-6-features', phone: '9876543210' },
       },
       env.deps
     );
@@ -1152,7 +1228,7 @@ describe('Retired Free Gift & PayU Endpoints Integration', () => {
     const zeroErr = await handlePayuInitiate(
       {
         authHeader: 'Bearer token-bob',
-        body: { orderId: 'bob-0-features' },
+        body: { orderId: 'bob-0-features', phone: '9876543210' },
       },
       env.deps
     );
@@ -1166,6 +1242,7 @@ describe('Retired Free Gift & PayU Endpoints Integration', () => {
           orderId: 'bob-5-features',
           amount: '1.00', // Malicious override attempt
           email: 'bob@example.com',
+          phone: '9876543210',
         },
       },
       env.deps
@@ -1207,7 +1284,7 @@ describe('Retired Free Gift & PayU Endpoints Integration', () => {
     const initRes = await handlePayuInitiate(
       {
         authHeader: 'Bearer token-bob',
-        body: { orderId: 'bob-feature-tamper', firstname: 'Bob', email: 'bob@example.com' },
+        body: { orderId: 'bob-feature-tamper', firstname: 'Bob', email: 'bob@example.com', phone: '9876543210' },
       },
       env.deps
     );
@@ -1269,7 +1346,7 @@ describe('Retired Free Gift & PayU Endpoints Integration', () => {
     const initRes = await handlePayuInitiate(
       {
         authHeader: 'Bearer token-bob',
-        body: { orderId: 'bob-gift-ok', firstname: 'Bob', email: 'bob@example.com' },
+        body: { orderId: 'bob-gift-ok', firstname: 'Bob', email: 'bob@example.com', phone: '9876543210' },
       },
       env.deps
     );
@@ -1346,7 +1423,7 @@ describe('Retired Free Gift & PayU Endpoints Integration', () => {
     const initRes = await handlePayuInitiate(
       {
         authHeader: 'Bearer token-bob',
-        body: { orderId: 'bob-webhook-test' },
+        body: { orderId: 'bob-webhook-test', phone: '9876543210' },
       },
       env.deps
     );
@@ -1391,7 +1468,7 @@ describe('Retired Free Gift & PayU Endpoints Integration', () => {
     const initRes = await handlePayuInitiate(
       {
         authHeader: 'Bearer token-bob',
-        body: { orderId: 'bob-pending-gift' },
+        body: { orderId: 'bob-pending-gift', phone: '9876543210' },
       },
       env.deps
     );
@@ -1461,7 +1538,7 @@ describe('Retired Free Gift & PayU Endpoints Integration', () => {
     const initMismatch = await handlePayuInitiate(
       {
         authHeader: 'Bearer token-bob',
-        body: { orderId: 'bob-amount-mismatch' },
+        body: { orderId: 'bob-amount-mismatch', phone: '9876543210' },
       },
       env.deps
     );
@@ -1623,13 +1700,14 @@ describe('Anonymous Guest Paid Checkout & Adorelet Premium (₹150 · 30 Gifts �
     );
     assert.equal(missingEmailRes.status, 400);
 
-    // Valid buyer email succeeds (NEVER blocked with FREE_GIFT_AVAILABLE) and charges ₹10.00 for 2 items
+    // Valid buyer email + phone succeeds (NEVER blocked with FREE_GIFT_AVAILABLE) and charges ₹10.00 for 2 items
     const initRes = await handlePayuInitiate(
       {
         authHeader: 'Bearer token-anon-guest',
         body: {
           orderId: 'anon-paid-gift',
           email: 'guest.buyer@example.com',
+          phone: '9876543210',
         },
       },
       env.deps
@@ -1860,3 +1938,330 @@ describe('Anonymous Guest Paid Checkout & Adorelet Premium (₹150 · 30 Gifts �
     assert.doesNotMatch(sql, /DROP COLUMN/i);
   });
 });
+
+describe('Strict Payment Safeguards, Cancelled Status, Email Retry & Recovery', () => {
+  it('classifies PayU statuses accurately including cancelled', () => {
+    assert.equal(classifyVerifiedPayuStatus('success', 'captured', ''), 'paid');
+    assert.equal(classifyVerifiedPayuStatus('pending', 'in progress', ''), 'pending');
+    assert.equal(classifyVerifiedPayuStatus('failure', 'userCancelled', ''), 'cancelled');
+    assert.equal(classifyVerifiedPayuStatus('failure', 'dropped', ''), 'cancelled');
+    assert.equal(classifyVerifiedPayuStatus('failure', 'failed', 'Transaction cancelled by user'), 'cancelled');
+    assert.equal(classifyVerifiedPayuStatus('failure', 'bounced', ''), 'cancelled');
+    assert.equal(classifyVerifiedPayuStatus('failure', 'failed', 'Insufficient funds'), 'failed');
+  });
+
+  it('merges payment metadata without wiping buyer_email or buyer_phone', () => {
+    const merged = mergePaymentMetadata(
+      {
+        buyer_email: 'buyer@example.com',
+        buyer_phone: '9876543210',
+        purchased_features: ['letter', 'bouquet'],
+      },
+      {
+        payu_status: 'success',
+        payment_mode: 'UPI',
+      }
+    );
+    assert.equal(merged.buyer_email, 'buyer@example.com');
+    assert.equal(merged.buyer_phone, '9876543210');
+    assert.deepEqual(merged.purchased_features, ['letter', 'bouquet']);
+    assert.equal(merged.payment_mode, 'UPI');
+  });
+
+  it('requires valid 10+ digit phone on gift checkout and blocks duplicate pending initiation with 409', async () => {
+    const env = createInMemoryPayuBackend();
+    env.seedGift('bob-phone-check', 'user-bob', ['letter']);
+
+    const missingPhone = await handlePayuInitiate(
+      {
+        authHeader: 'Bearer token-bob',
+        body: { orderId: 'bob-phone-check', email: 'bob@example.com' },
+      },
+      env.deps
+    );
+    assert.equal(missingPhone.status, 400);
+
+    const shortPhone = await handlePayuInitiate(
+      {
+        authHeader: 'Bearer token-bob',
+        body: { orderId: 'bob-phone-check', email: 'bob@example.com', phone: '12345' },
+      },
+      env.deps
+    );
+    assert.equal(shortPhone.status, 400);
+
+    const okFirst = await handlePayuInitiate(
+      {
+        authHeader: 'Bearer token-bob',
+        body: { orderId: 'bob-phone-check', email: 'bob@example.com', phone: '9876543210' },
+      },
+      env.deps
+    );
+    assert.equal(okFirst.status, 200);
+
+    const duplicate = await handlePayuInitiate(
+      {
+        authHeader: 'Bearer token-bob',
+        body: { orderId: 'bob-phone-check', email: 'bob@example.com', phone: '9876543210' },
+      },
+      env.deps
+    );
+    assert.equal(duplicate.status, 409);
+    assert.equal(duplicate.body.code, 'PENDING_PAYMENT_EXISTS');
+    assert.equal(duplicate.body.txnid, okFirst.body.txnid);
+  });
+
+  it('releases email claim when Brevo fails and retries receipt delivery on next verify', async () => {
+    const env = createInMemoryPayuBackend();
+    env.seedGift('bob-email-retry', 'user-bob', ['letter']);
+
+    const initRes = await handlePayuInitiate(
+      {
+        authHeader: 'Bearer token-bob',
+        body: { orderId: 'bob-email-retry', email: 'bob@example.com', phone: '9876543210' },
+      },
+      env.deps
+    );
+    const params = initRes.body.params as Record<string, string>;
+
+    let failFirstSend = true;
+    const customDeps = {
+      ...env.deps,
+      async sendReceiptEmail(emailParams: Record<string, unknown>) {
+        if (failFirstSend) {
+          failFirstSend = false;
+          return { sent: false, status: 503 };
+        }
+        env.sentEmails.push(emailParams);
+        return { sent: true, status: 201 };
+      },
+    };
+
+    const reverseHash = generatePayuReverseHash({
+      salt: env.payuSalt,
+      status: 'success',
+      udf1: params.udf1,
+      email: params.email,
+      firstname: params.firstname,
+      productinfo: params.productinfo,
+      amount: params.amount,
+      txnid: params.txnid,
+      key: env.payuKey,
+    });
+
+    const cbRes = await handlePayuCallback(
+      {
+        body: {
+          key: env.payuKey,
+          txnid: params.txnid,
+          amount: params.amount,
+          productinfo: params.productinfo,
+          firstname: params.firstname,
+          email: params.email,
+          udf1: params.udf1,
+          status: 'success',
+          unmappedstatus: 'captured',
+          mihpayid: 'MIH_RETRY_1',
+          mode: 'UPI',
+          hash: reverseHash,
+        },
+      },
+      customDeps
+    );
+    assert.equal(cbRes.status, 303);
+    assert.equal(env.gifts.get('bob-email-retry')?.status, 'finalised');
+    assert.equal(env.paymentsByTxn.get(params.txnid)?.receipt_email_sent, false);
+    assert.equal(env.sentEmails.length, 0);
+
+    // Next verify retries the unsent receipt email and succeeds
+    const verifyRetry = await handlePayuVerify(
+      { authHeader: 'Bearer token-bob', body: { orderId: 'bob-email-retry' } },
+      customDeps
+    );
+    assert.equal(verifyRetry.status, 200);
+    const verifyRetryBody = verifyRetry.body as { status?: string; emailSent?: boolean };
+    assert.equal(verifyRetryBody.status, 'paid');
+    assert.equal(verifyRetryBody.emailSent, true);
+    assert.equal(env.paymentsByTxn.get(params.txnid)?.receipt_email_sent, true);
+    assert.equal(env.sentEmails.length, 1);
+  });
+
+  it('recovers gift links by checkout email without leaking URLs to unauthenticated callers', async () => {
+    resetRecoveryCooldowns();
+    const env = createInMemoryPayuBackend();
+    env.seedGift('anon-recover-gift', 'user-anon-guest', ['letter']);
+
+    const initRes = await handlePayuInitiate(
+      {
+        authHeader: 'Bearer token-anon-guest',
+        body: {
+          orderId: 'anon-recover-gift',
+          email: 'recover.me@example.com',
+          phone: '9876543210',
+        },
+      },
+      env.deps
+    );
+    const params = initRes.body.params as Record<string, string>;
+    const payRow = env.paymentsByTxn.get(params.txnid)!;
+    payRow.payment_metadata = {
+      ...(payRow.payment_metadata ?? {}),
+      buyer_email: 'recover.me@example.com',
+    };
+    payRow.payment_status = 'paid';
+    payRow.status = 'paid';
+
+    // Invalid email -> 400
+    const badEmail = await handleRecoverGifts(
+      { authHeader: '', body: { email: 'not-an-email' } },
+      { ...env.deps, skipCooldown: true }
+    );
+    assert.equal(badEmail.status, 400);
+
+    // Unauthenticated lookup -> generic message, email dispatched, NO orders leaked in JSON
+    const unauthRes = await handleRecoverGifts(
+      { authHeader: '', body: { email: 'recover.me@example.com' } },
+      { ...env.deps, skipCooldown: true }
+    );
+    assert.equal(unauthRes.status, 200);
+    const unauthBody = unauthRes.body as {
+      emailDispatched?: boolean;
+      orders?: Array<{ orderId: string }>;
+    };
+    assert.equal(unauthBody.emailDispatched, true);
+    assert.equal(unauthBody.orders, undefined);
+    assert.equal(env.sentEmails.length, 1);
+    assert.equal(env.sentEmails[0].toEmail, 'recover.me@example.com');
+
+    // Authenticated owner -> receives direct orders array in JSON too
+    const ownerRes = await handleRecoverGifts(
+      { authHeader: 'Bearer token-anon-guest', body: { email: 'recover.me@example.com' } },
+      { ...env.deps, skipCooldown: true }
+    );
+    assert.equal(ownerRes.status, 200);
+    const ownerBody = ownerRes.body as {
+      orders?: Array<{ orderId: string }>;
+    };
+    assert.equal(ownerBody.orders?.length, 1);
+    assert.equal(ownerBody.orders?.[0].orderId, 'anon-recover-gift');
+  });
+
+  it('handles /api/payu-webhook (form-urlencoded & JSON), validates additionalCharges reverse hash, and keeps timestamps idempotent', async () => {
+    const env = createInMemoryPayuBackend();
+    env.seedGift('bob-s2s-webhook', 'user-bob', ['letter', 'bouquet']);
+
+    const initRes = await handlePayuInitiate(
+      {
+        authHeader: 'Bearer token-bob',
+        body: {
+          orderId: 'bob-s2s-webhook',
+          firstname: 'Bob',
+          email: 'bob@example.com',
+          phone: '9876543210',
+        },
+      },
+      env.deps
+    );
+    const params = initRes.body.params as Record<string, string>;
+
+    // 1. Parse raw form-urlencoded body as received by /api/payu-webhook
+    const reverseHashWithCharges = generatePayuReverseHash({
+      salt: env.payuSalt,
+      status: 'success',
+      udf1: params.udf1,
+      email: params.email,
+      firstname: params.firstname,
+      productinfo: params.productinfo,
+      amount: params.amount,
+      txnid: params.txnid,
+      key: env.payuKey,
+      additionalCharges: '0.50',
+    });
+
+    const formEncodedRaw = new URLSearchParams({
+      key: env.payuKey,
+      txnid: params.txnid,
+      amount: params.amount,
+      productinfo: params.productinfo,
+      firstname: params.firstname,
+      email: params.email,
+      udf1: params.udf1,
+      status: 'success',
+      unmappedstatus: 'captured',
+      mihpayid: 'MIH_S2S_1',
+      mode: 'UPI',
+      additionalCharges: '0.50',
+      hash: reverseHashWithCharges,
+    }).toString();
+
+    const parsedWebhookBody = await parseRequestBody({
+      headers: { 'content-type': 'application/x-www-form-urlencoded; charset=utf-8' },
+      body: formEncodedRaw,
+    });
+
+    const firstWebhook = await handleRootPayuWebhook(
+      { method: 'POST', body: parsedWebhookBody },
+      env.deps
+    );
+    assert.equal(firstWebhook.status, 200);
+    assert.equal(firstWebhook.body.received, true);
+    assert.equal(firstWebhook.body.outcome, 'paid');
+    assert.equal(env.getFinaliseGiftCallCount(), 1);
+
+    const finalisedGift = env.gifts.get('bob-s2s-webhook');
+    assert.ok(finalisedGift);
+    assert.equal(finalisedGift.status, 'finalised');
+    assert.equal(finalisedGift.finalised_at, '2026-06-01T10:00:00.000Z');
+    const expectedExpiry = new Date(
+      Date.parse('2026-06-01T10:00:00.000Z') + 90 * 24 * 60 * 60 * 1000
+    ).toISOString();
+    assert.equal(finalisedGift.expires_at, expectedExpiry);
+    assert.equal(env.sentEmails.length, 1);
+
+    // 2. Advance clock by 5 days and replay duplicate JSON webhook + duplicate callback:
+    // MUST return HTTP 200 immediately WITHOUT calling finaliseGift or modifying timestamps
+    env.setNow('2026-06-06T15:30:00.000Z');
+    const jsonWebhookBody = await parseRequestBody({
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(parsedWebhookBody),
+    });
+    const replayWebhook = await handleRootPayuWebhook(
+      { method: 'POST', body: jsonWebhookBody },
+      env.deps
+    );
+    assert.equal(replayWebhook.status, 200);
+    assert.equal(replayWebhook.body.outcome, 'already_paid');
+    assert.equal(env.getFinaliseGiftCallCount(), 1);
+
+    const replayCallback = await handlePayuCallback(
+      { body: jsonWebhookBody },
+      env.deps
+    );
+    assert.equal(replayCallback.status, 303);
+    assert.equal(replayCallback.result.outcome, 'already_paid');
+    assert.equal(env.getFinaliseGiftCallCount(), 1);
+    assert.equal(env.gifts.get('bob-s2s-webhook')?.finalised_at, '2026-06-01T10:00:00.000Z');
+    assert.equal(env.gifts.get('bob-s2s-webhook')?.expires_at, expectedExpiry);
+    assert.equal(env.sentEmails.length, 1);
+
+    // 3. Forged webhook with unknown txnid and bad hash -> returns 400 (never 200/404) and never leaks secrets
+    const forgedUnknown = await handleRootPayuWebhook(
+      {
+        method: 'POST',
+        body: {
+          key: env.payuKey,
+          txnid: 'UNKNOWN_FORGED_TXN',
+          amount: '10.00',
+          status: 'success',
+          hash: 'forged_bad_hash',
+        },
+      },
+      env.deps
+    );
+    assert.equal(forgedUnknown.status, 400);
+    const serializedEvents = JSON.stringify(env.sentryEvents);
+    assert.ok(!serializedEvents.includes(env.payuKey));
+    assert.ok(!serializedEvents.includes(env.payuSalt));
+  });
+});
+

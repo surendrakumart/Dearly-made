@@ -28,12 +28,15 @@ import {
 import {
   PREMIUM_PASS_TAGLINE,
   PRICING_TIERS,
+  getEffectiveCheckoutTier,
+  getLowerTierSavingsNotice,
   getTierById,
-  getTierForFeatureCount,
   getTierUpgradeNotice,
+  isTierLimitReached,
   type PricingTierId,
 } from '../../utils/giftPricing';
 import { BrandMark } from '../BrandMark';
+import { HelpTopBarButton } from '../onboarding/HelpButtonAndPanel';
 
 export interface PickerPresentationSettings {
   openingVariant: OpeningVariant;
@@ -44,6 +47,7 @@ export interface PickerPresentationSettings {
 interface GiftPickerStageProps {
   chosenTier: PricingTierId | null;
   onSelectTier: (tierId: PricingTierId | null) => void;
+  onOpenChangePlan: () => void;
   selectedItems: SelectableStudioItemId[];
   presentation: PickerPresentationSettings;
   onToggleItem: (itemId: SelectableStudioItemId) => void;
@@ -187,6 +191,7 @@ function PickerWatercolorIcon({ id }: { id: StudioItemId }) {
 export function GiftPickerStage({
   chosenTier,
   onSelectTier,
+  onOpenChangePlan,
   selectedItems,
   presentation,
   onToggleItem,
@@ -202,8 +207,10 @@ export function GiftPickerStage({
   const summaryLabel = formatSelectedItemsLabel(selectedContentOnly);
   const isLockEnabled = selectedItems.includes('lock');
   const chosenTierMeta = chosenTier ? getTierById(chosenTier) : null;
-  const effectiveTier = getTierForFeatureCount(selectedContentOnly.length);
-  const upgradeNotice = getTierUpgradeNotice(chosenTier, selectedContentOnly.length);
+  const effectiveTier = getEffectiveCheckoutTier(chosenTier, selectedContentOnly.length);
+  const limitReached = isTierLimitReached(chosenTier, selectedContentOnly.length);
+  const limitNotice = getTierUpgradeNotice(chosenTier, selectedContentOnly.length);
+  const lowerTierNotice = getLowerTierSavingsNotice(chosenTier, selectedContentOnly.length);
 
   if (!chosenTier) {
     return (
@@ -234,10 +241,12 @@ export function GiftPickerStage({
                 </span>
               </Link>
             </div>
+
+            <HelpTopBarButton />
           </div>
         </header>
 
-        <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-start px-4 pb-12 pt-20 sm:justify-center sm:px-6 sm:py-14 lg:px-8">
+        <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-start px-4 pb-12 pt-10 sm:justify-center sm:px-6 sm:py-14 lg:px-8">
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -251,7 +260,7 @@ export function GiftPickerStage({
               Pick how many keepsake pieces to include
             </h1>
             <p className="mt-2.5 text-sm text-ink-muted sm:text-base">
-              Pay only when you wrap and create your shareable 90-day link. You can still add or change items any time.
+              Pay only when you wrap and create your shareable 90-day link. You can switch plans any time.
             </p>
           </motion.div>
 
@@ -338,24 +347,28 @@ export function GiftPickerStage({
             </Link>
           </div>
 
-          {chosenTierMeta && (
-            <button
-              type="button"
-              data-testid="picker-change-tier-btn"
-              onClick={() => onSelectTier(null)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-hairline bg-ivory px-3.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:text-teal whitespace-nowrap sm:text-sm"
-            >
-              <span>
-                Plan: {chosenTierMeta.priceLabel} ({chosenTierMeta.itemRangeLabel})
-              </span>
-              <span className="text-teal underline underline-offset-2">Change</span>
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {chosenTierMeta && (
+              <button
+                type="button"
+                data-testid="picker-change-tier-btn"
+                onClick={onOpenChangePlan}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-hairline bg-ivory px-3.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-teal/60 hover:text-teal whitespace-nowrap sm:text-sm"
+              >
+                <span>
+                  {chosenTierMeta.priceLabel}
+                  <span className="hidden sm:inline"> ({chosenTierMeta.itemRangeLabel})</span>
+                </span>
+                <span className="text-teal underline underline-offset-2">Change plan</span>
+              </button>
+            )}
+            <HelpTopBarButton />
+          </div>
         </div>
       </header>
 
       {/* Main Two-Group Mobile-First Picker */}
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pb-10 pt-20 sm:px-6 sm:py-12 lg:px-8">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pb-10 pt-8 sm:px-6 sm:py-12 lg:px-8">
         <motion.div
           initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
@@ -386,26 +399,51 @@ export function GiftPickerStage({
                 1. Gift Contents
               </h2>
               <p className="mt-0.5 text-sm text-ink-muted">
-                Pick as many pieces as you like for your friend, partner, or family.
+                {chosenTierMeta?.maxItems
+                  ? `Pick up to ${chosenTierMeta.maxItems} pieces on your ${chosenTierMeta.priceLabel} plan.`
+                  : 'Pick as many pieces as you like—no limit on your ₹25 plan.'}
               </p>
             </div>
             <span
               data-testid="picker-item-counter"
               className="rounded-full border border-hairline bg-ivory px-3 py-1 text-sm font-semibold text-ink tabular-nums"
             >
-              {selectedContentOnly.length} selected ·{' '}
+              {chosenTierMeta?.maxItems
+                ? `${selectedContentOnly.length}/${chosenTierMeta.maxItems} selected · `
+                : `${selectedContentOnly.length} selected · `}
               {selectedContentOnly.length > 0 ? effectiveTier.priceLabel : chosenTierMeta?.priceLabel}
             </span>
           </div>
 
-          {upgradeNotice && (
+          {limitNotice && (
             <div
               role="status"
-              data-testid="picker-tier-upgrade-notice"
-              className="mt-4 flex items-start gap-2.5 rounded-2xl border border-gold/80 bg-gold-soft/55 px-4 py-3 text-sm font-medium text-ink"
+              data-testid="picker-tier-limit-notice"
+              className="mt-4 flex flex-col items-start justify-between gap-2.5 rounded-2xl border border-gold/80 bg-gold-soft/55 px-4 py-3 text-sm font-medium text-ink sm:flex-row sm:items-center"
             >
-              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-gold-deep" aria-hidden="true" />
-              <span>{upgradeNotice}</span>
+              <span className="flex items-start gap-2.5">
+                <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-gold-deep" aria-hidden="true" />
+                <span>{limitNotice}</span>
+              </span>
+              <button
+                type="button"
+                data-testid="picker-limit-change-plan-btn"
+                onClick={onOpenChangePlan}
+                className="inline-flex min-h-[34px] shrink-0 items-center rounded-full border border-[#8E6F3A]/50 bg-ivory px-3.5 py-1 text-xs font-semibold text-teal-dark transition-colors hover:border-teal hover:bg-teal hover:text-ivory whitespace-nowrap"
+              >
+                Change plan
+              </button>
+            </div>
+          )}
+
+          {!limitNotice && lowerTierNotice && (
+            <div
+              role="status"
+              data-testid="picker-lower-tier-notice"
+              className="mt-4 flex items-start gap-2.5 rounded-2xl border border-teal/35 bg-teal-soft/45 px-4 py-2.5 text-sm font-medium text-teal-dark"
+            >
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-teal" aria-hidden="true" />
+              <span>{lowerTierNotice}</span>
             </div>
           )}
 
@@ -416,20 +454,27 @@ export function GiftPickerStage({
             {contentItems.map((item) => {
               const selectableId = item.id as SelectableStudioItemId;
               const isSelected = selectedItems.includes(selectableId);
+              const disabledByLimit = limitReached && !isSelected;
 
               return (
                 <motion.button
                   key={item.id}
                   type="button"
+                  disabled={disabledByLimit}
                   aria-pressed={isSelected}
                   data-testid={`picker-card-${item.id}`}
-                  onClick={() => onToggleItem(selectableId)}
-                  whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
+                  data-limit-disabled={disabledByLimit ? 'true' : 'false'}
+                  onClick={() => {
+                    if (!disabledByLimit) onToggleItem(selectableId);
+                  }}
+                  whileTap={prefersReducedMotion || disabledByLimit ? undefined : { scale: 0.985 }}
                   transition={{ duration: 0.14 }}
-                  className={`relative flex min-h-[156px] flex-col items-center rounded-2xl border-2 px-3 pb-4 pt-5 text-center transition-colors sm:min-h-[176px] sm:px-4 ${
+                  className={`relative flex min-h-[156px] flex-col items-center rounded-2xl border-2 px-3 pb-4 pt-5 text-center transition-all sm:min-h-[176px] sm:px-4 ${
                     isSelected
                       ? 'border-teal bg-teal-soft/45 shadow-[var(--shadow-card)]'
-                      : 'card-paper border-hairline shadow-[var(--shadow-card)] hover:border-gold/80'
+                      : disabledByLimit
+                        ? 'cursor-not-allowed border-hairline/70 bg-parchment/55 opacity-45 grayscale-[35%]'
+                        : 'card-paper border-hairline shadow-[var(--shadow-card)] hover:border-gold/80'
                   }`}
                 >
                   <span
@@ -449,7 +494,9 @@ export function GiftPickerStage({
                     {item.title}
                   </h3>
                   <p className="mt-1 line-clamp-2 text-xs leading-snug text-ink-muted sm:text-sm">
-                    {item.description}
+                    {disabledByLimit
+                      ? `Plan limit reached (${chosenTierMeta?.maxItems}/${chosenTierMeta?.maxItems})`
+                      : item.description}
                   </p>
                 </motion.button>
               );

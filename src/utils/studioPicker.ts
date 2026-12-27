@@ -493,8 +493,9 @@ export function buildProjectForStudioEntry(
 export function toggleStudioItemInDock(
   currentItems: SelectableStudioItemId[],
   itemId: SelectableStudioItemId,
-  activeCanvasTab: DockCanvasTab
-): { items: SelectableStudioItemId[]; nextCanvasTab: DockCanvasTab } {
+  activeCanvasTab: DockCanvasTab,
+  options?: { maxContentItems?: number | null }
+): { items: SelectableStudioItemId[]; nextCanvasTab: DockCanvasTab; blockedByPlanLimit?: boolean } {
   const hasItem = currentItems.includes(itemId);
 
   if (hasItem) {
@@ -508,6 +509,19 @@ export function toggleStudioItemInDock(
         ? firstAvailableCanvasTab(candidate)
         : activeCanvasTab;
     return { items: sortSelectedItems(candidate), nextCanvasTab };
+  }
+
+  const maxItems = options?.maxContentItems;
+  if (
+    isContentCanvasTab(itemId) &&
+    typeof maxItems === 'number' &&
+    countSelectedContentItems(currentItems) >= maxItems
+  ) {
+    return {
+      items: currentItems,
+      nextCanvasTab: activeCanvasTab,
+      blockedByPlanLimit: true,
+    };
   }
 
   const nextItems = sortSelectedItems([...currentItems, itemId]);

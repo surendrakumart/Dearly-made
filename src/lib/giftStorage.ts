@@ -79,6 +79,7 @@ export interface GiftLoadResult {
   project: GiftProject | null;
   source: GiftLoadSource;
   isExpired?: boolean;
+  unpublished?: boolean;
   errorMessage?: string;
 }
 
@@ -927,6 +928,8 @@ export interface LoadGiftOptions {
   client?: SupabaseGiftsClientLike | null;
   storage?: Storage | null;
   userId?: string | null;
+  /** When false (default), unpublished/draft gifts are blocked and return { project: null, unpublished: true }. */
+  allowDraft?: boolean;
 }
 
 /**
@@ -957,6 +960,8 @@ export async function loadGiftBySlug(
       : (getSupabaseClient() as unknown as SupabaseGiftsClientLike | null);
 
   let cloudError: string | undefined;
+  let sawUnpublished = false;
+  const allowDraft = Boolean(options.allowDraft);
 
   // 2. Query Supabase safely:
   // Prefer public safe RPC get_public_gift_by_slug (omits user_id, payment fields, emails),
@@ -972,11 +977,15 @@ export async function loadGiftBySlug(
           : rpcRes.data;
         if (!rpcRes.error && rpcRow && isValidGiftProject(rpcRow.payload)) {
           const hydratedRpc = hydrateProjectFromSupabaseRow(rpcRow, cleanSlug);
-          return {
-            project: hydratedRpc,
-            source: 'cloud',
-            isExpired: isGiftExpired(hydratedRpc),
-          };
+          if (!allowDraft && !isGiftFinalised(hydratedRpc)) {
+            sawUnpublished = true;
+          } else {
+            return {
+              project: hydratedRpc,
+              source: 'cloud',
+              isExpired: isGiftExpired(hydratedRpc),
+            };
+          }
         }
       }
 
@@ -999,11 +1008,15 @@ export async function loadGiftBySlug(
         console.error('[Adorelet] Supabase gift load failed:', cloudError);
       } else if (data && isValidGiftProject(data.payload)) {
         const hydrated = hydrateProjectFromSupabaseRow(data, cleanSlug);
-        return {
-          project: hydrated,
-          source: 'cloud',
-          isExpired: isGiftExpired(hydrated),
-        };
+        if (!allowDraft && !isGiftFinalised(hydrated)) {
+          sawUnpublished = true;
+        } else {
+          return {
+            project: hydrated,
+            source: 'cloud',
+            isExpired: isGiftExpired(hydrated),
+          };
+        }
       }
     } catch (err) {
       cloudError =
@@ -1012,22 +1025,27 @@ export async function loadGiftBySlug(
     }
   }
 
-  // 3. Fallback to localStorage
+  // 3. Fallback to localStorage (block unpublished drafts on public /gift/:id routes)
   const localGift = loadGiftByIdFromStorage(cleanSlug, storage);
   if (localGift) {
     const normalizedLocal = normalizeGiftProject(localGift);
-    return {
-      project: normalizedLocal,
-      source: 'local',
-      isExpired: isGiftExpired(normalizedLocal),
-      ...(cloudError ? { errorMessage: cloudError } : {}),
-    };
+    if (!allowDraft && !isGiftFinalised(normalizedLocal)) {
+      sawUnpublished = true;
+    } else {
+      return {
+        project: normalizedLocal,
+        source: 'local',
+        isExpired: isGiftExpired(normalizedLocal),
+        ...(cloudError ? { errorMessage: cloudError } : {}),
+      };
+    }
   }
 
   return {
     project: null,
     source: 'none',
     isExpired: false,
+    ...(sawUnpublished ? { unpublished: true } : {}),
     ...(cloudError ? { errorMessage: cloudError } : {}),
   };
 }

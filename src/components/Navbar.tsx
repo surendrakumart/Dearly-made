@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { LogOut, Menu, X } from 'lucide-react';
 import { BrandMark } from './BrandMark';
+import { HelpTopBarButton } from './onboarding/HelpButtonAndPanel';
 import { useSavedGiftsCount } from '../hooks/useSavedGiftsCount';
 import { useAuth } from '../lib/auth';
 import {
@@ -167,6 +168,8 @@ export function Navbar() {
           >
             Create a Gift
           </Link>
+
+          <HelpTopBarButton />
 
           <button
             type="button"

@@ -7,7 +7,7 @@ import { WaxSealOrnament } from '../components/BrandMark';
 import {
   formatGiftExpiryDate,
   isGiftExpired,
-  loadDraftFromStorage,
+  isGiftFinalised,
   loadGiftByIdFromStorage,
   type GiftProject,
 } from '../utils/giftProject';
@@ -18,13 +18,17 @@ import { applyGiftSeoToDocument } from '../utils/seo';
 export function GiftPage() {
   const { id } = useParams<{ id: string }>();
 
-  const syncLocal =
+  const rawSyncLocal =
     id && !isSupabaseConfigured() ? loadGiftByIdFromStorage(id) : null;
+  const syncLocal =
+    rawSyncLocal && isGiftFinalised(rawSyncLocal) ? rawSyncLocal : null;
+  const syncUnpublished = Boolean(rawSyncLocal && !isGiftFinalised(rawSyncLocal));
 
   const [loadedGift, setLoadedGift] = useState<GiftProject | null>(syncLocal);
   const [isExpired, setIsExpired] = useState<boolean>(
     Boolean(syncLocal && isGiftExpired(syncLocal))
   );
+  const [unpublished, setUnpublished] = useState<boolean>(syncUnpublished);
   const [loading, setLoading] = useState<boolean>(
     Boolean(id && isSupabaseConfigured())
   );
@@ -33,6 +37,7 @@ export function GiftPage() {
     if (!id) {
       setLoadedGift(null);
       setIsExpired(false);
+      setUnpublished(false);
       setLoading(false);
       return;
     }
@@ -45,6 +50,7 @@ export function GiftPage() {
       if (cancelled) return;
       setLoadedGift(result.project);
       setIsExpired(Boolean(result.isExpired));
+      setUnpublished(Boolean(result.unpublished));
       setLoading(false);
     })();
 
@@ -136,13 +142,46 @@ export function GiftPage() {
     return <GiftExperience project={loadedGift} mode="standalone" />;
   }
 
-  const activeDraft = loadDraftFromStorage();
+  if (unpublished) {
+    return (
+      <div
+        data-testid="gift-unpublished-state"
+        className="paper-texture flex min-h-dvh flex-col items-center justify-center px-5 py-12 text-center text-ink"
+      >
+        <div className="card-paper mx-auto w-full max-w-md rounded-3xl border border-[#D8C39E] bg-[#FAF7F0] p-7 shadow-[var(--shadow-card)] sm:p-9">
+          <div className="flex justify-center">
+            <WaxSealOrnament tone="rose" size="md" />
+          </div>
+          <h1 className="mt-4 font-serif text-3xl font-semibold text-ink">
+            This keepsake hasn&rsquo;t been published yet
+          </h1>
+          <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
+            Private gift links only open after the creator completes wrapping and checkout.
+          </p>
+          <div className="mt-6 flex flex-col items-stretch justify-center gap-2.5 sm:flex-row sm:items-center">
+            <Link
+              to="/"
+              className="inline-flex min-h-[46px] items-center justify-center rounded-full bg-[#233529] px-6 py-2.5 text-sm font-semibold text-[#FAF7F0] transition-colors hover:bg-[#19271E] whitespace-nowrap"
+            >
+              Return Home
+            </Link>
+            <Link
+              to="/create"
+              className="inline-flex min-h-[46px] items-center justify-center rounded-full border border-[#D8C39E] bg-ivory px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-teal/60 hover:bg-parchment whitespace-nowrap"
+            >
+              Create a Gift
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <NotFoundPage
       missingSlug={id}
-      secondaryHref={activeDraft ? `/gift/${activeDraft.id}` : '/'}
-      secondaryLabel={activeDraft ? 'Open Saved Draft' : 'Return Home'}
+      secondaryHref="/"
+      secondaryLabel="Return Home"
     />
   );
 }

@@ -31,15 +31,22 @@ import { normalizeOpenWhenData } from '../../utils/openWhen';
 import {
   STUDIO_PICKER_ITEMS,
   canOpenStudio,
+  countSelectedContentItems,
   getContentDockTabs,
   type DockCanvasTab,
   type SelectableStudioItemId,
 } from '../../utils/studioPicker';
+import {
+  getTierById,
+  isTierLimitReached,
+  type PricingTierId,
+} from '../../utils/giftPricing';
 import { AdvancedOptionsAccordion } from './AdvancedOptionsAccordion';
 
 export type OpenPopoverId = 'letter' | 'add' | null;
 
 interface FloatingStudioDockProps {
+  chosenTier: PricingTierId;
   selectedItems: SelectableStudioItemId[];
   activeCanvasTab: DockCanvasTab;
   openPopover: OpenPopoverId;
@@ -51,6 +58,7 @@ interface FloatingStudioDockProps {
   onUpdateLetter: (patch: Partial<LetterChapterData>) => void;
   onReplayTypewriter: () => void;
   onToggleStudioItem: (itemId: SelectableStudioItemId) => void;
+  onOpenChangePlan: () => void;
   onReopenPicker: () => void;
   onGoToWrapStage: () => void;
 }
@@ -86,6 +94,7 @@ const DOCK_META: Record<
 };
 
 export function FloatingStudioDock({
+  chosenTier,
   selectedItems,
   activeCanvasTab,
   openPopover,
@@ -97,6 +106,7 @@ export function FloatingStudioDock({
   onUpdateLetter,
   onReplayTypewriter,
   onToggleStudioItem,
+  onOpenChangePlan,
   onReopenPicker,
   onGoToWrapStage,
 }: FloatingStudioDockProps) {
@@ -494,12 +504,25 @@ export function FloatingStudioDock({
             })()}
 
             {/* '+' ADD OR REMOVE CONTENT ITEMS POPOVER */}
-            {openPopover === 'add' && (
+            {openPopover === 'add' && (() => {
+              const tierMeta = getTierById(chosenTier);
+              const selectedContentCount = countSelectedContentItems(selectedItems);
+              const limitReached = isTierLimitReached(chosenTier, selectedContentCount);
+              return (
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="font-serif text-lg font-semibold text-ink">
-                    Add or Remove Items
-                  </p>
+                  <div>
+                    <p className="font-serif text-lg font-semibold text-ink">
+                      Add or Remove Items
+                    </p>
+                    <p className="text-xs text-ink-muted tabular-nums">
+                      Plan: {tierMeta.priceLabel} (
+                      {tierMeta.maxItems
+                        ? `${selectedContentCount}/${tierMeta.maxItems} used`
+                        : `${selectedContentCount} selected · no limit`}
+                      )
+                    </p>
+                  </div>
                   <button
                     type="button"
                     onClick={onClosePopover}
@@ -510,6 +533,29 @@ export function FloatingStudioDock({
                   </button>
                 </div>
 
+                {limitReached && (
+                  <div
+                    role="status"
+                    data-testid="dock-add-limit-notice"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gold/80 bg-gold-soft/55 px-3.5 py-2.5 text-xs font-medium text-ink"
+                  >
+                    <span>
+                      {tierMeta.priceLabel} plan limit reached ({selectedContentCount}/{tierMeta.maxItems}).
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="dock-add-change-plan-btn"
+                      onClick={() => {
+                        onClosePopover();
+                        onOpenChangePlan();
+                      }}
+                      className="rounded-full border border-[#8E6F3A]/55 bg-ivory px-3 py-1 text-xs font-semibold text-teal-dark hover:bg-teal hover:text-ivory"
+                    >
+                      Change plan
+                    </button>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {STUDIO_PICKER_ITEMS.filter(
                     (item) => item.selectable && item.isContent
@@ -518,24 +564,36 @@ export function FloatingStudioDock({
                     const active = selectedItems.includes(id);
                     const wouldEmptyContent =
                       active && !canOpenStudio(selectedItems.filter((x) => x !== id));
+                    const disabledByLimit = !active && limitReached;
+                    const isDisabled = wouldEmptyContent || disabledByLimit;
 
                     return (
                       <button
                         key={id}
                         type="button"
-                        disabled={wouldEmptyContent}
+                        disabled={isDisabled}
                         aria-pressed={active}
-                        onClick={() => onToggleStudioItem(id)}
-                        className={`flex min-h-[48px] items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-65 ${
+                        data-testid={`dock-add-item-${id}`}
+                        data-limit-disabled={disabledByLimit ? 'true' : 'false'}
+                        onClick={() => {
+                          if (!isDisabled) onToggleStudioItem(id);
+                        }}
+                        className={`flex min-h-[48px] items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-left transition-all disabled:cursor-not-allowed ${
                           active
-                            ? 'border-teal bg-teal-soft/50 text-ink'
-                            : 'border-hairline bg-parchment/40 text-ink hover:border-gold/80'
+                            ? 'border-teal bg-teal-soft/50 text-ink disabled:opacity-65'
+                            : disabledByLimit
+                              ? 'border-hairline/70 bg-parchment/55 text-ink-subtle opacity-45 grayscale-[35%]'
+                              : 'border-hairline bg-parchment/40 text-ink hover:border-gold/80'
                         }`}
                       >
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-ink">{item.title}</p>
                           <p className="truncate text-xs text-ink-muted">
-                            {wouldEmptyContent ? 'Keep at least 1 gift item' : item.description}
+                            {wouldEmptyContent
+                              ? 'Keep at least 1 gift item'
+                              : disabledByLimit
+                                ? `Limit reached (${tierMeta.maxItems}/${tierMeta.maxItems})`
+                                : item.description}
                           </p>
                         </div>
                         <span
@@ -553,7 +611,18 @@ export function FloatingStudioDock({
                   })}
                 </div>
 
-                <div className="flex justify-end border-t border-hairline/75 pt-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline/75 pt-2.5">
+                  <button
+                    type="button"
+                    data-testid="dock-change-plan-btn"
+                    onClick={() => {
+                      onClosePopover();
+                      onOpenChangePlan();
+                    }}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 text-sm font-semibold text-ink hover:text-teal"
+                  >
+                    <span>Change plan ({tierMeta.priceLabel})</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -563,11 +632,12 @@ export function FloatingStudioDock({
                     className="inline-flex min-h-[40px] items-center gap-1.5 text-sm font-semibold text-teal hover:text-teal-dark"
                   >
                     <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Change Items / New Gift</span>
+                    <span>Open Item Picker</span>
                   </button>
                 </div>
               </div>
-            )}
+              );
+            })()}
           </motion.div>
         )}
       </AnimatePresence>

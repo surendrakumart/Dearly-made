@@ -412,9 +412,32 @@ export function buildSafePaymentMetadata(payload = {}, source = 'callback') {
   return safe;
 }
 
-export function classifyVerifiedPayuStatus(statusRaw, unmappedRaw) {
+export function mergePaymentMetadata(existingMeta, nextMeta) {
+  const base =
+    existingMeta && typeof existingMeta === 'object' ? existingMeta : {};
+  const next = nextMeta && typeof nextMeta === 'object' ? nextMeta : {};
+  const merged = { ...next };
+  const preserveKeys = [
+    'buyer_email',
+    'buyer_name',
+    'buyer_phone',
+    'purchased_features',
+    'payment_type',
+    'gifts_total',
+    'duration_days',
+  ];
+  for (const key of preserveKeys) {
+    if (merged[key] === undefined && base[key] !== undefined && base[key] !== null) {
+      merged[key] = base[key];
+    }
+  }
+  return merged;
+}
+
+export function classifyVerifiedPayuStatus(statusRaw, unmappedRaw, field9Raw) {
   const status = String(statusRaw || '').trim().toLowerCase();
   const unmapped = String(unmappedRaw || '').trim().toLowerCase();
+  const field9 = String(field9Raw || '').trim().toLowerCase();
 
   if (status === 'success') {
     if (!unmapped || unmapped === 'captured') {
@@ -423,11 +446,28 @@ export function classifyVerifiedPayuStatus(statusRaw, unmappedRaw) {
     if (unmapped === 'pending' || unmapped === 'in progress' || unmapped === 'initiated') {
       return 'pending';
     }
+    if (unmapped === 'usercancelled' || unmapped === 'dropped' || unmapped === 'bounced') {
+      return 'cancelled';
+    }
     return 'failed';
   }
 
   if (status === 'pending' || status === 'in progress' || status === 'initiated') {
     return 'pending';
+  }
+
+  if (
+    status === 'cancelled' ||
+    status === 'canceled' ||
+    status === 'usercancelled' ||
+    status === 'dropped' ||
+    status === 'bounced' ||
+    unmapped === 'usercancelled' ||
+    unmapped === 'dropped' ||
+    unmapped === 'bounced' ||
+    field9.includes('cancel')
+  ) {
+    return 'cancelled';
   }
 
   return 'failed';
@@ -652,6 +692,74 @@ export async function sendBrevoReceiptEmail({
   }
 }
 
+export async function sendBrevoRecoverySummaryEmail({
+  toEmail,
+  orders = [],
+  fetchImpl = fetch,
+}) {
+  const apiKey = process.env.BREVO_API_KEY?.trim() || '';
+  if (!apiKey || !toEmail || !Array.isArray(orders) || orders.length === 0) {
+    return { sent: false, reason: !apiKey ? 'missing_brevo_key' : 'missing_orders' };
+  }
+
+  const senderEmail =
+    process.env.BREVO_SENDER_EMAIL?.trim() || 'no-reply@adorelet.app';
+  const senderName = process.env.BREVO_SENDER_NAME?.trim() || 'Adorelet';
+
+  const itemsHtml = orders
+    .map((order) => {
+      const safeTitle = escapeHtml(order.giftTitle || 'Adorelet Keepsake');
+      const safeTxn = escapeHtml(order.txnid || '—');
+      const isPaid = order.status === 'paid';
+      const statusLabel = isPaid ? 'Paid & Live' : 'Pending confirmation';
+      const safeUrl = order.giftUrl ? escapeHtml(order.giftUrl) : '';
+      return `
+        <div style="background-color: #FFFFFF; border: 1px solid #D8C39E; border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; font-family: sans-serif; font-size: 13px; color: #233329;">
+          <div style="font-weight: 700; margin-bottom: 4px;">${safeTitle}</div>
+          <div style="font-size: 12px; color: #4A554E; margin-bottom: 6px;">Status: <strong>${statusLabel}</strong> &middot; Ref: ${safeTxn}</div>
+          ${
+            isPaid && safeUrl
+              ? `<a href="${safeUrl}" style="display: inline-block; background-color: #233529; color: #FAF7F0; text-decoration: none; padding: 8px 16px; border-radius: 999px; font-size: 12px; font-weight: 600;">Open Gift Link</a>`
+              : safeUrl
+                ? `<a href="${safeUrl}" style="color: #2B6F71; font-size: 12px; font-weight: 600;">Check Payment Status</a>`
+                : ''
+          }
+        </div>
+      `.trim();
+    })
+    .join('\n');
+
+  const htmlContent = `
+    <div style="font-family: Georgia, serif; background-color: #FAF7F0; color: #233329; padding: 28px; border-radius: 16px; border: 1px solid #D8C39E; max-width: 560px; margin: 0 auto;">
+      <p style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #4F6354; margin: 0 0 8px;">Adorelet Gift Recovery</p>
+      <h1 style="font-size: 24px; margin: 0 0 12px; color: #233329;">Your Adorelet keepsake links</h1>
+      <p style="font-size: 14px; line-height: 1.6; margin: 0 0 16px;">Here are the keepsakes and payment statuses linked to this email address:</p>
+      ${itemsHtml}
+      <p style="font-size: 12px; color: #4A554E; margin: 16px 0 0;">If a payment is still pending confirmation, please wait a few minutes and check status using the link above—do not pay again.</p>
+    </div>
+  `.trim();
+
+  try {
+    const res = await fetchImpl('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'api-key': apiKey,
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { email: senderEmail, name: senderName },
+        to: [{ email: toEmail }],
+        subject: 'Your Adorelet gift links & order status',
+        htmlContent,
+      }),
+    });
+    return { sent: res.ok, status: res.status };
+  } catch {
+    return { sent: false, reason: 'brevo_request_failed' };
+  }
+}
+
 export function resolveGiftDisplayTitle(gift) {
   const letterRecipient = gift?.payload?.chapters?.find(
     (ch) => ch.type === 'letter'
@@ -863,17 +971,26 @@ export function createPayuServerDeps() {
       purchasedFeatures,
     }) {
       const existing = await this.findGiftByIdOrSlug(giftSlug);
-      if (existing && existing.user_id === userId && existing.status === 'finalised') {
+      if (
+        existing &&
+        existing.user_id === userId &&
+        (existing.status === 'finalised' ||
+          existing.status === 'paid' ||
+          existing.active_payment_status === 'paid')
+      ) {
         return existing;
       }
 
+      const resolvedFinalisedAt = existing?.finalised_at || finalisedAt;
+      const resolvedExpiresAt = existing?.expires_at || expiresAt;
+
       const updateFields = {
         status: 'finalised',
-        finalised_at: finalisedAt,
-        published_at: finalisedAt,
-        expires_at: expiresAt,
+        finalised_at: resolvedFinalisedAt,
+        published_at: existing?.published_at || resolvedFinalisedAt,
+        expires_at: resolvedExpiresAt,
         active_payment_status: 'paid',
-        locked_at: existing?.locked_at || finalisedAt,
+        locked_at: existing?.locked_at || resolvedFinalisedAt,
         ...(Array.isArray(purchasedFeatures) && purchasedFeatures.length > 0
           ? { purchased_features: purchasedFeatures }
           : {}),
@@ -893,8 +1010,8 @@ export function createPayuServerDeps() {
           .from('gifts')
           .update({
             status: 'finalised',
-            finalised_at: finalisedAt,
-            expires_at: expiresAt,
+            finalised_at: resolvedFinalisedAt,
+            expires_at: resolvedExpiresAt,
           })
           .eq('slug', giftSlug)
           .eq('user_id', userId)
@@ -921,6 +1038,7 @@ export function createPayuServerDeps() {
       txnid,
       buyerEmail,
       buyerName,
+      buyerPhone,
     }) {
       const nowIso = new Date().toISOString();
       const canonicalFeatures = Array.isArray(purchasedFeatures)
@@ -942,6 +1060,8 @@ export function createPayuServerDeps() {
         throw new Error(lockError.message || 'Failed to lock gift features for checkout.');
       }
 
+      const normalizedEmail = buyerEmail ? String(buyerEmail).trim().toLowerCase() : null;
+
       const insertPayload = {
         user_id: userId,
         gift_id: giftId,
@@ -959,8 +1079,9 @@ export function createPayuServerDeps() {
         receipt_email_sent: false,
         payment_metadata: {
           source: 'initiate',
-          buyer_email: buyerEmail || null,
+          buyer_email: normalizedEmail,
           buyer_name: buyerName || null,
+          buyer_phone: buyerPhone || null,
           purchased_features: canonicalFeatures,
         },
       };
@@ -1001,7 +1122,9 @@ export function createPayuServerDeps() {
       txnid,
       buyerEmail,
       buyerName,
+      buyerPhone,
     }) {
+      const normalizedEmail = buyerEmail ? String(buyerEmail).trim().toLowerCase() : null;
       const insertPayload = {
         user_id: userId,
         gift_id: orderId,
@@ -1021,8 +1144,9 @@ export function createPayuServerDeps() {
         payment_metadata: {
           source: 'initiate',
           payment_type: 'premium_pass',
-          buyer_email: buyerEmail || null,
+          buyer_email: normalizedEmail,
           buyer_name: buyerName || null,
+          buyer_phone: buyerPhone || null,
           gifts_total: PREMIUM_PASS_GIFTS,
           duration_days: PREMIUM_PASS_DAYS,
         },
@@ -1103,6 +1227,36 @@ export function createPayuServerDeps() {
       return Array.isArray(data) && data.length > 0 ? data[0] : null;
     },
 
+    async findRecentPendingPaymentForGift(giftId, userId, maxAgeMinutes = 20) {
+      const sinceIso = new Date(Date.now() - maxAgeMinutes * 60 * 1000).toISOString();
+      const { data } = await supabaseAdmin
+        .from('payments')
+        .select('id, txnid, gift_id, payment_status, status, created_at')
+        .eq('gift_id', giftId)
+        .eq('user_id', userId)
+        .eq('payment_status', 'pending')
+        .gte('created_at', sinceIso)
+        .order('created_at', { ascending: false })
+        .limit(1);
+      return Array.isArray(data) && data.length > 0 ? data[0] : null;
+    },
+
+    async findRecoverablePaymentsByEmail(email) {
+      const normalized = String(email || '').trim().toLowerCase();
+      if (!normalized) return [];
+      const { data, error } = await supabaseAdmin
+        .from('payments')
+        .select(
+          'id, user_id, gift_id, gift_title, txnid, payu_mihpayid, amount_paise, payment_amount, payment_type, payment_status, status, paid_at, created_at, receipt_email_sent, payment_metadata'
+        )
+        .in('payment_status', ['paid', 'pending'])
+        .eq('payment_metadata->>buyer_email', normalized)
+        .order('created_at', { ascending: false })
+        .limit(20);
+      if (error || !Array.isArray(data)) return [];
+      return data;
+    },
+
     async transitionPaymentToPaid({
       paymentRowId,
       txnid,
@@ -1110,7 +1264,9 @@ export function createPayuServerDeps() {
       mode: payMode,
       paidAt,
       metadata,
+      existingMetadata,
     }) {
+      const mergedMetadata = mergePaymentMetadata(existingMetadata, metadata);
       const { data, error } = await supabaseAdmin
         .from('payments')
         .update({
@@ -1119,7 +1275,7 @@ export function createPayuServerDeps() {
           payu_mihpayid: mihpayid || null,
           payment_mode: payMode || null,
           paid_at: paidAt,
-          payment_metadata: metadata,
+          payment_metadata: mergedMetadata,
         })
         .eq('id', paymentRowId)
         .eq('txnid', txnid)
@@ -1145,14 +1301,16 @@ export function createPayuServerDeps() {
       paymentStatus,
       mode: payMode,
       metadata,
+      existingMetadata,
     }) {
+      const mergedMetadata = mergePaymentMetadata(existingMetadata, metadata);
       const { data } = await supabaseAdmin
         .from('payments')
         .update({
           status: paymentStatus,
           payment_status: paymentStatus,
           payment_mode: payMode || null,
-          payment_metadata: metadata,
+          payment_metadata: mergedMetadata,
         })
         .eq('id', paymentRowId)
         .eq('txnid', txnid)
@@ -1160,10 +1318,14 @@ export function createPayuServerDeps() {
         .select('*')
         .maybeSingle();
 
-      if (data && paymentStatus === 'failed' && data.gift_id) {
+      if (
+        data &&
+        (paymentStatus === 'failed' || paymentStatus === 'cancelled') &&
+        data.gift_id
+      ) {
         await supabaseAdmin
           .from('gifts')
-          .update({ active_payment_status: 'failed' })
+          .update({ active_payment_status: paymentStatus })
           .eq('slug', data.gift_id)
           .eq('user_id', data.user_id)
           .eq('status', 'draft')
@@ -1182,6 +1344,13 @@ export function createPayuServerDeps() {
         .select('id')
         .maybeSingle();
       return Boolean(data?.id);
+    },
+
+    async releaseReceiptEmailClaim(paymentRowId) {
+      await supabaseAdmin
+        .from('payments')
+        .update({ receipt_email_sent: false })
+        .eq('id', paymentRowId);
     },
 
     async verifyPaymentWithPayu(txnid) {
@@ -1225,8 +1394,33 @@ export async function reconcilePayuTransaction({
     return { statusCode: 400, outcome: 'invalid', reason: 'Missing txnid.' };
   }
 
+  const payloadKey = typeof payload?.key === 'string' ? payload.key.trim() : '';
+  const keyMatches = payloadKey === deps.payuKey;
+  const hashValid =
+    keyMatches &&
+    verifyPayuReverseHash(payload, {
+      key: deps.payuKey,
+      salt: deps.payuSalt,
+    });
+
   const paymentRow = await deps.findPaymentByTxnId(txnid);
   if (!paymentRow) {
+    if (requireHashMatch && !hashValid) {
+      if (deps.reportSentry) {
+        await deps.reportSentry({
+          message: 'PayU webhook signature or key verification failed',
+          level: 'warning',
+          tags: { txnid, eventType: `payu_${source}_invalid_signature` },
+        });
+      }
+      return {
+        statusCode: 400,
+        outcome: 'invalid_signature',
+        paymentStatus: 'failed',
+        txnid,
+        reason: 'Invalid signature.',
+      };
+    }
     return { statusCode: 404, outcome: 'not_found', reason: 'Transaction not found.' };
   }
 
@@ -1269,14 +1463,29 @@ export async function reconcilePayuTransaction({
       };
     }
 
-    const nowIso = (deps.now ? deps.now() : new Date()).toISOString();
-    const { expiresAt } = computeExpiryIso(new Date(paymentRow.paid_at || nowIso));
-    await deps.finaliseGift({
-      giftSlug: paymentRow.gift_id,
-      userId: paymentRow.user_id,
-      finalisedAt: paymentRow.paid_at || nowIso,
-      expiresAt,
-    });
+    const existingGift = deps.findGiftByIdOrSlug
+      ? await deps.findGiftByIdOrSlug(paymentRow.gift_id)
+      : null;
+    const giftAlreadyFinalised = Boolean(
+      existingGift &&
+        (existingGift.status === 'finalised' ||
+          existingGift.status === 'paid' ||
+          existingGift.active_payment_status === 'paid')
+    );
+
+    if (!giftAlreadyFinalised) {
+      const nowIso = (deps.now ? deps.now() : new Date()).toISOString();
+      const { finalisedAt, expiresAt } = computeExpiryIso(
+        new Date(paymentRow.paid_at || nowIso)
+      );
+      await deps.finaliseGift({
+        giftSlug: paymentRow.gift_id,
+        userId: paymentRow.user_id,
+        finalisedAt,
+        expiresAt: existingGift?.expires_at || expiresAt,
+      });
+    }
+
     return {
       statusCode: 200,
       outcome: 'already_paid',
@@ -1285,17 +1494,9 @@ export async function reconcilePayuTransaction({
       orderId: paymentRow.gift_id,
       txnid,
       payment: paymentRow,
+      ...(existingGift ? { gift: existingGift } : {}),
     };
   }
-
-  const payloadKey = typeof payload?.key === 'string' ? payload.key.trim() : '';
-  const keyMatches = payloadKey === deps.payuKey;
-  const hashValid =
-    keyMatches &&
-    verifyPayuReverseHash(payload, {
-      key: deps.payuKey,
-      salt: deps.payuSalt,
-    });
 
   if (requireHashMatch && !hashValid) {
     if (deps.reportSentry) {
@@ -1327,7 +1528,7 @@ export async function reconcilePayuTransaction({
   let trustSource = hashValid ? source : `${source}_untrusted`;
 
   const preliminaryClassification = hashValid
-    ? classifyVerifiedPayuStatus(effectiveStatus, effectiveUnmapped)
+    ? classifyVerifiedPayuStatus(effectiveStatus, effectiveUnmapped, payload?.field9)
     : 'pending';
 
   if ((!hashValid || preliminaryClassification === 'pending') && allowVerifyFallback) {
@@ -1363,6 +1564,7 @@ export async function reconcilePayuTransaction({
       paymentStatus: 'failed',
       mode: effectiveMode,
       metadata,
+      existingMetadata: paymentRow.payment_metadata,
     });
     if (deps.reportSentry) {
       await deps.reportSentry({
@@ -1382,7 +1584,11 @@ export async function reconcilePayuTransaction({
     };
   }
 
-  const finalClass = classifyVerifiedPayuStatus(effectiveStatus, effectiveUnmapped);
+  const finalClass = classifyVerifiedPayuStatus(
+    effectiveStatus,
+    effectiveUnmapped,
+    effectiveMetaPayload?.error_Message || effectiveMetaPayload?.field9
+  );
   const metadata = buildSafePaymentMetadata(effectiveMetaPayload, trustSource);
 
   if (finalClass === 'paid') {
@@ -1396,6 +1602,7 @@ export async function reconcilePayuTransaction({
         mode: effectiveMode,
         paidAt,
         metadata,
+        existingMetadata: paymentRow.payment_metadata,
       });
 
       const premiumPass = deps.grantPremiumPassAtomic
@@ -1408,7 +1615,7 @@ export async function reconcilePayuTransaction({
           })
         : null;
 
-      if (transition.transitioned) {
+      if (transition.transitioned || !paymentRow.receipt_email_sent) {
         const emailClaimed = await deps.claimReceiptEmailSend(paymentRow.id);
         if (emailClaimed && deps.sendReceiptEmail) {
           const storedBuyerEmail =
@@ -1420,18 +1627,27 @@ export async function reconcilePayuTransaction({
             (typeof payload?.firstname === 'string' ? payload.firstname.trim() : '') ||
             'Creator';
 
-          await deps.sendReceiptEmail({
-            toEmail: storedBuyerEmail,
-            toName: storedBuyerName,
-            giftTitle: paymentRow.gift_title || 'Adorelet Premium (30-Day Pass · 30 Gifts)',
-            giftUrl: `${deps.appBaseUrl}/create`,
-            amountFormatted: `₹${expectedAmount.replace(/\.00$/, '')}`,
-            txnid,
-            mihpayid: effectiveMihpayid,
-            paymentType: 'premium_pass',
-            premiumGiftsTotal: PREMIUM_PASS_GIFTS,
-            premiumDays: PREMIUM_PASS_DAYS,
-          });
+          try {
+            const emailRes = await deps.sendReceiptEmail({
+              toEmail: storedBuyerEmail,
+              toName: storedBuyerName,
+              giftTitle: paymentRow.gift_title || 'Adorelet Premium (30-Day Pass · 30 Gifts)',
+              giftUrl: `${deps.appBaseUrl}/create`,
+              amountFormatted: `₹${expectedAmount.replace(/\.00$/, '')}`,
+              txnid,
+              mihpayid: effectiveMihpayid,
+              paymentType: 'premium_pass',
+              premiumGiftsTotal: PREMIUM_PASS_GIFTS,
+              premiumDays: PREMIUM_PASS_DAYS,
+            });
+            if (!emailRes?.sent && deps.releaseReceiptEmailClaim) {
+              await deps.releaseReceiptEmailClaim(paymentRow.id);
+            }
+          } catch {
+            if (deps.releaseReceiptEmailClaim) {
+              await deps.releaseReceiptEmailClaim(paymentRow.id);
+            }
+          }
         }
       }
 
@@ -1466,6 +1682,7 @@ export async function reconcilePayuTransaction({
         paymentStatus: 'failed',
         mode: effectiveMode,
         metadata: mismatchMeta,
+        existingMetadata: paymentRow.payment_metadata,
       });
       if (deps.reportSentry) {
         await deps.reportSentry({
@@ -1485,6 +1702,11 @@ export async function reconcilePayuTransaction({
       };
     }
 
+    const giftAlreadyFinalised =
+      giftForVerification.status === 'finalised' ||
+      giftForVerification.status === 'paid' ||
+      giftForVerification.active_payment_status === 'paid';
+
     const now = deps.now ? deps.now() : new Date();
     const { finalisedAt, expiresAt } = computeExpiryIso(now);
     const transition = await deps.transitionPaymentToPaid({
@@ -1494,17 +1716,20 @@ export async function reconcilePayuTransaction({
       mode: effectiveMode,
       paidAt: finalisedAt,
       metadata,
+      existingMetadata: paymentRow.payment_metadata,
     });
 
-    const giftRow = await deps.finaliseGift({
-      giftSlug: paymentRow.gift_id,
-      userId: paymentRow.user_id,
-      finalisedAt,
-      expiresAt,
-      purchasedFeatures: snapshotFeatures,
-    });
+    const giftRow = giftAlreadyFinalised
+      ? giftForVerification
+      : await deps.finaliseGift({
+          giftSlug: paymentRow.gift_id,
+          userId: paymentRow.user_id,
+          finalisedAt,
+          expiresAt: giftForVerification.expires_at || expiresAt,
+          purchasedFeatures: snapshotFeatures,
+        });
 
-    if (transition.transitioned) {
+    if (transition.transitioned || !paymentRow.receipt_email_sent) {
       const emailClaimed = await deps.claimReceiptEmailSend(paymentRow.id);
       if (emailClaimed && deps.sendReceiptEmail) {
         const storedBuyerEmail =
@@ -1517,16 +1742,25 @@ export async function reconcilePayuTransaction({
           'Creator';
         const giftUrl = `${deps.appBaseUrl}/gift/${paymentRow.gift_id}`;
 
-        await deps.sendReceiptEmail({
-          toEmail: storedBuyerEmail,
-          toName: storedBuyerName,
-          giftTitle: paymentRow.gift_title || resolveGiftDisplayTitle(giftRow),
-          giftUrl,
-          amountFormatted: `₹${expectedAmount.replace(/\.00$/, '')}`,
-          txnid,
-          mihpayid: effectiveMihpayid,
-          paymentType: 'gift',
-        });
+        try {
+          const emailRes = await deps.sendReceiptEmail({
+            toEmail: storedBuyerEmail,
+            toName: storedBuyerName,
+            giftTitle: paymentRow.gift_title || resolveGiftDisplayTitle(giftRow),
+            giftUrl,
+            amountFormatted: `₹${expectedAmount.replace(/\.00$/, '')}`,
+            txnid,
+            mihpayid: effectiveMihpayid,
+            paymentType: 'gift',
+          });
+          if (!emailRes?.sent && deps.releaseReceiptEmailClaim) {
+            await deps.releaseReceiptEmailClaim(paymentRow.id);
+          }
+        } catch {
+          if (deps.releaseReceiptEmailClaim) {
+            await deps.releaseReceiptEmailClaim(paymentRow.id);
+          }
+        }
       }
     }
 
@@ -1542,13 +1776,19 @@ export async function reconcilePayuTransaction({
     };
   }
 
-  const nextStatus = finalClass === 'pending' ? 'pending' : 'failed';
+  const nextStatus =
+    finalClass === 'pending'
+      ? 'pending'
+      : finalClass === 'cancelled'
+        ? 'cancelled'
+        : 'failed';
   const updatedNonPaid = await deps.markPaymentStatusNonPaid({
     paymentRowId: paymentRow.id,
     txnid,
     paymentStatus: nextStatus,
     mode: effectiveMode,
     metadata,
+    existingMetadata: paymentRow.payment_metadata,
   });
 
   return {
